@@ -343,7 +343,7 @@ fn a_long_coffee_gets_its_water_through_the_brew_unit() {
     let recipe = Recipe { water: Millilitres::new(110), ..espresso() };
     machine.send(Action::Start, 0x29, Some(recipe));
     machine.run_until("the water", |seen| {
-        deed(&seen.demand) == Some(brew(Pattern::Rinse, 110)) && seen.view.water > Millilitres::ZERO
+        deed(&seen.demand) == Some(brew(Pattern::Fill, 110)) && seen.view.water > Millilitres::ZERO
     });
     assert_eq!((machine.view.step, machine.view.sub_state), (0x0B, 0x7F), "numbers of this beverage");
     assert_eq!(deeds(&mut machine).last(), Some(&HOME), "and goes home");
@@ -447,7 +447,7 @@ fn a_rinse_goes_through_the_empty_brew_unit() {
     let mut machine = Machine::ready();
     machine.send(Action::Start, 0x6D, None);
     assert_eq!((machine.view.function, machine.view.step, machine.view.state), (0x6D, 0x0A, 8), "a rinse");
-    assert_eq!(deeds(&mut machine), vec![HOME, MEASURE, brew(Pattern::Rinse, 70), HOME], "70 ml");
+    assert_eq!(deeds(&mut machine), vec![HOME, MEASURE, brew(Pattern::Fill, 70), HOME], "70 ml");
 }
 
 #[test]
@@ -457,7 +457,7 @@ fn coffee_in_the_brew_unit_is_ejected_before_a_rinse() {
     machine.send(Action::Start, 0x6D, None);
     machine.run_until("home", |seen| deed(&seen.demand) == Some(MEASURE));
     machine.loaded = 44;
-    assert_eq!(deeds(&mut machine), vec![MEASURE, HOME, MEASURE, brew(Pattern::Rinse, 70), HOME], "a second try");
+    assert_eq!(deeds(&mut machine), vec![MEASURE, HOME, MEASURE, brew(Pattern::Fill, 70), HOME], "a second try");
 }
 
 #[test]

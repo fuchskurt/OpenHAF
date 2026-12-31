@@ -23,6 +23,7 @@ the control board can fail.
 | Sensor stuck without steam | 172 °C | 180 °C |
 | Mains that rise to 265 V, above which the heater stays off | 185 °C | 184 °C |
 | Pump or flow meter dead, sensor open or shorted | 182 °C | 187 °C |
+| Flow meter that counts noise, steam after a coffee | 181 °C | 178 °C |
 
 The boiler is the measured one of an ECAM452.67.G. The wider tolerances are 15 % for the flow meter, 20 % for the pump, 13 % for the heater,
 19 % for the heat capacity and a delay of the sensor of up to 17 s. The original

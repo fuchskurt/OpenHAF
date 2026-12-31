@@ -387,7 +387,7 @@ fn the_water_of_a_long_coffee_waits_for_the_refill() {
         let recipe = Recipe { coffee_first, water: Millilitres::new(120), ..espresso() };
         machine.send(Action::Start, 0x29, Some(recipe));
         machine.run_until("the water", |seen| {
-            seen.demand.pump.is_some_and(|order| order.task.pattern == Pattern::Rinse)
+            seen.demand.pump.is_some_and(|order| order.task.pattern == Pattern::Fill)
                 && seen.view.water >= Millilitres::new(30)
         });
         machine.observation.inputs.is_water_low = true;

@@ -30,6 +30,9 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Coffee after milk   | First water from a boiler of about 130 °C             | The boiler is cooled first                                     |
 | Tank or drawer out  | Ends a coffee while it grinds                         | The coffee goes on when both are back                          |
 | Used coffee         | The brew unit opens 3 s after the last water          | After 5 s, so that the grounds are drier                       |
+| Hot water           | 250 ml in about 95 s                                  | About 81 s                                                     |
+| Long coffee, rinse  | The pump works half of the time                       | 80 % of the time, 120 ml flow 14 to 24 s sooner                |
+| Steam after coffee  | Begins with a boiler that is too cool                 | As hot as without a coffee before                              |
 | **Operation**       |                                                       |                                                                |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
@@ -37,6 +40,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | **Smart home**      |                                                       |                                                                |
 | Connection          | Cloud and app of the maker                            | Local, with ESPHome and Home Assistant                         |
 | Measurements        | —                                                     | Temperature, power, flow, mains, loads and the last fault      |
+| Questions           | Only on the display                                   | Also in Home Assistant, such as fresh water while descaling    |
 | Counters            | Cups and maintenance                                  | Also energy, ground coffee, hours, starts and water for rinses |
 | Updates             | —                                                     | By WLAN, and a broken update can be repeated                   |
 

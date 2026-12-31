@@ -300,8 +300,7 @@ impl Flush {
                 let pattern = match self.purpose {
                     Purpose::Dilution | Purpose::PreRinse if self.is_cold(seen) => Pattern::ColdRinse,
                     Purpose::SwitchOff => Pattern::Full,
-                    Purpose::SwitchOn => Pattern::Fill,
-                    Purpose::Dilution | Purpose::PreRinse | Purpose::Rinse => Pattern::Rinse,
+                    Purpose::Dilution | Purpose::PreRinse | Purpose::Rinse | Purpose::SwitchOn => Pattern::Fill,
                 };
                 let phase = Phase::pump(pattern, Amount::Volume(self.volume(seen)));
                 if is_start {

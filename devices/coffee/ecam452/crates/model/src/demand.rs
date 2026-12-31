@@ -125,7 +125,7 @@ pub enum Pattern {
     Direct,
     /// Every half wave without a check of the flow, until the tank is empty.
     Drain,
-    /// 32 of 40 half waves, for rinsing after switching on.
+    /// 32 of 40 half waves, for hot water through the empty brew unit.
     Fill,
     /// Every half wave with a long time for the first flow, for rinsing the
     /// water filter.
@@ -140,19 +140,15 @@ pub enum Pattern {
     /// Every half wave without a check of the flow for at most 10 s, after a
     /// job without flow. 38 ml show that water flows again.
     Retry,
-    /// 10 of 20 half waves, for water through the brew unit.
-    Rinse,
     /// 12 of 50 half waves, for a slow pre-infusion.
     Soak,
     /// 4 of 60 half waves, for steam.
     Steam,
     /// 16 of 26 half waves, for the first water of the steam.
     SteamStart,
-    /// 12 of 20 half waves, for tea.
-    Tea,
     /// 8 of 90 half waves, for descaling in drops.
     Trickle,
-    /// 10 of 20 half waves, for hot water.
+    /// 12 of 20 half waves, for hot water.
     Water,
     /// 8 of 20 half waves, for tea at a low temperature.
     WeakTea,

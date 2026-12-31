@@ -76,13 +76,11 @@ fn each_pattern_starts_with_the_pump_on() {
         (Pattern::Pot, 200, 500),
         (Pattern::Prime, 4, 4),
         (Pattern::Retry, 4, 4),
-        (Pattern::Rinse, 10, 20),
         (Pattern::Soak, 12, 50),
         (Pattern::Steam, 4, 60),
         (Pattern::SteamStart, 16, 26),
-        (Pattern::Tea, 12, 20),
         (Pattern::Trickle, 8, 90),
-        (Pattern::Water, 10, 20),
+        (Pattern::Water, 12, 20),
         (Pattern::WeakTea, 8, 20),
     ] {
         let mut waves = Waves::default();

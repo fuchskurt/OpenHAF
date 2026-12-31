@@ -85,14 +85,12 @@ impl Rhythm {
                 Some(..=FAST) => Self::checked(250, 625, (37, 16), 2, 5_000),
                 Some(_) | None => Self::checked(200, 500, (37, 16), 2, 5_000),
             },
-            Pattern::Rinse => Self::checked(10, 20, (6, 2), 3, 2_000),
             Pattern::Soak => Self::checked(12, 50, (55, 16), 3, 2_000),
             Pattern::Steam => Self::checked(4, 60, (9, 1), 2, 4_000),
             Pattern::SteamStart => Self::checked(16, 26, (7, 4), 2, 2_000),
-            Pattern::Tea => Self::checked(12, 20, (39, 16), 3, 2_000),
             // A weak pump does not reach the 2 s of the original.
             Pattern::Trickle => Self::checked(8, 90, (69, 16), 3, 4_000),
-            Pattern::Water => Self::checked(10, 20, (21, 8), 3, 2_000),
+            Pattern::Water => Self::checked(12, 20, (39, 16), 3, 2_000),
             Pattern::WeakTea => Self::checked(8, 20, (45, 16), 3, 2_000),
         }
     }
@@ -130,7 +128,7 @@ mod tests {
         for (pattern, volume, pulses, back) in [
             (Pattern::Clean, 100, 237, 99),
             (Pattern::Cold, 1_000, 4_500, 1_000),
-            (Pattern::Tea, 1_000, 2_437, 999),
+            (Pattern::Water, 1_000, 2_437, 999),
             (Pattern::Full, 11, 23, 10),
             (Pattern::Retry, 38, 80, 37),
         ] {

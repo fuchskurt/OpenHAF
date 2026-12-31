@@ -59,8 +59,8 @@ fn steamed() -> Machine {
 #[test]
 fn a_rinse_replaces_the_evaporated_water() {
     for (mut machine, volume) in [(Machine::ready(), 70), (hot(), 76), (steamed(), 82)] {
-        assert_eq!(run(&mut machine, 0x6D, None), vec![(Pattern::Rinse, volume, BREW_PATH)], "first rinse");
-        assert_eq!(run(&mut machine, 0x6D, None), vec![(Pattern::Rinse, 70, BREW_PATH)], "the pipes are full");
+        assert_eq!(run(&mut machine, 0x6D, None), vec![(Pattern::Fill, volume, BREW_PATH)], "first rinse");
+        assert_eq!(run(&mut machine, 0x6D, None), vec![(Pattern::Fill, 70, BREW_PATH)], "the pipes are full");
     }
 }
 
@@ -83,8 +83,7 @@ fn hot_water_after_steam_replaces_the_water_before_the_cup() {
 
 #[test]
 fn a_pre_rinse_replaces_the_evaporated_water() {
-    for (code, portion) in
-        [(0x02, (Pattern::Rinse, 62, BREW_PATH)), (0x32, (Pattern::ColdRinse, 52, Valves::default()))]
+    for (code, portion) in [(0x02, (Pattern::Fill, 62, BREW_PATH)), (0x32, (Pattern::ColdRinse, 52, Valves::default()))]
     {
         let mut machine = Machine::ready();
         for _ in 0_u8..2 {

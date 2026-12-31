@@ -115,7 +115,6 @@ impl Pour {
 /// Get the rhythm of the pump.
 const fn pattern(beverage: &Beverage) -> Pattern {
     match (beverage.code, beverage.recipe.tea) {
-        (TEA, 0 | 1) => Pattern::Tea,
         (TEA, 3..) => Pattern::WeakTea,
         _ => Pattern::Water,
     }

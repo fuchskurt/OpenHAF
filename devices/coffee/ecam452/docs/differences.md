@@ -106,6 +106,10 @@ values.
 - **Load that was on for too long:** the machine needs a confirmation.
 - **Ready machine whose brew unit cannot go home:** nothing moves or heats until the next command.
 - **Used coffee:** the brew unit opens 5 s after the last water, 2 s later than in the original, so that more water leaves the grounds.
+- **Hot water:** the pump works 12 of 20 half waves instead of 10, so that 250 ml flow in about 81 s instead of 95 s. With mains below 215 V
+  and a strong pump the water can be some degrees cooler.
+- **Water of a long coffee and rinses:** hot water passes the empty brew unit with the pump on for 32 of 40 half waves, as in the rinse
+  after switching on, instead of 10 of 20.
 - **Pressed coffee:** the first water comes 1.5 s after the press if the boiler is ready, 2 s sooner than in the original.
 - **Longest milk:** 75 s. The original allows 180 s.
 - **Coffee before or after the milk:** the grinder works during the milk only if the brew unit is home and empty.
