@@ -4,8 +4,6 @@ use ecam_model::{time::Millis, units::Temperature};
 
 /// Time in milliseconds after which the sensor counts again.
 const LIFETIME: u32 = 10_000;
-/// The same in the unit of the temperatures' weights.
-const WHOLE: i32 = 10_000;
 /// Calculated temperature and the end of its time.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Estimate {
@@ -36,17 +34,5 @@ impl Estimate {
     /// Set the temperature.
     pub const fn set(&mut self, now: Millis, calculated: Temperature) {
         self.content = Some((calculated, now.after(LIFETIME)));
-    }
-
-    /// Get the temperature from which the boiler heats up: from the calculated
-    /// to the `shown` one with the time.
-    pub fn start(self, now: Millis, shown: Temperature) -> Temperature {
-        let Some(calculated) = self.get(now) else { return shown };
-        let rest = i32::from(self.rest(now));
-        let past = WHOLE.saturating_sub(rest);
-        // The original drops the lowest six bits.
-        let [old, new] = [calculated, shown].map(|value| value.hundredths().wrapping_shr(6));
-        let sum = old.saturating_mul(rest).saturating_add(new.saturating_mul(past));
-        Temperature::new(sum.wrapping_div(WHOLE).saturating_mul(64))
     }
 }

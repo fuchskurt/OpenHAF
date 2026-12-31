@@ -416,6 +416,21 @@ fn a_coffee_after_milk_is_not_brewed_with_steam() {
 }
 
 #[test]
+fn steam_after_a_coffee_is_as_hot_as_before_it() {
+    let [_, _, _, _, before, after, ..] = CASES;
+    for seed in 0..scaled(3) {
+        let machine = ready(seed);
+        let [first, second] = [before, after].map(|case| {
+            let mut bench = machine.clone();
+            watch(&mut bench, &case, |seen| {
+                seen.demand().pump.is_some_and(|order| order.task.pattern == Pattern::SteamStart)
+            })
+        });
+        assert!(second.above(first) > -600_i32, "machine {seed}: {second:?} after {first:?}");
+    }
+}
+
+#[test]
 fn hot_water_after_steam_comes_without_steam() {
     let [_, _, _, _, _, _, water, steam, ..] = CASES;
     for seed in 0..scaled(3) {

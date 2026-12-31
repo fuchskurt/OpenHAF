@@ -30,6 +30,9 @@ const NEAR: u16 = 38;
 /// Highest temperature with heat for steam, 4 K below the limit of the guard.
 /// As far the calculated temperature of the original may be from the sensor.
 const HOTTEST: Temperature = Temperature::from_degrees(156);
+/// Most by which the sensor is behind a boiler that a coffee has cooled, in
+/// 0.01 K.
+const BEHIND: i32 = -800;
 /// Voltages at which the heater works, those of the guard. Outside of them a
 /// heat-up pauses.
 const VOLTAGES: RangeInclusive<Volts> = Volts::new(200)..=Volts::new(265);
@@ -154,8 +157,10 @@ impl Heater {
                 Law::Steam(now, now)
             },
             Heat::SteamUp(target) => {
-                self.steam.start(now, self.observer.body(measured.temperature), measured.temperature);
-                let start = self.estimate.start(now, measured.temperature);
+                // Pulses that are noise let the model cool too far.
+                let least = measured.temperature.saturating_add(BEHIND);
+                let start = self.observer.body(measured.temperature).max(least);
+                self.steam.start(now, start, measured.temperature);
                 let (plan, raised) = Plan::steam(start, target, seen.evaporation, measured.full);
                 self.raised = raised;
                 Law::HeatUp(plan)

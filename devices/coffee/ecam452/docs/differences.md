@@ -24,7 +24,7 @@ values.
 | Crashes and errors of the setup leave the loads as they are | All off at once, then a restart |
 | The watchdog is fed without a check | Only while all critical tasks run |
 | A long telegram of the radio module overwrites the memory | Rejected |
-| The radio module can switch single loads | Tests of loads only from the display |
+| The radio module can switch single loads | No telegram switches a single load |
 | The radio module can change the serial number | Only the control board can |
 | A stop is lost while another telegram waits, while a coffee drips or is ejected, and at the filter while the tank is out | Commands come first, and a stop acts as soon as it can |
 | A recipe is valid if its last value is valid, and a new one overwrites the running one | Every value is checked, and the running recipe stays |
@@ -41,6 +41,7 @@ values.
 | A coffee after milk or steam gets its first water from a boiler of about 130 °C | 14 ml cool and fill the boiler before, through the brew unit that is still open, so that the ground coffee stays dry. With little water in the tank, or if the user ends the milk early, they flow while the brew unit presses |
 | Hot water right after steam starts at about 130 °C at the open spout | Up to 50 ml cool the boiler through the brew unit first, only above 106 °C |
 | The rinse after switching on ends with cooling water, and the machine is ready with a boiler of about 73 °C | The boiler heats the whole rinse at 95 °C |
+| Steam right after a coffee begins with a boiler that is about 6 K too cool, as its sensor still shows the coffee | The heat-up begins at the calculated temperature |
 | The first second of the steam has no heat | It has its target from the first moment |
 | A block in the first water of a coffee asks for a repair of the water circuit | Coffee that closes after the first millilitres is too fine |
 | Beans that run out during the grinding give a cup of brown water | Less than half of the dose asks for beans, once for each coffee |
@@ -111,8 +112,8 @@ values.
 - **Service:** there is no menu of the service, no test of single loads, no test in the factory and no diagnosis with
   `75` and `7A`. The values that only the service reads, such as those of the last coffee and of the last four descalings, do not change
   any more.
-- **Statistics:** a drink with temperatures of its own or to go counts as the drink itself. The counters for sizes, strengths, learned amounts,
-  ground coffee and used profiles do not change any more. Energy, coffee, time and starts have [counters](protocol.md#parameters) instead.
+- **Statistics:** a drink with temperatures of its own or to go counts as the drink itself. The counters for sizes, strengths, learned amounts
+  and ground coffee do not change any more. Energy, coffee, time and starts have [counters](protocol.md#parameters) instead.
 - **Beans:** the display reports few beans while the radio module counts less than its limit. The original only reports a drink without
   coffee.
 - **Power key and switching off:** the command to switch off also ends a beverage. In the original only the key does.
