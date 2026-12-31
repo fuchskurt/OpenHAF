@@ -1,0 +1,20 @@
+[package]
+name = "ecam-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Access to the parameters in the EEPROM of the machine"
+
+[features]
+# Synthetic EEPROM for host simulations.
+simulation = []
+
+[dependencies]
+ecam-model.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
