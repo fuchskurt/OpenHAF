@@ -1,0 +1,21 @@
+[package]
+name = "ecam452-loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Loader for the power board of the ECAM452, STM32G070CB"
+
+# The loader runs only on the chip.
+[target.'cfg(target_arch = "arm")'.dependencies]
+cortex-m = { workspace = true, features = ["critical-section-single-core"] }
+cortex-m-rt.workspace = true
+ecam-loader.workspace = true
+embassy-stm32 = { workspace = true, features = ["stm32g070cb", "unstable-pac"] }
+
+[[bin]]
+name = "ecam452-loader"
+bench = false
+
+[lints]
+workspace = true
