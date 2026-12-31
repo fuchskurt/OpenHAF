@@ -5,7 +5,7 @@
 > board at the bench with 3.3 V from an isolated supply.
 
 Connect SWDIO (PA13), SWCLK (PA14), ground and the probe's voltage reference. NRST is not needed. Connect only one probe.
-Check the STM32G070CB marking. The device ID and flash size also match other STM32G07/G08 parts.
+Check that the machine is an ECAM452, and the STM32G070CB marking. The device ID and flash size also match other STM32G07/G08 parts.
 
 ## Backup
 

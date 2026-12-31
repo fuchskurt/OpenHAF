@@ -2,6 +2,15 @@
 
 This firmware compared with the original of the De'Longhi Eletta Explore ECAM452. [Differences](docs/differences.md) has all details.
 
+## Original controller
+
+| What       | Designation                                                 |
+| ---------- | ----------------------------------------------------------- |
+| Appliance  | De'Longhi Eletta Explore ECAM452.67.G                       |
+| Controller | Power board. Its part number is not recorded                |
+| Processor  | STM32G070CBT6                                               |
+| Not for    | ECAM450 and other models with a second heater for the steam |
+
 ## Better
 
 | Topic               | Original                                              | OpenHAF                                                        |
