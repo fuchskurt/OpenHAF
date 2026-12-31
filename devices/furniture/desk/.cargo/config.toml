@@ -1,0 +1,24 @@
+[alias]
+# `cargo make` calls it, see `Makefile.toml`.
+desk-flash = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--features=probe-rs", "--", "--flash"]
+# `cargo image` builds the firmware.
+image = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=deskshift-stm32g070", "--target=thumbv6m-none-eabi"]
+# `cargo loader` builds the loader.
+loader = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=deskshift-stm32g070-loader", "--target=thumbv6m-none-eabi"]
+# `cargo binary <flash.bin> <firmware.update>` builds and checks both, and makes
+# the content of the flash and the file for the remote control.
+binary = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--"]
+
+[unstable]
+checksum-freshness = true
+fine-grain-locking = true
+gc = true
+panic-immediate-abort = true
+
+[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+# The stack is below the variables, so that it cannot overwrite them.
+linker = "flip-link"
+rustflags = ["-Ctarget-cpu=cortex-m0plus"]
+
+[net]
+git-fetch-with-cli = true
