@@ -13,7 +13,8 @@ A probe writes the loader and the first firmware. Later ones come by the [remote
 > `FLASH_ACR`, 0x40022000) is cleared or its supply was off. The tasks below clear it. `probe-rs download` and `probe-rs reset` do not: write the
 > flash only with the tasks.
 
-Connect SWDIO (PA13), SWCLK (PA14), ground and the voltage reference of the probe. Check the marking STM32G070CB.
+Connect SWDIO (PA13), SWCLK (PA14), ground and the voltage reference of the probe. Check the type label `JCB36NE2A4-230`
+and the marking STM32G070CB. Never flash a controller with another type.
 
 ## Backup
 

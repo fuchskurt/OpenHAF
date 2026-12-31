@@ -2,6 +2,15 @@
 
 This firmware compared with the original of the IKEA MITTZON. [Differences](docs/differences.md) has all details.
 
+## Original controller
+
+| What       | Designation                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| Appliance  | IKEA MITTZON, electric desk for sitting and standing                                               |
+| Controller | Jiecang `JCB36NE2A4-230`, on its type label                                                        |
+| Processor  | STM32G070CB                                                                                        |
+| Not for    | Any other type label, also of the same family, such as `JCB36N2` or `JCB36NE2` with another ending |
+
 ## Better
 
 | Topic           | Original                                            | OpenHAF                                                           |

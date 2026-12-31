@@ -1,6 +1,6 @@
 # Hardware
 
-Controller of the IKEA MITTZON, the electric desk for sitting and standing.
+Controller Jiecang `JCB36NE2A4-230` of the IKEA MITTZON, the electric desk for sitting and standing.
 
 STM32G070CB, LQFP48, 128 KB flash, 36 KB RAM. The pins come from the original firmware. "Inferred" marks what only its behaviour shows.
 
