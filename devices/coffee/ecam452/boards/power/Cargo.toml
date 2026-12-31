@@ -1,0 +1,39 @@
+[package]
+name = "ecam452-power"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Firmware for the power board of the ECAM452, STM32G070CB"
+
+# Without a feature the firmware measures and answers, and all loads stay off.
+[features]
+default = ["heater"]
+# Brew unit, grinder, pump and valves.
+mechanics = []
+# Boiler, also needs the pump and the valves.
+heater = ["mechanics"]
+
+# The firmware runs only on the chip.
+[target.'cfg(target_arch = "arm")'.dependencies]
+cortex-m = { workspace = true, features = ["critical-section-single-core"] }
+cortex-m-rt.workspace = true
+ecam-control.workspace = true
+ecam-model.workspace = true
+ecam-protocol.workspace = true
+ecam-session.workspace = true
+ecam-settings.workspace = true
+embassy-executor = { workspace = true, features = ["executor-interrupt", "executor-thread", "platform-cortex-m", "unsafe-assume-single-core"] }
+embassy-futures.workspace = true
+embassy-stm32 = { workspace = true, features = ["rt", "stm32g070cb", "time-driver-tim15", "unstable-pac"] }
+embassy-sync.workspace = true
+embassy-time = { workspace = true, features = ["tick-hz-1_000_000"] }
+portable-atomic = { workspace = true, features = ["unsafe-assume-single-core"] }
+static_cell.workspace = true
+
+[[bin]]
+name = "ecam452-power"
+bench = false
+
+[lints]
+workspace = true
