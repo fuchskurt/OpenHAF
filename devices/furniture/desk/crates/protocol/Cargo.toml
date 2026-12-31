@@ -1,0 +1,16 @@
+[package]
+name = "deskshift-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Protocol between the desk and its remote control"
+
+[dependencies]
+deskshift-model.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
