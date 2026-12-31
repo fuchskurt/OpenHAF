@@ -1,0 +1,83 @@
+[workspace]
+resolver = "3"
+members = ["boards/*", "crates/*"]
+# Host tools with their own workspaces.
+exclude = ["tools"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+cortex-m = { git = "https://github.com/rust-embedded/cortex-m", branch = "main" }
+cortex-m-rt = { git = "https://github.com/rust-embedded/cortex-m", branch = "main" }
+ecam-control = { path = "crates/control" }
+ecam-loader = { path = "crates/loader" }
+ecam-model = { path = "crates/model" }
+ecam-protocol = { path = "crates/protocol" }
+ecam-session = { path = "crates/session" }
+ecam-settings = { path = "crates/settings" }
+embassy-executor = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-futures = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-stm32 = { git = "https://github.com/embassy-rs/embassy", branch = "main", default-features = false }
+embassy-sync = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-time = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+portable-atomic = { git = "https://github.com/taiki-e/portable-atomic", branch = "main" }
+static_cell = { git = "https://github.com/embassy-rs/static-cell", branch = "main" }
+
+# The aliases in `.cargo/config.toml` build the firmware with `immediate-abort`:
+# overflows and panics end in an undefined instruction, and the handler of the
+# HardFault turns all loads off and resets. The host cannot build that.
+[profile.release]
+codegen-units = 1
+debug = false
+incremental = false
+lto = "fat"
+opt-level = "z"
+overflow-checks = true
+
+[profile.dev]
+panic = "abort"
+
+[workspace.lints.rust]
+warnings = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = 1 }
+pedantic = { level = "deny", priority = 1 }
+restriction = { level = "deny", priority = 1 }
+nursery = { level = "deny", priority = 1 }
+blanket_clippy_restriction_lints = { level = "allow", priority = 2 }
+# Contradicts needless_return.
+implicit_return = { level = "allow", priority = 2 }
+# Contradicts mod_module_files.
+self_named_module_files = { level = "allow", priority = 2 }
+# Contradicts pub_without_shorthand.
+pub_with_shorthand = { level = "allow", priority = 2 }
+# Contradicts unseparated_literal_suffix.
+separated_literal_suffix = { level = "allow", priority = 2 }
+# Contradicts rest_pattern_accessible_field.
+unneeded_field_pattern = { level = "allow", priority = 2 }
+question_mark_used = { level = "allow", priority = 2 }
+# Contradicts too_many_lines and cognitive_complexity.
+single_call_fn = { level = "allow", priority = 2 }
+# Byte orders are part of the protocols.
+little_endian_bytes = { level = "allow", priority = 2 }
+big_endian_bytes = { level = "allow", priority = 2 }
+
+# `cargo update` takes the newest revisions of these branches, also for the dependencies of the dependencies.
+[patch.crates-io]
+cortex-m = { git = "https://github.com/rust-embedded/cortex-m", branch = "main" }
+cortex-m-rt = { git = "https://github.com/rust-embedded/cortex-m", branch = "main" }
+critical-section = { git = "https://github.com/rust-embedded/critical-section", branch = "main" }
+embassy-executor = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-executor-timer-queue = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-futures = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-sync = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-time = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-time-driver = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+embassy-time-queue-utils = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+portable-atomic = { git = "https://github.com/taiki-e/portable-atomic", branch = "main" }
+static_cell = { git = "https://github.com/embassy-rs/static-cell", branch = "main" }

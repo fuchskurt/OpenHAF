@@ -1,0 +1,42 @@
+# ECAM452
+
+The rules of the [repository](../../../AGENTS.md) hold here, too. See [docs](docs/README.md) for the architecture, the hardware and the
+protections.
+
+## Rules
+
+- **Loads:** only `boards/power/src/board/loads.rs` writes the pins of the loads. The loader only holds them low. A load is on only while the program demands
+  it, the guard permits it and the build has its feature.
+- **Guard:** `crates/control/src/guard.rs` takes its own measurements and only withdraws permission. It uses no code of the controllers.
+- **EEPROM:** only `boards/power/src/tasks/storage.rs` uses it, with the steps of `ecam_settings::writer`. The format is in
+  [crates/settings](crates/settings/README.md). A write never touches the newest values of a group before new ones were read back. Without
+  all groups nothing is written. Keep a dump before the first start. Only the branch `eeprom-import` reads the format of the original.
+- **Original firmware:** it is a source of facts, not of code. [docs/original.md](docs/original.md) lists its faults, which must not
+  return.
+- **Interrupts:** the high executor has half waves and guard, the thread executor everything else. A critical section is a few
+  instructions long.
+- **Loader:** a loader in a machine cannot be updated. Never change its port, layout or messages, see [docs/update.md](docs/update.md).
+- **Quantities:** they are in `crates/model/src/units.rs`.
+
+## Checks
+
+In this folder:
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets
+for features in "" mechanics heater; do
+    cargo clippy --locked -p ecam452-power --target thumbv6m-none-eabi --no-default-features --features "$features"
+done
+cargo clippy --locked -p ecam452-loader --target thumbv6m-none-eabi
+export RUSTDOCFLAGS="-D warnings"
+cargo doc --locked --workspace --no-deps
+cargo doc --locked --no-deps -p ecam452-power -p ecam452-loader --target thumbv6m-none-eabi
+cargo test --locked --workspace
+cargo run --locked --release --manifest-path ../../../tools/arith-check/Cargo.toml -- boards crates tools
+cargo loader --locked
+cargo image --locked
+cargo image --locked --no-default-features
+```
+
+For a change in `tools`, also run `cargo fmt`, `cargo clippy` and `cargo test` with the manifest of the tool.

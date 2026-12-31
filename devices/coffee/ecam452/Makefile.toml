@@ -1,0 +1,71 @@
+[config]
+default_to_workspace = false
+skip_core_tasks = true
+
+[tasks.default]
+alias = "check-flash"
+
+[tasks.flash]
+description = "Erase, write loader and firmware with heater, set RDP 1 and protect the loader"
+command = "cargo"
+args = ["ecam-flash", "${@}"]
+
+[tasks.flash-mechanics]
+description = "Flash with cold mechanics only"
+command = "cargo"
+args = ["ecam-flash", "mechanics", "${@}"]
+
+[tasks.flash-standby]
+description = "Flash with all loads off"
+command = "cargo"
+args = ["ecam-flash", "standby", "${@}"]
+
+[tasks.check-flash]
+description = "Build and check the default image without a probe"
+command = "cargo"
+args = ["ecam-flash", "--dry-run"]
+
+[tasks.flash-status]
+description = "Halt and read the loaded protections"
+command = "cargo"
+args = ["ecam-flash", "--status"]
+
+[tasks.ota]
+description = "Build the file for an update by the radio module: ota [version] [folder or file], by default with the present version, and into the component for ESPHome beside this repository, or here without one"
+script = '''
+#!/bin/sh
+set -eu
+usage() {
+    echo "error: cargo make ota [major.minor.patch] [folder or file]" >&2
+    exit 1
+}
+version=""
+case "${1:-}" in
+    [0-9]*)
+        echo "$1" | grep -Eqx '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' || usage
+        version="$1"
+        shift
+        ;;
+esac
+[ "$#" -le 1 ] || usage
+file="${1:-}"
+if [ -z "$file" ]; then
+    file="firmware.update"
+    folder="../../../../ecam452-esphome/components/ecam452"
+    if [ -d "$folder" ]; then
+        file="$folder"
+    fi
+fi
+if [ -d "$file" ]; then
+    file="$file/firmware.update"
+fi
+[ -d "$(dirname "$file")" ] || { echo "error: there is no folder $(dirname "$file")" >&2; exit 1; }
+if [ -n "$version" ]; then
+    sed -i "s/^version = \"[0-9.]*\"$/version = \"$version\"/" Cargo.toml
+    cargo update --quiet --workspace
+    cargo update --quiet --workspace --manifest-path tools/image/Cargo.toml
+fi
+mkdir -p target
+cargo binary target/flash.bin "$file"
+grep '^version' Cargo.toml
+'''

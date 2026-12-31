@@ -1,0 +1,58 @@
+# ECAM452
+
+Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Embassy](https://embassy.dev).
+
+- Works with the unchanged control board, and with an ESP32 with
+  [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome) instead of the radio module
+- Coffee, hot water, steam and milk, rinsing, cleaning the milk circuit, descaling, water filter and emptying the circuit
+- Independent guard for boiler, pump, grinder, motor and valves
+- Every load needs a permission that expires, and a pulse of the boiler ends in hardware
+- Keeps settings, counters and learned values in the EEPROM, each twice, and spreads the wear over the free pages
+
+> **Danger**
+> The board switches 230 V and a boiler with 1400 W. Read [Flashing](docs/flashing.md) and [Protections](docs/safety.md) first. The
+> firmware is no replacement for the thermal fuses of the machine.
+
+## Hardware
+
+STM32G070CB. The [pins](docs/hardware.md) come from the original firmware.
+
+## Building
+
+Run all commands in this folder. `rust-toolchain.toml` installs the toolchain at the first build.
+
+```sh
+cargo install --locked flip-link cargo-make
+cargo make check-flash    # build and check without a probe
+cargo make flash          # all loads including the heater
+cargo make flash-mechanics # cold operation
+cargo make flash-standby  # no loads
+```
+
+**Choose one flash command after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,
+including the bootloader, writes a loader and the firmware, verifies them and programs RDP 1. Afterwards the radio module can install
+[updates](docs/update.md) without a probe. Connect a single ST-Link or CMSIS-DAP with SWD
+on an isolated bench. Disconnect the probe and cycle board power afterwards. See [Flashing](docs/flashing.md).
+
+`heater` is the default for `cargo image` and `cargo make flash`.
+The installer uses the probe-rs library.
+
+## Limits
+
+- Changes in RAM are lost when the machine loses its supply. Descaling waits for the interruption marker in two pages of the EEPROM
+  before moving the solution. A factory reset reports completion after verification. Stop leaves the reset screen without undoing
+  changes. An unconfirmed write at a storage step returns the machine to standby after 60 seconds.
+- An EEPROM that cannot be read completely is not written. The machine then works with defaults, forgets changes and shows the alarm of
+  the EEPROM.
+- There is no menu of the service and no test of single loads.
+
+## Folders
+
+| Path     | Contents                                                                |
+| -------- | ----------------------------------------------------------------------- |
+| `boards` | Tasks and drivers for the power board, and its loader                   |
+| `crates` | Crates without hardware, see [Architecture](docs/architecture.md)       |
+| `docs`   | [Documentation](docs/README.md)                                         |
+| `tools`  | Makes and checks the image, and checks a dump of the original           |
+
+[AGENTS.md](AGENTS.md) has the rules and checks for changes, beside those of the [repository](../../../AGENTS.md).
