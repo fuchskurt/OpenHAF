@@ -1,0 +1,88 @@
+# OpenHAF
+
+Firmware for home appliances. [README.md](README.md) has the devices, and each one has an `AGENTS.md` with its own rules and checks.
+
+## Structure
+
+- **Devices:** everything for one appliance is in `devices/<category>/<name>`: `boards` with a crate for each processor, `crates` without
+  hardware, `docs` and `tools`. No device uses a file of another one.
+- **Workspaces:** each device has its own workspace with `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `.cargo/config.toml`, as the
+  processors need other targets. There is no workspace for all devices.
+- **Shared crates:** a crate goes to `crates` of the repository only when two devices use it. It is `no_std`, knows no device and no
+  processor, and the devices take it by `path`. After a change run the checks of each device that uses it.
+- **Versions:** each device has its own version. A release has a tag such as `ecam452-v0.2.0`.
+- **Categories:** each device is in one of the [categories](#categories). A category has no files of its own, and gets its folder with its
+  first device.
+- **Names of folders:** a device has the short name of its model, which no other device has in any category.
+
+### Commits
+
+The subject begins with the place of the change, then a colon and what the commit does, in lower case and without a period:
+
+| Place                   | Change                                                                | Example                                        |
+| ----------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| `<category>/<name>`     | A device, also its workflow                                           | `coffee/ecam452: count the energy of the boiler` |
+| `crates/<name>`         | A shared crate, with the changes that the devices need for it         | `crates/loader: take a longer page`            |
+| `tools/<name>`          | A shared tool                                                         | `tools/arith-check: read the manifest`         |
+| `all`                   | The rest, such as the rules and the list of the devices               | `all: add the category garden`                 |
+
+A commit changes one place. A change of two devices is two commits.
+
+### Categories
+
+A category says what the appliance does, not where it stands. Never sort devices by room, maker or processor.
+
+| Category    | Appliances                                    |
+| ----------- | --------------------------------------------- |
+| `coffee`    | Coffee machines and grinders                  |
+| `cooking`   | Ovens, hobs, hoods and small kitchen machines |
+| `cooling`   | Refrigerators and freezers                    |
+| `cleaning`  | Washing machines, dryers, dishwashers, robots |
+| `climate`   | Heating, ventilation, humidity and air        |
+| `furniture` | Desks and beds with motors                    |
+| `lighting`  | Lamps and dimmers                             |
+
+A device that fits none gets a new category with one word in lower case, which is added to this list in the same commit. A device that
+fits several is in that of its main purpose.
+
+## Rules
+
+- **Hardware first:** what a peripheral can do is not done in software: timers, DMA, the CRC unit
+- **Types:** make wrong states impossible to write. Quantities have types of their own, states are enums
+  with their data, a direction is one value and not two flags, a pin or peripheral has one owner, and a permission is a value that
+  only its guard makes. No `bool` parameter whose meaning the call does not show, no magic number without a named constant.
+- **Async:** the firmware runs on Embassy. Tasks wait for interrupts, channels or timers and never block or poll in a loop. Only
+  slow inputs without an interrupt are sampled, by a `Ticker`. Every wait for hardware has a timeout.
+- **Panics:** no `unwrap`, `expect`, indexing or `panic!` outside of tests. In a release a panic is an undefined
+  instruction, and the handler of the HardFault turns all loads off and resets.
+- **Lints:** all Clippy groups are errors, `restriction` included.
+- **Arithmetic:** no integer operators, `<<` and `>>` included. Use `checked_*` to reject input, `saturating_*` for quantities
+  and `wrapping_*` for modular counts. `strict_*` is allowed in constants and tests, elsewhere with `// strict: <why>`. A
+  divisor that is not evidently nonzero needs `// nonzero: <why>`. A reason covers one call on its own or the
+  next line.
+- **Languages:** no assembly and no C, also not through dependencies in the manifests.
+- **Unsafe:** only the crates in the `boards` of a device have `unsafe` code. All other crates forbid it.
+- **Toolchain:** the newest nightly, never a pinned date. Adapt the code to a changed compiler or lint.
+- **Dependencies:** the embedded crates come from their main branches. After every change to the code run `cargo update`,
+  build the image and run all checks. Adapt the code to a changed dependency instead of pinning an old revision. Commit
+  `Cargo.lock` with the change.
+- **Original firmware:** it belongs to its maker, and a dump has the serial number of the machine. Never commit a dump, and copy nothing of
+  it into code, tests or documentation. The folder `dumps` of a device is ignored.
+- **Comments:** one short line for each module and item. `# Errors`, `# Safety` and `# Panics` have one sentence each,
+  `// SAFETY:` has at most two lines.
+- **Text:** each sentence states a fact that a reader needs. No test status, history, guesses or justification in comments, READMEs
+  or pages. Keep facts that protect people, hardware or stored data: limits, pin levels, required order, errata.
+- **Tests:** a failing check is a fault of the code. Never switch off a lint or a check, and never loosen a limit of a guard to
+  pass one. Say in a report what was only tested on the host and not on the machine.
+- **CI:** it runs by hand only. Do not add triggers.
+- **Names:** a crate has the name of its device in front, such as `ecam-model` in `crates/model`. Files of one topic share a folder.
+
+## Checks
+
+The checks of a device are in its `AGENTS.md`. For `tools/arith-check`, in its folder:
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets
+cargo test --locked
+```

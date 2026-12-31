@@ -1,0 +1,36 @@
+# OpenHAF
+
+Open Home Appliance Firmware: free firmware in Rust for appliances at home, which replaces that of the maker and connects them to
+[Home Assistant](https://www.home-assistant.io).
+
+> **Danger**
+> Most appliances switch mains voltage, heaters or motors. Read the documentation of the device before you open one. No firmware
+> replaces its thermal fuses and protections.
+
+## Devices
+
+| Category  | Device                              | Appliance                                                    | Processor   |
+| --------- | ----------------------------------- | ------------------------------------------------------------ | ----------- |
+| Coffee    | [ecam452](devices/coffee/ecam452)   | Coffee machine De'Longhi Eletta Explore, power board         | STM32G070CB |
+| Furniture | [desk](devices/furniture/desk)      | Standing desk with two motors, controller                    | STM32G070CB |
+
+## Folders
+
+| Path                        | Contents                                                         |
+| --------------------------- | ---------------------------------------------------------------- |
+| `devices/<category>/<name>` | All for one device, with its own workspace, version and commands |
+| `tools`                     | Checks for the source of all devices                             |
+
+The category says what the appliance does, not where it stands. [AGENTS.md](AGENTS.md#categories) has the list and the rules.
+
+A new device gets a folder with the same structure as [ecam452](devices/coffee/ecam452). Code that a second device needs moves to
+`crates`.
+
+```sh
+cd devices/coffee/ecam452
+cargo make check-flash
+```
+
+## Licence
+
+GPL-3.0-only, see [LICENSE](LICENSE).

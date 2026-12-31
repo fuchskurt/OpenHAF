@@ -1,0 +1,5 @@
+target/
+*.bin
+*.update
+# Backups of the originals, which belong to their makers.
+dumps/
