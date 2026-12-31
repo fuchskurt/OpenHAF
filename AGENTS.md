@@ -15,6 +15,19 @@ Firmware for home appliances. [README.md](README.md) has the devices, and each o
   first device.
 - **Names of folders:** a device has the short name of its model, which no other device has in any category.
 
+### Improvements
+
+Each device has an `IMPROVEMENTS.md` beside its `README.md`. It tells a user in a minute what this firmware does better and otherwise than
+the original:
+
+- **Better:** a table with topic, original and OpenHAF. A row has one fact in a few words, with a number if there is one, and a dash where
+  nothing is known about the original.
+- **Different:** what the user notices or has to do otherwise, one line each.
+- **Missing:** what the original can and this firmware cannot, one line each. Never leave a loss out.
+
+It has no names of code and fits on one page. All details are in `docs/differences.md`. A commit that changes the behaviour of a device
+changes both pages. The `README.md` of the device and the list of the devices link to it.
+
 ### Commits
 
 The subject begins with the place of the change, then a colon and what the commit does, in lower case and without a period:
