@@ -1,0 +1,15 @@
+[package]
+name = "deskshift-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Units, commands, measurements and faults of a standing desk"
+
+[dependencies]
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
