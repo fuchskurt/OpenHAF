@@ -95,9 +95,9 @@ impl Milk {
         let Times { fade, froth, tail } = Times::new(seen.beverage.recipe.milk);
         let heat = Heat::Steam(seen.steam);
         match self {
-            Self::Chill(Valves { boiler: _, outlet, spare }) => Phase::wait(CHILLING)
+            Self::Chill(Valves { boiler: _, outlet }) => Phase::wait(CHILLING)
                 .with_water(Phase::pump(Pattern::Full, Amount::Volume(CHILL)).water)
-                .with_valves(Valves { boiler: true, outlet, spare }),
+                .with_valves(Valves { boiler: true, outlet }),
             Self::Warm => Phase::warm(HOT, 0).with_heat(Heat::SteamUp(HOT)).with_valves(BREW_PATH),
             Self::Flash => Phase::pump(Pattern::SteamStart, Amount::Time(FLASH)).with_heat(heat).with_valves(BREW_PATH),
             Self::Purge => {

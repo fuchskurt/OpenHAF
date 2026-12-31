@@ -19,9 +19,9 @@ use ecam_model::{
 };
 
 /// Both valves open.
-const OPEN: Valves = Valves { boiler: true, outlet: true, spare: false };
+const OPEN: Valves = Valves { boiler: true, outlet: true };
 /// Only the valve in the hot path open.
-const HOT: Valves = Valves { boiler: true, outlet: false, spare: false };
+const HOT: Valves = Valves { boiler: true, outlet: false };
 
 /// Machine with boiler, brew unit, flow meter, guard and mains.
 struct Machine {
@@ -342,7 +342,7 @@ fn the_brew_unit_and_the_pump_wait_for_each_other() {
     assert!(matches!(machine.report.pump, Progress::Running(_)), "accepted");
     machine.wait(20_000, water.job, |report| report.pump);
     assert!(machine.report.brew.is_done(Job::default().next().next()), "one after the other");
-    machine.demand.grinder = Some(machine.order(Grind::Time(2_000)));
+    machine.demand.grinder = Some(machine.order(Grind::Dose(Milligrams::new(5_000))));
     machine.step();
     let home = machine.order(Stroke::Home);
     machine.demand.brew = Some(home);
@@ -376,7 +376,7 @@ fn the_boiler_stays_warm_while_the_machine_is_open() {
     machine.demand.heat = Heat::Hold(at(90));
     machine.is_closed = false;
     machine.demand.brew = Some(machine.order(Stroke::Press));
-    machine.demand.grinder = Some(machine.order(Grind::Time(2_000)));
+    machine.demand.grinder = Some(machine.order(Grind::Dose(Milligrams::new(5_000))));
     let outputs = machine.run(1_000);
     assert_eq!(outputs, Outputs { heater: outputs.heater, ..Outputs::default() }, "no motor works");
     assert!(outputs.heater > Level::OFF, "the boiler heats");
@@ -492,7 +492,7 @@ fn water_cools_the_boiler_while_the_unit_presses() {
 fn only_steam_flows_while_the_grinder_works() {
     let mut machine = Machine::new();
     for (pattern, is_together) in [(Pattern::Steam, true), (Pattern::Full, false), (Pattern::Cool, false)] {
-        let grinding = machine.order(Grind::Time(2_000));
+        let grinding = machine.order(Grind::Dose(Milligrams::new(5_000)));
         machine.demand.grinder = Some(grinding);
         machine.run(100);
         let water = machine.order(Water { amount: Amount::Time(4_000), pattern });

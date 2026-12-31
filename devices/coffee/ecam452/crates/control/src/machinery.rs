@@ -366,11 +366,7 @@ impl Machinery {
             return demanded;
         }
         let open = self.outputs.valves;
-        Valves {
-            boiler: demanded.boiler || open.boiler,
-            outlet: demanded.outlet || open.outlet,
-            spare:  demanded.spare || open.spare,
-        }
+        Valves { boiler: demanded.boiler || open.boiler, outlet: demanded.outlet || open.outlet }
     }
 }
 

@@ -33,9 +33,9 @@ const REST: u32 = 60_000;
 const HEATING: u32 = 4_000;
 
 /// Valves of the way through the brew unit.
-pub const BREW_PATH: Valves = Valves { boiler: true, outlet: false, spare: false };
+pub const BREW_PATH: Valves = Valves { boiler: true, outlet: false };
 /// Valves of the way to the outlet.
-pub const OUTLET_PATH: Valves = Valves { boiler: true, outlet: true, spare: false };
+pub const OUTLET_PATH: Valves = Valves { boiler: true, outlet: true };
 
 /// Last job of an actuator.
 #[derive(Clone, Copy, Debug, Default)]
@@ -157,11 +157,8 @@ impl Machine {
         self.report.pump = self.pump.work(pump, self.is_stuck);
         self.pour(pump);
         self.evaporate(heat, pump);
-        if let (Progress::Done(_), Some(order)) = (self.report.grinder, grinder) {
-            self.loaded = match order.task {
-                Grind::Dose(_) | Grind::Resume => self.dose,
-                Grind::Time(_) => 0,
-            };
+        if let (Progress::Done(_), Some(_)) = (self.report.grinder, grinder) {
+            self.loaded = self.dose;
         }
         if let (Progress::Done(_), Some(order)) = (self.report.brew, brew) {
             match order.task {

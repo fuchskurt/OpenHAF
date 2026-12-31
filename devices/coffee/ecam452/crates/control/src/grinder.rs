@@ -12,9 +12,6 @@ use ecam_model::{
 
 /// Shortest and longest grinding in tenths of a second.
 const LIMITS: (u32, u32) = (10, 255);
-/// Shortest and longest test of the grinder in milliseconds, below the limit of
-/// the guard.
-const TEST: (u16, u16) = (1_000, 25_500);
 /// Largest dose in milligrams.
 const LARGEST: u16 = 14_000;
 /// Largest dose of a single coffee in milligrams.
@@ -47,7 +44,7 @@ struct Batch {
 enum State {
     /// Grinds.
     Grinding {
-        /// Dose, `None` for a test.
+        /// Dose, `None` for the rest of one.
         batch: Option<Batch>,
         /// Start.
         since: Millis,
@@ -137,15 +134,11 @@ impl Grinder {
                 let planned = match task {
                     Grind::Dose(dose) => batch(&self.grindings, dose),
                     // The thickness of a grinding in two parts teaches nothing.
-                    Grind::Resume | Grind::Time(_) => None,
+                    Grind::Resume => None,
                 };
                 let time = match task {
                     Grind::Dose(_) => planned.map_or(0, |known| u32::from(known.time).saturating_mul(100)),
                     Grind::Resume => rest.unwrap_or(0),
-                    Grind::Time(millis) => {
-                        let (shortest, longest) = TEST;
-                        millis.clamp(shortest, longest).into()
-                    },
                 };
                 if let Some(known) = planned {
                     self.expected = known.dose.get().wrapping_div(EDGE).saturating_cast();
@@ -169,7 +162,6 @@ impl Grinder {
                 if now.since(since) < time {
                     return true;
                 }
-                // The coffee of a test has no known dose.
                 self.last = planned;
                 self.state = State::RunOut { is_complete: true, since: now };
             },

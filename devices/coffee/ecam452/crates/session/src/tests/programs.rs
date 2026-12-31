@@ -37,7 +37,6 @@ fn deed(demand: &Demand) -> Option<Deed> {
     let grinder = demand.grinder.map(|order| match order.task {
         Grind::Dose(dose) => Deed::Grind(dose.get()),
         Grind::Resume => Deed::Grind(0),
-        Grind::Time(time) => Deed::Grind(time),
     });
     let pump = demand.pump.map(|order| Deed::Pump(order.task.pattern, order.task.amount, demand.valves));
     brew.or(pump).or(grinder)

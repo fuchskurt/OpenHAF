@@ -145,9 +145,8 @@ fn start(chip: Peripherals, reset: u32, keeper: Keeper) -> ! {
         limiter:   chip.TIM1,
         outlet:    chip.PD0,
         pump:      chip.PD2,
-        spare:     chip.PD1,
         timer:     chip.TIM3,
-        unused:    (chip.PB5, chip.PC14, chip.PC15),
+        unused:    (chip.PB5, chip.PC14, chip.PC15, chip.PD1),
         up:        chip.PA11,
     });
     let mut watchdog = IndependentWatchdog::new(chip.IWDG, TIMEOUT);

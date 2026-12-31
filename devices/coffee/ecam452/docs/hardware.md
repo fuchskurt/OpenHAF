@@ -19,11 +19,11 @@ All are on at a high level. During a reset the pins float, as with the original 
 | PB15 | Auxiliary supply, on for 0.1 s before the first load. Off in deep standby |
 | PC13 | Radio module, high turns it off                          |
 | PD0  | Valve EV2: on to the outlet, off to the expansion chamber |
-| PD1  | Valve 3, only for the test of the loads                  |
+| PD1  | Valve 3, never opened                                    |
 | PD2  | Triac of the pump, TIM1 channel 1N                       |
 | PD3  | Triac of the grinder, TIM1 channel 2N                    |
 
-PB5, PC14 and PC15 are always low.
+PB5, PC14, PC15 and PD1 are always low.
 
 The names EV1, EV2, M3 and M4 come from the service manual DSDL_21015 of the ECAM450, a similar machine with a second heater.
 

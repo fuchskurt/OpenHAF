@@ -46,12 +46,10 @@ pub struct Pins {
     pub outlet:    Peri<'static, PD0>,
     /// Triac of the pump.
     pub pump:      Peri<'static, PD2>,
-    /// Valve 3.
-    pub spare:     Peri<'static, PD1>,
     /// Timer of the triac of the boiler.
     pub timer:     Peri<'static, TIM3>,
     /// Outputs without a use.
-    pub unused:    (Peri<'static, PB5>, Peri<'static, PC14>, Peri<'static, PC15>),
+    pub unused:    (Peri<'static, PB5>, Peri<'static, PC14>, Peri<'static, PC15>, Peri<'static, PD1>),
     /// Relay of the brew unit upwards.
     pub up:        Peri<'static, PA11>,
 }
@@ -59,7 +57,7 @@ pub struct Pins {
 /// All loads.
 pub struct Loads {
     /// Outputs without a use, always low.
-    _unused:   [Output<'static>; 3],
+    _unused:   [Output<'static>; 4],
     /// Supply of the other boards and of the sensors.
     auxiliary: Output<'static>,
     /// Valve 1.
@@ -72,8 +70,6 @@ pub struct Loads {
     motors:    Motors,
     /// Valve 2.
     outlet:    Output<'static>,
-    /// Valve 3.
-    spare:     Output<'static>,
     /// Relay of the brew unit upwards.
     up:        Output<'static>,
 }
@@ -95,12 +91,13 @@ impl Loads {
 
     /// Set the loads up, all off.
     pub fn new(pins: Pins) -> Self {
-        let (first, second, third) = pins.unused;
+        let (first, second, third, fourth) = pins.unused;
         Self {
             _unused:   [
                 Output::new(first, Level::Low, Speed::Low),
                 Output::new(second, Level::Low, Speed::Low),
                 Output::new(third, Level::Low, Speed::Low),
+                Output::new(fourth, Level::Low, Speed::Low),
             ],
             auxiliary: Output::new(pins.auxiliary, Level::High, Speed::Low),
             boiler:    Output::new(pins.boiler, Level::Low, Speed::Low),
@@ -108,7 +105,6 @@ impl Loads {
             home:      Output::new(pins.home, Level::Low, Speed::Low),
             motors:    Motors::new(pins.limiter, pins.brew, pins.grinder, pins.pump),
             outlet:    Output::new(pins.outlet, Level::Low, Speed::Low),
-            spare:     Output::new(pins.spare, Level::Low, Speed::Low),
             up:        Output::new(pins.up, Level::Low, Speed::Low),
         }
     }
@@ -131,14 +127,9 @@ impl Loads {
             Some(Direction::Up) => self.up.set_high(),
             None => {},
         }
-        let open = Valves {
-            boiler: HAS_MECHANICS && valves.boiler,
-            outlet: HAS_MECHANICS && valves.outlet,
-            spare:  HAS_MECHANICS && valves.spare,
-        };
+        let open = Valves { boiler: HAS_MECHANICS && valves.boiler, outlet: HAS_MECHANICS && valves.outlet };
         self.boiler.set_level(open.boiler.into());
         self.outlet.set_level(open.outlet.into());
-        self.spare.set_level(open.spare.into());
         open
     }
 

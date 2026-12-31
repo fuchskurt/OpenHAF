@@ -26,8 +26,6 @@ pub struct Loads {
     pub pulses:  u32,
     /// Triac of the pump.
     pub pump:    bool,
-    /// Valve 3.
-    pub spare:   bool,
     /// Relay upwards.
     pub up:      bool,
 }
@@ -54,7 +52,6 @@ impl Loads {
             || self.home
             || self.outlet
             || self.pump
-            || self.spare
             || self.up
     }
 
@@ -68,7 +65,6 @@ impl Loads {
         self.home = direction == Some(Direction::Down);
         self.boiler = valves.boiler;
         self.outlet = valves.outlet;
-        self.spare = valves.spare;
         valves
     }
 

@@ -33,8 +33,6 @@ pub enum Grind {
     Dose(Milligrams),
     /// Grind the rest of the dose that was interrupted.
     Resume,
-    /// Run for milliseconds, for a test of the loads.
-    Time(u16),
 }
 
 /// Direction of the brew unit. Each has a relay.
@@ -190,8 +188,6 @@ pub struct Valves {
     pub boiler: bool,
     /// Valve 2 to the outlet for hot water and steam, PD0.
     pub outlet: bool,
-    /// Valve 3, PD1. Only the test of the loads uses it.
-    pub spare:  bool,
 }
 
 /// Demand of the running program. The default turns everything off.

@@ -101,8 +101,7 @@ impl Machine<'_> {
             self.board.valves.boiler,
             self.board.valves.outlet,
         ]);
-        let supply = if self.board.is_supplied { 0x80 } else { 0 };
-        [loads, supply | u8::from(self.board.valves.spare)]
+        [loads, if self.board.is_supplied { 0x80 } else { 0 }]
     }
 }
 

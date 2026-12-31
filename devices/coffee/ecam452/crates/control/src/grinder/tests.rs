@@ -232,16 +232,3 @@ fn beans_that_stay_thin_are_learned() {
         assert_eq!(grinder.grindings() != Grindings::default(), is_learned, "grinding {number}");
     }
 }
-
-#[test]
-fn a_test_runs_for_its_time_and_teaches_nothing() {
-    for (time, steps) in [(0, 100), (2_000, 200), (u16::MAX, 2_550)] {
-        let mut grinder = Grinder::default();
-        let mut now = Millis::START;
-        let test = Order { job: Job::default().next(), task: Grind::Time(time) };
-        assert_eq!(run(&mut grinder, &mut now, 7_000, test, Clearance::Free), steps, "{time} ms");
-        assert_eq!(grinder.progress(), Progress::Done(test.job), "finished");
-        grinder.learn(30);
-        assert_eq!(grinder.grindings(), Grindings::default(), "no dose");
-    }
-}

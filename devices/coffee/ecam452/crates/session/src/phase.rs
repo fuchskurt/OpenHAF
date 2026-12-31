@@ -9,13 +9,13 @@ use ecam_model::{
 pub const STORING: u32 = 60_000;
 
 /// Both valves closed.
-pub const CLOSED: Valves = Valves { boiler: false, outlet: false, spare: false };
+pub const CLOSED: Valves = Valves { boiler: false, outlet: false };
 /// Way through the brew unit.
-pub const BREW_PATH: Valves = Valves { boiler: true, outlet: false, spare: false };
+pub const BREW_PATH: Valves = Valves { boiler: true, outlet: false };
 /// Way to the outlet.
-pub const OUTLET_PATH: Valves = Valves { boiler: true, outlet: true, spare: false };
+pub const OUTLET_PATH: Valves = Valves { boiler: true, outlet: true };
 /// Way to the outlet past the boiler valve.
-pub const SPOUT_PATH: Valves = Valves { boiler: false, outlet: true, spare: false };
+pub const SPOUT_PATH: Valves = Valves { boiler: false, outlet: true };
 
 /// End of a step.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

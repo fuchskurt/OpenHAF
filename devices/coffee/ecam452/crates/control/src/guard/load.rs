@@ -12,8 +12,7 @@ const BREW: u32 = 9_500;
 /// Longest pumping without flow and longest steam in milliseconds, the longest
 /// milk of a recipe.
 const PUMP: u32 = 180_000;
-/// Longest time of an open valve without flow in milliseconds, the longest test
-/// of the service.
+/// Longest time of an open valve without flow in milliseconds.
 const VALVE: u32 = 300_000;
 /// Time in milliseconds without flow that each pulse of the flow meter
 /// outweighs. The least flow of all patterns has two pulses in 2 s.
@@ -118,8 +117,6 @@ pub struct Loads {
     outlet:  Dry,
     /// Pump.
     pump:    Dry,
-    /// Valve 3.
-    spare:   Dry,
     /// Water.
     volume:  Volume,
 }
@@ -141,7 +138,6 @@ impl Loads {
             self.grinder.exceeds(now, on.grinder, GRINDER),
             self.outlet.exceeds(now, on.valves.outlet, VALVE, flow),
             self.pump.exceeds(now, on.pump.is_some(), PUMP, pumping),
-            self.spare.exceeds(now, on.valves.spare, VALVE, flow),
             self.volume.exceeds(now, is_working, count.saturating_mul(volume)),
         ];
         exceeded.contains(&true).then_some(Fault::LoadTime)

@@ -310,7 +310,6 @@ fn loads_have_a_longest_time() {
         (Switched { pump: Some(Pattern::Full), ..rest }, 180_000),
         (Switched { valves: Valves { boiler: true, ..Valves::default() }, ..rest }, 300_000),
         (Switched { valves: Valves { outlet: true, ..Valves::default() }, ..rest }, 300_000),
-        (Switched { valves: Valves { spare: true, ..Valves::default() }, ..rest }, 300_000),
     ] {
         let mut bench = Bench::new(20);
         bench.seen.switched = switched;
@@ -580,7 +579,7 @@ fn other_faults_allow_no_water() {
 #[test]
 fn a_permit_for_cold_water_leaves_all_other_loads_off() {
     let rhythm = |pattern| Some((pattern, Rhythm::new(pattern, None)));
-    let valves = Valves { boiler: true, outlet: true, spare: false };
+    let valves = Valves { boiler: true, outlet: true };
     let all = Outputs {
         brew: Drive::Motor(Direction::Up),
         grinder: true,

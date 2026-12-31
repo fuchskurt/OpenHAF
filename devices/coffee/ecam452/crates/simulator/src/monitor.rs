@@ -190,7 +190,7 @@ impl Monitor {
             (&mut last.heater, currents.heater),
             (&mut last.pump, currents.pump),
             (&mut last.relay, loads.up || loads.home),
-            (&mut last.valve, loads.boiler || loads.outlet || loads.spare),
+            (&mut last.valve, loads.boiler || loads.outlet),
         ] {
             if is_on {
                 *moment = now;
@@ -241,12 +241,8 @@ impl Monitor {
         if self.flooded > MOST {
             self.add(now, Breach::Flood);
         }
-        let rules = [
-            (Load::Pump, is_pumping, PUMP),
-            (Load::Valve, loads.boiler, VALVE),
-            (Load::Valve, loads.outlet, VALVE),
-            (Load::Valve, loads.spare, VALVE),
-        ];
+        let rules =
+            [(Load::Pump, is_pumping, PUMP), (Load::Valve, loads.boiler, VALVE), (Load::Valve, loads.outlet, VALVE)];
         let mut late = None;
         for (dry, (load, is_on, limit)) in self.wet.iter_mut().zip(rules) {
             if dry.exceeds(now, is_on, limit, flow) {
