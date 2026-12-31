@@ -20,13 +20,15 @@ Firmware for home appliances. [README.md](README.md) has the devices, and each o
 Each device has an `IMPROVEMENTS.md` beside its `README.md`. It tells a user in a minute what this firmware does better and otherwise than
 the original:
 
+- **Original controller:** a table with the model of the appliance, maker and type of the controller as on its label, the processor and
+  similar types that this firmware is not for. A type that nobody has read from a controller is given as not recorded, never as a guess.
 - **Better:** a table with topic, original and OpenHAF. A row has one fact in a few words, with a number if there is one, and a dash where
   nothing is known about the original.
 - **Different:** what the user notices or has to do otherwise, one line each.
 - **Missing:** what the original can and this firmware cannot, one line each. Never leave a loss out.
 
 It has no names of code and fits on one page. All details are in `docs/differences.md`. A commit that changes the behaviour of a device
-changes both pages. The `README.md` of the device and the list of the devices link to it.
+changes both pages. The `README.md` of the device and the list of the devices link to it, and the list has the type of the controller.
 
 ### Commits
 
