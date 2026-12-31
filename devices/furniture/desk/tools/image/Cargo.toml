@@ -1,0 +1,42 @@
+[package]
+name = "image"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Makes the content of the flash, and writes the flash by a probe"
+publish = false
+
+[dependencies]
+deskshift-loader = { path = "../../crates/loader" }
+deskshift-model = { path = "../../crates/model" }
+probe-rs = { version = "0.32", optional = true, default-features = false, features = ["builtin-targets", "cmsisdap_v1"] }
+object = { version = "0.37", default-features = false, features = ["elf", "read_core", "std"] }
+
+# Runs on the host, outside the workspace of the firmware.
+[workspace]
+
+[lints.rust]
+warnings = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = 1 }
+pedantic = { level = "deny", priority = 1 }
+restriction = { level = "deny", priority = 1 }
+nursery = { level = "deny", priority = 1 }
+blanket_clippy_restriction_lints = { level = "allow", priority = 2 }
+# Contradicts needless_return.
+implicit_return = { level = "allow", priority = 2 }
+# Contradicts mod_module_files.
+self_named_module_files = { level = "allow", priority = 2 }
+# Contradicts pub_without_shorthand.
+pub_with_shorthand = { level = "allow", priority = 2 }
+# Contradicts unseparated_literal_suffix.
+separated_literal_suffix = { level = "allow", priority = 2 }
+# Contradicts rest_pattern_accessible_field.
+unneeded_field_pattern = { level = "allow", priority = 2 }
+question_mark_used = { level = "allow", priority = 2 }
+# Contradicts too_many_lines and cognitive_complexity.
+single_call_fn = { level = "allow", priority = 2 }
+# The image and the instructions are little endian.
+little_endian_bytes = { level = "allow", priority = 2 }
+big_endian_bytes = { level = "allow", priority = 2 }
