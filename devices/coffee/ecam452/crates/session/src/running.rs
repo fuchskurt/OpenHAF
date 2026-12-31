@@ -39,7 +39,7 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::Millilitres,
-    view::{Alarm, Warmth},
+    view::{Alarm, Question, Warmth},
 };
 
 /// Thickness in encoder edges from which a low flow means too fine coffee.
@@ -1559,6 +1559,11 @@ impl Running {
 
     /// Get the program.
     pub const fn program(&self) -> Program { self.program }
+
+    /// Get what the program waits for.
+    pub fn question(&self) -> Option<Question> {
+        if self.is_paused() { Some(Question::Refit) } else { self.is_waiting().then(|| self.step.question()) }
+    }
 
     /// Get the higher target of the last heat-up.
     const fn raised(&self) -> Option<Reading> { self.context.raised }

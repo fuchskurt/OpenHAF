@@ -8,7 +8,7 @@ use ecam_model::{
     report::{Boiler, Progress, Report, Tank},
     thermistor::Reading,
     units::{Level, Millilitres, Temperature, Volts},
-    view::Alarm,
+    view::{Alarm, Question},
 };
 use ecam_settings::{id::Id, parameters::Parameters};
 
@@ -31,6 +31,7 @@ fn busy() -> Bench {
     bench.view.sub_state = 3;
     bench.view.progress = 40;
     bench.view.until_off = 0x0708;
+    bench.view.question = Some(Question::FillTank);
     bench.view.alarms.set(Alarm::Descale, true);
     bench
 }
@@ -42,7 +43,7 @@ fn the_state_has_its_places() {
     assert_eq!(parameters.set(thickness, 44), Ok(()), "a thickness");
     let message = state(CONTEXT, &busy().machine(), &parameters);
     let content = message.content();
-    assert_eq!((message.kind(), message.tag(), content.len()), (0x40, 0, 35), "the message");
+    assert_eq!((message.kind(), message.tag(), content.len()), (0x40, 0, 36), "the message");
     assert_eq!(content.get(..5), Some(&[2, 4, 10, 3, 40][..]), "accessory, switches, state and progress");
     assert_eq!(content.get(5..10), Some(&[4, 0, 0, 0x24, 0][..]), "alarms and fault");
     assert_eq!(content.get(10..12), Some(&[4, 0x80][..]), "heater and supply");
@@ -53,6 +54,7 @@ fn the_state_has_its_places() {
     assert!((1_390..=1_410).contains(words.first().unwrap_or(&0)), "140 degrees: {words:?}");
     assert!((1_440..=1_460).contains(words.get(1).unwrap_or(&0)), "145 degrees: {words:?}");
     assert_eq!(words.get(2..), Some(&[231, 0x0304, 0x0102, 0x0506, 0x0708][..]), "the other measurements");
+    assert_eq!(content.last(), Some(&2), "what the program waits for");
 }
 
 #[test]

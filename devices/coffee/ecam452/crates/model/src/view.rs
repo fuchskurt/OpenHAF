@@ -90,6 +90,29 @@ pub enum Warmth {
     Warm,
 }
 
+/// What a program that stands still waits for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Question {
+    /// Look for the reason of a blocked or missing brew unit behind the tank.
+    BrewUnit,
+    /// Beans or ground coffee.
+    Coffee,
+    /// A confirmation.
+    Confirm,
+    /// Empty the tank.
+    EmptyTank,
+    /// Fill the tank with fresh water.
+    FillTank,
+    /// Place an empty cup.
+    PlaceCup,
+    /// Put the tank, the grounds container or the accessory back.
+    Refit,
+    /// Empty the grounds container and refill the tank.
+    Refresh,
+    /// Take the cup away.
+    TakeCup,
+}
+
 /// State of the machine.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct View {
@@ -110,6 +133,8 @@ pub struct View {
     pub milk:           u16,
     /// Progress in percent.
     pub progress:       u8,
+    /// What the program waits for, `None` while it works.
+    pub question:       Option<Question>,
     /// State for the radio module.
     pub state:          u8,
     /// Step code for the control board.

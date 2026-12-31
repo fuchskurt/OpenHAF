@@ -39,7 +39,7 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::{Millilitres, Temperature},
-    view::{Alarm, Alarms, View, Warmth},
+    view::{Alarm, Alarms, Question, View, Warmth},
 };
 
 /// Code of the rinse.
@@ -168,6 +168,8 @@ enum Wake {
 /// Settings that are reset.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Reset {
+    /// Those of the user, which the EEPROM has. Later changes do not matter.
+    Kept,
     /// Those of the radio module.
     Radio,
     /// Those of the user.
@@ -767,14 +769,14 @@ impl Session {
     /// Leave a reset, or wait for its end.
     fn reset(&mut self, moment: &Moment<'_>, wish: Wish, reset: Reset, since: Millis) -> State {
         let now = moment.now;
-        let is_over = Self::is_written(moment, since);
         match (reset, wish) {
             (Reset::Radio, Wish::Off | Wish::On | Wish::Power) => self.sleep(now, Sleep::Awake),
-            (Reset::User, Wish::Off | Wish::Power) => self.depart(moment),
-            (Reset::User, _) if moment.is_idle && !moment.is_closed() => self.depart(moment),
-            (Reset::User, Wish::Stop) => self.ready(moment, true),
-            (Reset::User, _) if !is_over && now.since(since) >= STORING => self.sleep(now, Sleep::Awake),
-            (Reset::User, Wish::Confirm) if is_over => self.ready(moment, true),
+            (Reset::Kept | Reset::User, Wish::Off | Wish::Power) => self.depart(moment),
+            (Reset::Kept | Reset::User, _) if moment.is_idle && !moment.is_closed() => self.depart(moment),
+            (Reset::Kept | Reset::User, Wish::Stop) | (Reset::Kept, Wish::Confirm) => self.ready(moment, true),
+            (Reset::User, Wish::Confirm) if Self::is_written(moment, since) => self.ready(moment, true),
+            (Reset::User, _) if Self::is_written(moment, since) => State::Reset(Reset::Kept, since),
+            (Reset::User, _) if now.since(since) >= STORING => self.sleep(now, Sleep::Awake),
             _ => State::Reset(reset, since),
         }
     }
@@ -1031,13 +1033,15 @@ impl Session {
                 view.function = running.function();
                 view.progress = running.percent(now);
                 view.state = program.state(beverage);
+                view.question = running.question();
                 view.step = step;
                 view.sub_state = sub;
             },
             State::Reset(reset, since) => {
-                view.function = if reset == Reset::User { RESTORE } else { RESET };
-                if reset == Reset::User {
-                    let is_done = Self::is_written(moment, since);
+                view.function = if reset == Reset::Radio { RESET } else { RESTORE };
+                if reset != Reset::Radio {
+                    let is_done = reset == Reset::Kept || Self::is_written(moment, since);
+                    view.question = is_done.then_some(Question::Confirm);
                     view.progress = if is_done { 100 } else { 0 };
                     view.state = 0x32;
                     view.step = if is_done { Codes::WAITING } else { 1 };

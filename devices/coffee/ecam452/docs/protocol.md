@@ -39,6 +39,7 @@ The status frame `F0 11 01` answers types 0 to 2:
 | 14    | Progress in percent                                                        |
 | 15    | Errors of the last recipe, already in the answer with its action. 0x01: a value is invalid, 0x02: the tank may not have enough water, 0x04: no room for the grounds, 0x10: more water than a full tank has |
 | 16–24 | Only after action 2: learned coffee, milk and water, each a number and two bytes. They stay until the next recipe or until the machine turns itself off |
+| 35     | What the program waits for: 0 nothing, 1 a confirmation, 2 fresh water in the tank, 3 an empty tank, 4 an empty cup, 5 no cup, 6 a full tank and an empty grounds container, 7 coffee, 8 a look at the brew unit behind the tank, 9 tank, grounds container or accessory in its place |
 
 The power board repeats its last answer after an exchange that breaks off or has a wrong check value, for at most
 about 1 s. Then it sends its present status. A control board that is silent for
@@ -112,11 +113,12 @@ The power board sends two messages by itself, with the tag 0:
 | 2–4    | State, step, progress in percent                                                             |
 | 5–8    | Alarms. Byte 8: bit 2 for a missing module, bit 5 for an EEPROM that keeps no changes          |
 | 9      | Fault, else the last one                                                                     |
-| 10, 11 | Loads that are on: motor up, motor home, boiler, pump, grinder, -, valves 1 and 2, then valve 3 and in the highest bit the auxiliary supply |
+| 10, 11 | Loads that are on: motor up, motor home, boiler, pump, grinder, -, valves 1 and 2, then in the highest bit the auxiliary supply |
 | 12–15  | Number that differs after a change of a parameter                                            |
 | 16–20  | Power of the boiler in percent, frequency of the mains, flow in 0.1 ml/s while the boiler heats it, last and expected thickness of the coffee |
 | 21–24  | Temperature and target of the boiler in 0.1 °C                                               |
 | 25–34  | Voltage, position of the brew unit, volume of the pump job, water left in the tank in ml, seconds until the machine turns itself off |
+| 35     | What the program waits for: 0 nothing, 1 a confirmation, 2 fresh water in the tank, 3 an empty tank, 4 an empty cup, 5 no cup, 6 a full tank and an empty grounds container, 7 coffee, 8 a look at the brew unit behind the tank, 9 tank, grounds container or accessory in its place |
 
 PC13 is low while the module is on in the settings. A module without a packet for 120 s is an alarm, until its next
 packet.

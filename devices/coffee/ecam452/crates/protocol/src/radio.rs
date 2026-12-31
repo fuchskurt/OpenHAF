@@ -11,6 +11,7 @@ use ecam_model::{
     demand::Heat,
     thermistor::Reading,
     units::Millilitres,
+    view::Question,
 };
 use ecam_settings::{id::Id, parameters::Parameters};
 
@@ -242,7 +243,24 @@ pub fn state(context: Context, machine: &Machine<'_>, parameters: &Parameters) -
     ] {
         packet.extend(&word.to_le_bytes());
     }
+    packet.extend(&[question(view.question)]);
     packet
+}
+
+/// Get the number of `question`, 0 without one.
+const fn question(question: Option<Question>) -> u8 {
+    match question {
+        None => 0,
+        Some(Question::Confirm) => 1,
+        Some(Question::FillTank) => 2,
+        Some(Question::EmptyTank) => 3,
+        Some(Question::PlaceCup) => 4,
+        Some(Question::TakeCup) => 5,
+        Some(Question::Refresh) => 6,
+        Some(Question::Coffee) => 7,
+        Some(Question::BrewUnit) => 8,
+        Some(Question::Refit) => 9,
+    }
 }
 
 /// Get the temperature of `reading` in tenths of a degree, 0 below 0 °C.

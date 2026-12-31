@@ -20,7 +20,13 @@ use crate::{
 use cleaning::Cleaning;
 use coffee::{Coffee, Strength};
 use descale::Descale;
-use ecam_model::{observation::Accessory, report::Evaporation, thermistor::Reading, units::Millilitres, view::Warmth};
+use ecam_model::{
+    observation::Accessory,
+    report::Evaporation,
+    thermistor::Reading,
+    units::Millilitres,
+    view::{Question, Warmth},
+};
 use empty::Empty;
 use end::End;
 use exercise::Exercise;
@@ -320,6 +326,30 @@ impl Step {
             Self::Refill(_) => Phase::ASK,
             Self::Repair(step) => step.phase(seen),
             Self::Water(step) => step.phase(seen),
+        }
+    }
+
+    /// Get what a step that waits for the user asks for.
+    pub const fn question(self) -> Question {
+        match self {
+            Self::Descale(Descale::Refill(_) | Descale::Refresh(_)) | Self::Fill(_) => Question::FillTank,
+            Self::Empty(Empty::Ask) => Question::EmptyTank,
+            Self::Flush(Flush { purpose: _, step: Position::Ask }) => Question::PlaceCup,
+            Self::Flush(Flush { purpose: _, step: Position::Drawer }) => Question::Refresh,
+            Self::Flush(Flush { purpose: _, step: Position::Remove }) => Question::TakeCup,
+            Self::Refill(_) => Question::Coffee,
+            Self::Repair(Repair::Fit) => Question::BrewUnit,
+            Self::Cleaning(_)
+            | Self::Coffee(_)
+            | Self::Descale(_)
+            | Self::Empty(_)
+            | Self::End(_)
+            | Self::Exercise(_)
+            | Self::Filter(_)
+            | Self::Flush(_)
+            | Self::Milk(_)
+            | Self::Repair(_)
+            | Self::Water(_) => Question::Confirm,
         }
     }
 }

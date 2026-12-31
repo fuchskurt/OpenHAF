@@ -13,7 +13,7 @@ use ecam_model::{
     settings::{Contents, Settings, Storage},
     thermistor::Reading,
     units::{Milligrams, Millilitres, Temperature},
-    view::Alarm,
+    view::{Alarm, Question},
 };
 
 /// Take all records of `machine`.
@@ -60,13 +60,15 @@ fn descaling_asks_for_fresh_water_and_resets_the_counters() {
     let mut questions = Vec::new();
     while machine.view.function == 0x6F {
         if matches!(machine.view.step, 3..=6) {
-            questions.push(machine.view.step);
+            questions.push((machine.view.step, machine.view.question));
             machine.send(Action::Confirm, 0x6F, None);
         } else {
+            assert_eq!(machine.view.question, None, "it works");
             machine.step(None);
         }
     }
-    assert_eq!(questions, [4, 5, 6], "fresh water, once more, the end");
+    let [water, end] = [Question::FillTank, Question::Confirm].map(Some);
+    assert_eq!(questions, [(4, water), (5, water), (6, end)], "fresh water, once more, the end");
     assert_eq!(machine.view.function, 0x67, "ready");
     assert!(!machine.view.alarms.contains(Alarm::Descale), "done");
     let list = records(&mut machine);
@@ -632,6 +634,21 @@ fn a_write_timeout_returns_to_standby_without_pumping() {
         assert!(is_off(&machine.demand));
     }
     assert_eq!(machine.view.function, 0x69);
+}
+
+#[test]
+fn a_finished_reset_waits_for_the_user_in_spite_of_later_changes() {
+    let mut machine = start(&Settings::default(), 0x72);
+    machine.idle(1_000);
+    let stored = machine.session.settings();
+    for storage in [Storage::Pending, Storage::Stored, Storage::Pending] {
+        machine.session.configure(&Settings { storage, ..stored });
+        machine.idle(50_000);
+        assert_eq!((machine.view.function, machine.view.step, machine.view.progress), (0x72, 3, 100), "{storage:?}");
+        assert_eq!(machine.view.question, Some(Question::Confirm), "it asks");
+    }
+    machine.send(Action::Confirm, 0x72, None);
+    assert_eq!(machine.view.function, 0x67, "ready");
 }
 
 #[test]
