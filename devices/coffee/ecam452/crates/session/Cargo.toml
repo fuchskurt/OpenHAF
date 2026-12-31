@@ -1,0 +1,16 @@
+[package]
+name = "ecam-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Programs of the machine, from standby to a finished beverage"
+
+[dependencies]
+ecam-model.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
