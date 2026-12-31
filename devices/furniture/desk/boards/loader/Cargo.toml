@@ -1,0 +1,22 @@
+[package]
+name = "deskshift-stm32g070-loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Loader for a standing desk controller with the STM32G070CB"
+
+# The loader runs only on the chip.
+[target.'cfg(target_arch = "arm")'.dependencies]
+cortex-m = { workspace = true, features = ["critical-section-single-core"] }
+cortex-m-rt.workspace = true
+deskshift-loader.workspace = true
+deskshift-model.workspace = true
+embassy-stm32 = { workspace = true, features = ["stm32g070cb", "unstable-pac"] }
+
+[[bin]]
+name = "deskshift-stm32g070-loader"
+bench = false
+
+[lints]
+workspace = true
