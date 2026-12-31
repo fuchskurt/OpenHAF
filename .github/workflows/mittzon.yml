@@ -1,4 +1,4 @@
-name: desk
+name: mittzon
 
 # Started manually.
 on:
@@ -12,7 +12,7 @@ env:
 
 defaults:
   run:
-    working-directory: devices/furniture/desk
+    working-directory: devices/furniture/mittzon
 
 jobs:
   tools:
