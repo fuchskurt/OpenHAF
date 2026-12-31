@@ -17,7 +17,7 @@ Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Emb
 
 ## Hardware
 
-Power board De'Longhi `AS00010614` of the ECAM452.67.G, and no other number, with an STM32G070CB. The [pins](docs/hardware.md) come from the original firmware.
+Power board of the ECAM452.67.G, De'Longhi spare part `AS00010614`, with an STM32G070CB. The [pins](docs/hardware.md) come from the original firmware.
 
 ## Building
 

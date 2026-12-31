@@ -4,12 +4,12 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 
 ## Original controller
 
-| What       | Designation                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------- |
-| Appliance  | De'Longhi Eletta Explore ECAM452.67.G                                                       |
-| Controller | De'Longhi `AS00010614`, power and WLAN board, label `0109 AS00010614 STROM+WLAN-KARTE`      |
-| Processor  | STM32G070CBT6                                                                               |
-| Not for    | Boards with another number, the ECAM450 and other models with a second heater for the steam |
+| What       | Designation                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| Appliance  | De'Longhi Eletta Explore ECAM452.67.G                                                           |
+| Controller | De'Longhi spare part `AS00010614`, power and WLAN board. The print on the board is not recorded |
+| Processor  | STM32G070CBT6                                                                                   |
+| Not for    | Boards of another spare part, the ECAM450 and other models with a second heater for the steam   |
 
 ## Better
 

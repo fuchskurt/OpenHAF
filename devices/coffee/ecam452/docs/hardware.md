@@ -1,6 +1,6 @@
 # Hardware
 
-Power board De'Longhi `AS00010614` of the ECAM452.67.G, label `0109 AS00010614 STROM+WLAN-KARTE`.
+Power board of the ECAM452.67.G, De'Longhi spare part `AS00010614`, power and WLAN board.
 
 STM32G070CBT6 with 128 KB flash and 36 KB RAM. The circuit is connected to the mains: with the plug in, every pin of the board, the SWD
 header included, can carry 230 V to earth.
