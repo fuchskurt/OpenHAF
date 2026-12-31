@@ -9,10 +9,10 @@ Open Home Appliance Firmware: free firmware in Rust for appliances at home, whic
 
 ## Devices
 
-| Category  | Device                              | Appliance                                                    | Processor   |
-| --------- | ----------------------------------- | ------------------------------------------------------------ | ----------- |
-| Coffee    | [ecam452](devices/coffee/ecam452)   | Coffee machine De'Longhi Eletta Explore, power board         | STM32G070CB |
-| Furniture | [desk](devices/furniture/desk)      | Standing desk with two motors, controller                    | STM32G070CB |
+| Category  | Device                               | Appliance                                        | Board       | Processor   |
+| --------- | ------------------------------------ | ------------------------------------------------ | ----------- | ----------- |
+| Coffee    | [ecam452](devices/coffee/ecam452)    | De'Longhi Eletta Explore ECAM452, coffee machine | Power board | STM32G070CB |
+| Furniture | [mittzon](devices/furniture/mittzon) | IKEA MITTZON, electric standing desk             | Controller  | STM32G070CB |
 
 ## Folders
 
