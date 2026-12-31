@@ -1,0 +1,48 @@
+# What is better and what is different
+
+This firmware compared with the original of the De'Longhi Eletta Explore ECAM452. [Differences](docs/differences.md) has all details.
+
+## Better
+
+| Topic               | Original                                              | OpenHAF                                                        |
+| ------------------- | ----------------------------------------------------- | -------------------------------------------------------------- |
+| **Safety**          |                                                       |                                                                |
+| Protection          | Part of the programs                                  | Independent guard with its own measurements                    |
+| Processor hangs     | Boiler on for up to 0.5 s                             | A timer ends each pulse after 0.8 ms                           |
+| Mains signal fails  | Pump, grinder and motor stay on                       | All off after 0.13 s                                           |
+| Stuck boiler sensor | Heats on, not noticed above 35 °C                     | Noticed at any temperature, but not always during steam        |
+| Steam               | No limit of the temperature                           | No heat above 156 °C, fault at 160 °C                          |
+| Water stops         | Heats on for up to 5 s                                | At most 3.5 s                                                  |
+| Blocked brew unit   | The motor pushes for 9 s                              | 0.5 s, at the start of a movement 1 s                          |
+| **Coffee and milk** |                                                       |                                                                |
+| Boiler              | Follows the late sensor, power in steps of 20 %       | Follows a model of the boiler, power in steps of 1 %           |
+| Grinding            | Corrects only a dose that is the same as the last one | Corrects every dose                                            |
+| Beans run out       | A cup of brown water                                  | Asks for beans                                                 |
+| Coffee after milk   | First water from a boiler of about 130 °C             | The boiler is cooled first                                     |
+| Tank or drawer out  | Ends a coffee while it grinds                         | The coffee goes on when both are back                          |
+| Used coffee         | The brew unit opens 3 s after the last water          | After 5 s, so that the grounds are drier                       |
+| **Operation**       |                                                       |                                                                |
+| Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
+| Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
+| Settings            | Damage of the second copy is not noticed              | Each value is stored twice and repaired at the next start      |
+| **Smart home**      |                                                       |                                                                |
+| Connection          | Cloud and app of the maker                            | Local, with ESPHome and Home Assistant                         |
+| Measurements        | —                                                     | Temperature, power, flow, mains, loads and the last fault      |
+| Counters            | Cups and maintenance                                  | Also energy, ground coffee, hours, starts and water for rinses |
+| Updates             | —                                                     | By WLAN, and a broken update can be repeated                   |
+
+## Different
+
+- The boiler starts an espresso at its target, not some degrees above it. The setting of the temperature makes it hotter.
+- When the machine is switched on for the first time after a power cut, the brew unit presses once to find old coffee.
+- After the plug is put in, the loader waits up to 4 s for an update before the machine starts.
+- A drink to go or with a temperature of its own counts as the drink itself.
+- A fault of the boiler stays until the plug is pulled.
+- The machine turns itself off if nobody answers a question about the cup.
+- The mains need 200 V to 265 V for the boiler.
+
+## Missing
+
+- The radio module of the maker, its app and its cloud do not work.
+- There is no menu of the service and no test of single loads.
+- The original firmware cannot read the EEPROM any more. Its [way back](docs/flashing.md) needs the backup.

@@ -2,6 +2,8 @@
 
 Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Embassy](https://embassy.dev).
 
+**[What is better and what is different](IMPROVEMENTS.md)**
+
 - Works with the unchanged control board, and with an ESP32 with
   [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome) instead of the radio module
 - Coffee, hot water, steam and milk, rinsing, cleaning the milk circuit, descaling, water filter and emptying the circuit
