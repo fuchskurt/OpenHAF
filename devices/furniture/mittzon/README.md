@@ -2,6 +2,8 @@
 
 Firmware for the controller of the IKEA MITTZON, a standing desk with two motors, written in Rust with [Embassy](https://embassy.dev).
 
+**[What is better and what is different](IMPROVEMENTS.md)**
+
 - Moves to a height, to a preset, by a distance or to an end, with a soft start and stop
 - Keeps both legs level, and finds its reference by a command
 - Backs off from obstacles
