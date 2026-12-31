@@ -21,7 +21,8 @@ Each device has an `IMPROVEMENTS.md` beside its `README.md`. It tells a user in 
 the original:
 
 - **Original controller:** a table with the model of the appliance, maker and type of the controller as on its label, the processor and
-  similar types that this firmware is not for. A type that nobody has read from a controller is given as not recorded, never as a guess.
+  similar types that this firmware is not for. A number from a list of spare parts is named as such. What nobody has read from a controller is given as not recorded, never
+  as a guess.
 - **Better:** a table with topic, original and OpenHAF. A row has one fact in a few words, with a number if there is one, and a dash where
   nothing is known about the original.
 - **Different:** what the user notices or has to do otherwise, one line each.
