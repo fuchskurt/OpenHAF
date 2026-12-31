@@ -1,0 +1,15 @@
+[package]
+name = "ecam-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Units, measurements, demands and faults of the ECAM452 firmware"
+
+[dependencies]
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
