@@ -1,0 +1,17 @@
+[package]
+name = "ecam-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Telegrams between the power board, the control board and the radio module"
+
+[dependencies]
+ecam-model.workspace = true
+ecam-settings.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
