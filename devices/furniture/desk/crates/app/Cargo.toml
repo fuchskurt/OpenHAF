@@ -1,0 +1,28 @@
+[package]
+name = "deskshift-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Tasks and channels of a standing desk, independent of the chip and the board"
+
+[dependencies]
+deskshift-control.workspace = true
+deskshift-model.workspace = true
+deskshift-protocol.workspace = true
+embassy-futures.workspace = true
+embassy-sync.workspace = true
+embassy-time.workspace = true
+embedded-io-async = "0.7"
+embedded-storage-async = "0.4"
+
+[dev-dependencies]
+controller = { package = "deskshift-stm32g070", path = "../../boards/controller" }
+critical-section = { version = "1.2", features = ["std"] }
+embassy-time = { workspace = true, features = ["generic-queue-8", "mock-driver"] }
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
