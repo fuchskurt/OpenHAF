@@ -626,6 +626,8 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
     let film = &look.film;
     match (state.function, state.step) {
         (Function::Drink, Step::Grind) => mill(now, scene),
+        // Later the vessel stays, as something is in it.
+        (Function::Drink, Step::Heat) if is_empty(state) && heat(state, now, scene) => true,
         (Function::Drink, _) => state.drink.is_some_and(|drink| {
             let shares = shares(film, Look::recipe(state));
             if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {
@@ -869,18 +871,27 @@ fn mill(now: Millis, scene: &mut Scene) -> bool {
     true
 }
 
-/// Draw a cup that gets warm with the measured temperature.
+/// Whether nothing of a drink has flowed yet.
+fn is_empty(state: &State) -> bool {
+    let measures = &state.measures;
+    [measures.coffee, measures.milk, measures.water].iter().all(|&own| own == 0)
+}
+
+/// Draw the heating coil, which glows with the measured temperature.
 fn heat(state: &State, now: Millis, scene: &mut Scene) -> bool {
-    let (own, target) = (u32::from(state.measures.boiler), u32::from(state.measures.target));
-    let share =
-        own.saturating_sub(200).saturating_mul(255).checked_div(target.saturating_sub(200)).unwrap_or(0).min(255);
-    let dim = share.saturating_mul(77).wrapping_div(255).saturating_add(178).saturating_cast();
-    if !scene.still(SMALL.empty, 0, Paint::Own(dim), u8::MAX) {
+    let parts = [part!("coil_cold"), part!("coil_warm"), part!("coil_hot")];
+    if !parts.iter().all(|&part| scene.has_part(part)) {
         return false;
     }
-    if let Some(cup) = Shaped::new(&SMALL, scene) {
-        steam(&cup, 0, now, share.saturating_sub(140).min(80).saturating_cast(), scene);
-    }
+    let (own, target) = (u32::from(state.measures.boiler), u32::from(state.measures.target));
+    let share = own.saturating_sub(200).saturating_mul(510).checked_div(target.saturating_sub(200)).unwrap_or(0);
+    // The glow swells and fades every 2.4 s.
+    let swell = now.get().wrapping_rem(2_400).saturating_cast::<u32>().abs_diff(1_200).wrapping_div(25);
+    let heat = share.min(510).saturating_mul(252_u32.saturating_sub(swell)).wrapping_div(252);
+    let [cold, warm, hot] = parts;
+    scene.still(cold, 0, Paint::Own(u8::MAX), u8::MAX);
+    scene.still(warm, 0, Paint::Own(u8::MAX), heat.min(255).saturating_cast());
+    scene.still(hot, 0, Paint::Own(u8::MAX), heat.saturating_sub(255).saturating_cast());
     true
 }
 

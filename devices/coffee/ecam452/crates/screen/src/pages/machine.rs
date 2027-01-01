@@ -232,6 +232,12 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     };
     let drink = state.drink.filter(|_| state.function == Function::Drink);
     let (line, unit, part, all) = match (drink, state.step) {
+        // A boiler that is hotter than its target cools down.
+        (_, Step::Heat) if state.measures.target > 0 => {
+            let [now, most] = [state.measures.boiler, state.measures.target].map(|own| u32::from(own).wrapping_div(10));
+            let line = Line::new().text(of).number(most).text(" °C");
+            (Line::new().number(now), "°C", share(now, most).or(Some(1_000)), line)
+        },
         (Some(own), Step::Milk) if let Some(all) = milk::volume(own, whole[1]) => {
             // It ends with the whole amount.
             ml(served.saturating_mul(all).checked_div(whole[1]).unwrap_or_default(), all)

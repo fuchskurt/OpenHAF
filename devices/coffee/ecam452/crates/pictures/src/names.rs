@@ -47,7 +47,7 @@ pub const DRINKS: [&str; 41] = [
 ];
 
 /// Parts of the films, with the film in front if another one has such a part.
-pub const FILMS: [&str; 266] = [
+pub const FILMS: [&str; 268] = [
     "esp_empty",
     "esp_s0",
     "esp_s1",
@@ -314,6 +314,8 @@ pub const FILMS: [&str; 266] = [
     "togo_m6",
     "togo_m7",
     "dew",
+    "coil_warm",
+    "coil_hot",
 ];
 
 /// Fonts: weight and height in points.
