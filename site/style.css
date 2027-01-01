@@ -1,0 +1,74 @@
+/* Landing page of OpenHAF, in the colours of the page of the display of the ecam452. */
+:root {
+  color-scheme: dark;
+  --ink: #ece7df; --soft: #aaa49a; --line: #ffffff14; --key: #ffffff0f; --warm: #e0a45c;
+  font: 17px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; max-width: 74rem; min-height: 100vh; min-height: 100dvh; color: var(--ink);
+  display: flex; flex-direction: column;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+html { background: #0c0b0a radial-gradient(90rem 50rem at 50% -12rem, #262019, #0c0b0a 70%) no-repeat; }
+a { color: inherit; text-decoration-color: #ffffff40; text-underline-offset: .25em; }
+a:hover { text-decoration-color: currentColor; }
+a:focus-visible { outline: 2px solid var(--warm); outline-offset: 3px; border-radius: .3rem; }
+
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { margin: 0; font-size: 1.05rem; font-weight: 500; letter-spacing: .22em; }
+nav { display: flex; margin-right: -.75rem; font-size: .85rem; }
+nav a { min-width: 2.75rem; min-height: 2.75rem; display: grid; place-items: center; color: var(--soft); text-decoration: none; }
+nav a:hover, nav a[aria-current] { color: var(--ink); }
+
+.about { max-width: 24em; margin: clamp(2.5rem, 6vw, 4rem) 0 clamp(2.5rem, 5vw, 3.5rem); font-size: clamp(1.5rem, 3.4vw, 2.3rem); line-height: 1.3; letter-spacing: -.015em; text-wrap: balance; }
+
+h2 { margin: 0 0 1rem; font-size: .9rem; font-weight: 500; color: var(--soft); }
+section { margin-bottom: clamp(2.5rem, 6vw, 4.5rem); }
+
+/* A device: its picture, and beside it what it is. */
+article {
+  display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: clamp(1.5rem, 4vw, 3.5rem);
+  padding: 1.5rem; border: 1px solid var(--line); border-radius: 1.75rem;
+  background: linear-gradient(#1b1917, #121110 60%); box-shadow: 0 2rem 5rem -2rem #000, inset 0 1px #ffffff0d;
+}
+article + article { margin-top: 1.5rem; }
+.picture { display: block; padding: clamp(.6rem, 1.6vw, 1.1rem); border-radius: 1.2rem; background: #05070b; box-shadow: inset 0 0 0 1px #ffffff12; }
+.picture img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 3px; }
+h3 { margin: 0; font-size: clamp(1.4rem, 2.4vw, 1.8rem); font-weight: 500; line-height: 1.2; letter-spacing: -.01em; }
+article p { margin: .9rem 0 0; color: var(--soft); }
+article .kind { margin-top: .35rem; }
+.try {
+  display: inline-grid; place-items: center; min-height: 3.2rem; margin-top: 1.6rem; padding: .6rem 1.9rem; border-radius: 2rem;
+  color: #1c1206; font-weight: 600; text-decoration: none; background: linear-gradient(#ffd27f, #d99647); transition: filter .2s;
+}
+.try:hover { filter: brightness(1.1); }
+.try:focus-visible { border-radius: 2rem; }
+article .size { margin-top: .6rem; font-size: .85rem; }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: 1.2rem 0 0; padding: 0; list-style: none; font-size: .95rem; }
+.links a { display: inline-block; padding: .55rem 0; }
+
+/* A device without a simulation. */
+.quiet { background: #12110f; box-shadow: none; }
+.quiet .picture { background: none; box-shadow: none; }
+.quiet .picture img { width: 60%; margin: 0 auto; aspect-ratio: auto; }
+
+footer { margin-top: auto; padding-top: 1.5rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9rem; }
+footer p { max-width: 46em; margin: 0 0 .6rem; }
+footer .links { margin: 0; }
+
+@media (max-width: 48rem) {
+  article { grid-template-columns: minmax(0, 1fr); padding: .6rem .6rem 1.4rem; border-radius: 1.4rem; gap: 1.3rem; }
+  .picture { border-radius: .95rem; }
+  .text { padding: 0 .7rem; }
+}
+@media (max-width: 30rem) {
+  body { padding-inline: .9rem; }
+  header, .about, h2, footer { margin-inline: .3rem; }
+  .try { display: grid; }
+  article .size { text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .try { transition: none; } }
+/* Name of the device in a link, for a screen reader. */
+.of { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
