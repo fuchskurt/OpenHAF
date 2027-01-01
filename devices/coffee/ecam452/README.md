@@ -2,27 +2,52 @@
 
 ![Demo film of the display](pictures/preview/demo-en.webp)
 
-Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Embassy](https://embassy.dev).
+New firmware for the whole electronics of the De'Longhi Eletta Explore ECAM452, written in Rust with [Embassy](https://embassy.dev). It
+replaces that of the maker on the power board and on the display, and an ESP32 with ESPHome takes the place of the radio module.
 
 **[What is better and what is different](IMPROVEMENTS.md)**
 
-- Works with an ESP32 with [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome) instead of the radio module
-- Needs a new firmware on the display board, too: the original one has another [link](docs/protocol.md#display-board)
-- Coffee, hot water, steam and milk, rinsing, cleaning the milk circuit, descaling, water filter and emptying the circuit
+| Board         | Processor                             | Program                                                                                         |
+| ------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Power board   | STM32G070CB                           | This repository: all programs, recipes, settings and protections                                |
+| Display board | STM32H7B0VB with 16 MB for pictures   | This repository: pages, films, touch and tones                                                  |
+| Radio module  | ESP32-C6 in place of the original one | [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome): Home Assistant and all updates |
+
+**Drinks**
+
+- 50 drinks, hot, cold and to go, in three sizes, with strength, amounts, eight kinds of tea and favourites for four profiles
+- Four beans with roast, test espresso and advice for the grinder
+- Rinsing, cleaning the milk circuit, descaling, water filter and emptying the circuit, with a film of each hand movement
+
+**Display**
+
+- Films of 21 drinks that fill with the measured amounts, the others light up their picture
+- German and English
+- Pages that follow the finger, and [gestures](docs/display-firmware.md) from the edges
+- Time and up to six tiles of Home Assistant in the standby
+
+**Smart home**
+
+- Local control with Home Assistant, without a cloud
+- Updates of all three boards and of the pictures by WLAN
+
+**Protection**
+
 - Independent guard for boiler, pump, grinder, motor and valves
 - Every load needs a permission that expires, and a pulse of the boiler ends in hardware
-- Keeps settings, counters and learned values in the EEPROM, each twice, and spreads the wear over the free pages
+- Settings, counters and learned values are in the EEPROM twice, and the wear is spread over its free pages
 
 > **Danger**
-> The board switches 230 V and a boiler with 1400 W. Read [Flashing](docs/flashing.md) and [Protections](docs/safety.md) first. The
+> The power board switches 230 V and a boiler with 1400 W. Read [Flashing](docs/flashing.md) and [Protections](docs/safety.md) first. The
 > firmware is no replacement for the thermal fuses of the machine.
 
 ## Hardware
 
-Power board of the ECAM452.67.G, De'Longhi spare part `AS00010614`, with an STM32G070CB. The [pins](docs/hardware.md) come from the original firmware.
-
-Its [display board](docs/display.md) with an STM32H7B0VB has a [loader](docs/display-update.md) and a [firmware](docs/display-firmware.md) with
-German and English pages for drinks, recipes, care and settings. Without this installation the display board keeps its original firmware.
+- **Power board** of the ECAM452.67.G, De'Longhi spare part `AS00010614`. Its [pins](docs/hardware.md) come from the original firmware. A
+  probe writes the [loader and the first firmware](docs/flashing.md).
+- **[Display board](docs/display.md)**: a probe writes its [loader](docs/display-update.md) once, the [firmware](docs/display-firmware.md) comes
+  by WLAN. It needs the new firmware, as the original one has another [link](docs/protocol.md#display-board).
+- **Radio module**: an ESP32-C6, whose connections are in [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome).
 
 ## Display
 
@@ -49,7 +74,7 @@ cargo make pictures-ota   # file with the pictures of the display
 cargo make release 1.0.1  # all three files for the radio module
 ```
 
-**Choose one flash command after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,
+The flash commands are for the power board. **Choose one of them after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,
 including the bootloader, writes a loader and the firmware, verifies them and programs RDP 1. Afterwards the radio module can install
 [updates](docs/update.md) without a probe. Connect a single ST-Link or CMSIS-DAP with SWD
 on an isolated bench. Disconnect the probe and cycle board power afterwards. See [Flashing](docs/flashing.md).
@@ -69,12 +94,12 @@ The installer uses the probe-rs library.
 
 ## Folders
 
-| Path     | Contents                                                                |
-| -------- | ----------------------------------------------------------------------- |
-| `boards` | Programs for the power board and the display board, with their loaders |
-| `crates` | Crates without hardware, see [Architecture](docs/architecture.md)       |
-| `docs`   | [Documentation](docs/README.md)                                         |
-| `pictures` | [Sources and parts](pictures/README.md) of the pictures of the display |
-| `tools`  | Makes and checks the images and the file with the pictures, and checks a dump of the original |
+| Path       | Contents                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `boards`   | Programs for the power board and the display board, with their loaders                        |
+| `crates`   | Crates without hardware, see [Architecture](docs/architecture.md)                             |
+| `docs`     | [Documentation](docs/README.md)                                                               |
+| `pictures` | [Sources and parts](pictures/README.md) of the pictures of the display                        |
+| `tools`    | Makes and checks the images and the file with the pictures, and checks a dump of the original |
 
 [AGENTS.md](AGENTS.md) has the rules and checks for changes, beside those of the [repository](../../../AGENTS.md).
