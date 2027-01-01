@@ -50,6 +50,12 @@ pub struct Grindings {
     pub times:     [u8; 2],
 }
 
+impl Grindings {
+    /// Thickness in 1/256 encoder edges at which the grinding of a single dose
+    /// ends, less than the strength 5 asks for.
+    pub const MOST_SINGLE: u32 = 11_160;
+}
+
 impl Default for Grindings {
     #[inline]
     fn default() -> Self { Self { doses: [Milligrams::new(10_500); 2], rate: 180, thickness: [44; 2], times: [62; 2] } }

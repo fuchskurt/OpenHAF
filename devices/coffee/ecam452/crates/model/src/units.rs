@@ -26,6 +26,9 @@ impl Level {
 pub struct Milligrams(u16);
 
 impl Milligrams {
+    /// Dose for one encoder edge of thickness.
+    pub const EDGE: Self = Self(237);
+
     /// Get the value in milligrams.
     #[inline]
     #[must_use = "the quantity is only read"]

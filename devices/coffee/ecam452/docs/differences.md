@@ -126,9 +126,11 @@ values.
   | Latte macchiato and milk coffee to go           | 68 ml of coffee        | 70 ml of coffee                  |
   | Iced latte macchiato and iced milk coffee to go | 49 ml of coffee        | 65 ml, and the milk of the glass |
   | Cold brew latte to go                           | 40 ml of coffee        | 60 ml, and the milk of the glass |
+  | Cold milk to go                                 | 15 s of milk           | 18.5 s                           |
+  | Iced flat white to go                           | 10 s of milk           | 10.5 s                           |
 
 - **Dose:** it is chosen for each drink, see the [table](protocol.md#drinks). The grinding time of a single dose ends at 43.6 encoder edges, about
-  10.3 g with the usual 237 mg for each edge, so that the strength 5 gives little more than 4.
+  10.3 g with the usual 237 mg for each edge, so that the strength 5 gives the same as 4.
 - **Tea:** the water has 96 °C if nothing else is chosen.
 - **Coffee before or after the milk:** the grinder works during the milk only if the brew unit is home and empty.
 - **Service:** there is no menu of the service, no test of single loads, no test in the factory and no diagnosis with

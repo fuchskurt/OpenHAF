@@ -15,7 +15,8 @@ const STEP: u16 = 5;
 const MOST_MIXED: u16 = 80;
 /// Most hot coffee in ml of a usual dose.
 const MOST_HOT: u16 = 200;
-/// Most coffee in ml of a usual dose that is drunk with ice.
+/// Most coffee in ml of a usual dose that is brewed cold, drunk with ice or
+/// taken along.
 const MOST_ICED: u16 = 180;
 /// Most water in steps of 5 ml. With its coffee it fits into a travel mug.
 const MOST_WATER: u16 = 64;
@@ -336,7 +337,7 @@ mod tests {
     use super::{Drink, Extra, Page};
     use crate::recipe::{Size, Strength};
     use alloc::vec::Vec;
-    use ecam_model::observation::Accessory;
+    use ecam_model::{observation::Accessory, settings::Grindings, units::Milligrams};
 
     /// Get the drink with this number.
     const fn drink(number: u8) -> Drink { Drink::known(number) }
@@ -425,12 +426,15 @@ mod tests {
 
     #[test]
     fn a_coffee_is_not_thin() {
-        // Most ml for each gram.
-        for (size, most) in [(Size::Small, 16), (Size::Medium, 16), (Size::Large, 18)] {
+        let single =
+            Grindings::MOST_SINGLE.strict_mul(Milligrams::EDGE.get().into()).strict_div(256).strict_cast::<u16>();
+        // Most ml for each gram that is ground.
+        for (size, most) in [(Size::Small, 18), (Size::Medium, 18), (Size::Large, 20)] {
             for one in Drink::all() {
                 let recipe = one.given(size);
                 let Some(dose) = recipe.strength.dose() else { continue };
-                let is_enough = u32::from(recipe.coffee).strict_mul(1_000) <= u32::from(dose.get()).strict_mul(most);
+                let ground = if recipe.strength == Strength::Double { dose.get() } else { dose.get().min(single) };
+                let is_enough = u32::from(recipe.coffee).strict_mul(1_000) <= u32::from(ground).strict_mul(most);
                 assert!(is_enough, "{one:?}: {recipe:?}");
             }
         }

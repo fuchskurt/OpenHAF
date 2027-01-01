@@ -52,6 +52,9 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - When the machine is switched on for the first time after a power cut, the brew unit presses once to find old coffee.
 - After the plug is put in, the loader waits up to 4 s for an update before the machine starts.
 - Coffee on ice, cold brew and most drinks to go have less water for their coffee. A coffee has at most 200 ml if nobody chooses more.
+- An iced espresso has 40 ml instead of 60 ml.
+- Iced latte macchiato, iced milk coffee, cold brew latte and cold milk to go are larger, as large as in a glass.
+- Tea has 96 °C if nobody chooses less.
 - A drink to go or with a temperature of its own counts as the drink itself.
 - A fault of the boiler stays until the plug is pulled.
 - The machine turns itself off if nobody answers a question about the cup.

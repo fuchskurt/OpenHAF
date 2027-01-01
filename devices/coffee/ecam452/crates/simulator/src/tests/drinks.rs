@@ -6,28 +6,41 @@ use super::{
 };
 use crate::{bench::Bench, machine::Model, random::Random};
 use ecam_messages::{
-    drink::Drink,
-    recipe::{Key, Order, Profile, Shift, Size},
+    drink::{Drink, Page},
+    recipe::{Key, Order, Profile, Shift, Size, Strength},
 };
 use ecam_model::{
     observation::Accessory,
-    units::Volts,
+    settings::Grindings,
+    units::{Milligrams, Volts},
     view::{Alarm, Chamber},
 };
 
-/// Water in ml between both sensors of the tank.
-const TANK: i64 = 710;
 /// Encoder edges of a full grounds container.
 const CONTAINER: u32 = 562;
-/// Encoder edge of coffee in mg.
-const EDGE: u32 = 237;
+/// Most difference between the grounds of a brewing and its dose in encoder
+/// edges.
+const UNEVEN: u32 = 2;
+/// Most water in ml that the grounds of a brewing and the pipes hold.
+const HELD: i64 = 17;
+/// Most water in ml that rinses or cools before a small coffee, a cold brew or
+/// a drink with milk, or replaces the steam.
+const PREPARED: u16 = 68;
+/// Coffee in ml from which a hot brewing needs no rinse.
+const WARMING: u16 = 80;
+/// Content of a travel mug in ml.
+const MUG: i64 = 470;
+/// Volume of a pulse of an exact flow meter in percent.
+const EXACT: i64 = 100;
+/// Volume of a pulse of a flow meter that counts too little in percent.
+const SLOW: i64 = 110;
 /// Water in ml that replaces steam and counts as cold coffee.
 const REFILL: u16 = 14;
 /// Number of the parameter with the content of the grounds container.
 const GROUNDS: u16 = 101;
-/// Flow through usual coffee and through dense coffee in percent of the free
-/// flow.
-const DENSITIES: [i64; 2] = [60, 45];
+/// Flow through 10.5 g of usual and of dense coffee in percent of the free
+/// flow. With weak mains and 48 % the 14 g of a doppio+ end with an alarm.
+const DENSITIES: [i64; 2] = [60, 50];
 
 /// Temperature of the machine that is switched on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,7 +74,7 @@ fn prepare(bench: &mut Bench, name: &str) {
 }
 
 /// Create a machine whose pump is as strong as the mains.
-fn machine(volts: Volts, state: State, before: Before, resisted: i64) -> Bench {
+fn machine(volts: Volts, state: State, before: Before, resisted: i64, meter: i64) -> Bench {
     let usual = Model::default();
     let degrees = match state {
         State::Cold => 8,
@@ -69,7 +82,7 @@ fn machine(volts: Volts, state: State, before: Before, resisted: i64) -> Bench {
         State::Warm => 60,
     };
     let strength = usual.strength.strict_mul(volts.get().into()).strict_div(230);
-    let build = Model { degrees, resisted, strength, volts: volts.get(), ..usual };
+    let build = Model { degrees, meter, resisted, strength, volts: volts.get(), ..usual };
     let mut bench = Bench::new(build, &known(), phases(&mut Random::new(1)), 1);
     bench.run(1_000);
     turn_on(&mut bench);
@@ -117,39 +130,73 @@ fn serve(machine: &Bench, drink: Drink, size: Size) {
     assert!(water.abs_diff(recipe.water.get()) <= 1, "{name}: {water} ml of water");
     assert!(foaming.abs_diff(u32::from(recipe.milk).strict_mul(100)) <= 200, "{name}: {foaming} ms of milk");
     let used = bench.pumped().strict_sub(pumped);
-    assert!((i64::from(wanted)..TANK).contains(&used), "{name}: {used} ml from the tank");
+    let cups = i64::from(recipe.cups);
+    // What the flow meter counts is more with a slow one.
+    let real = |counted: u16| i64::from(counted).strict_mul(bench.machine_model().meter).strict_div(100);
+    let poured = real(wanted.strict_add(recipe.water.get()));
+    // The steam takes less than 0.5 ml each second.
+    let steam = i64::from(recipe.milk).strict_div(20);
+    let is_plain = recipe.cups == 0 || recipe.water.get() > 0 || recipe.coffee.get() >= WARMING;
+    let prepared = if is_plain && recipe.milk == 0 && !drink.is_cold_brew() { 0 } else { real(PREPARED) };
+    let most_used = poured.strict_add(HELD.strict_mul(cups)).strict_add(steam).strict_add(prepared);
+    assert!((poured.strict_sub(2)..=most_used.strict_add(2)).contains(&used), "{name}: {used} ml from the tank");
+    assert!(drink.page() != Page::ToGo || used <= MUG, "{name}: {used} ml for a mug");
     let content = bench.parameter(GROUNDS);
-    let edges = recipe.dose.map_or(0, |dose| u32::from(dose.get()).strict_mul(recipe.cups.into()).strict_div(EDGE));
+    let edges = recipe.dose.map_or(0, |dose| {
+        let whole = u32::from(dose.get()).strict_div(Milligrams::EDGE.get().into());
+        if drink.given(size).strength == Strength::Double {
+            whole
+        } else {
+            whole.min(Grindings::MOST_SINGLE.strict_div(256))
+        }
+    });
     let found = content.strict_sub(grounds);
-    // The time of a single dose has a limit below the largest one.
-    assert!((edges.strict_mul(4).strict_div(5)..=edges.strict_add(5)).contains(&found), "{name}: {found} edges");
+    let uneven = found.abs_diff(edges.strict_mul(recipe.cups.into()));
+    assert!(uneven <= UNEVEN.strict_mul(recipe.cups.into()), "{name}: {found} edges instead of {edges} for each");
     assert!(content < CONTAINER, "{name}: {content} edges in the container");
 }
 
-/// Make each drink in each size with mains of `volts`. The machines take
-/// turns, and with a scale of 18 each one makes all drinks.
-fn serve_all(volts: u16) {
+/// Create the machines with mains of `volts` and the flow meter.
+fn machines(volts: u16, meter: i64) -> Vec<Bench> {
     let mut machines = Vec::new();
     for resisted in DENSITIES {
         for state in [State::Cold, State::Warm, State::Hot] {
             for before in [Before::Nothing, Before::Milk, Before::ColdBrew] {
-                machines.push(machine(Volts::new(volts), state, before, resisted));
+                machines.push(machine(Volts::new(volts), state, before, resisted, meter));
             }
         }
     }
-    let drinks: Vec<_> = Drink::all().flat_map(|drink| Size::ALL.map(|size| (drink, size))).collect();
-    for round in 0..usize::try_from(scaled(1)).unwrap_or(usize::MAX) {
-        for (&(drink, size), bench) in drinks.iter().zip(machines.iter().cycle().skip(round)) {
-            serve(bench, drink, size);
+    machines
+}
+
+/// Make each of `drinks` in each size. The `machines` take turns from number
+/// `first` on. With a scale of 18 each one makes all drinks.
+fn serve_all<I>(machines: &[Bench], first: usize, drinks: I)
+where
+    I: Iterator<Item = Drink>,
+{
+    for drink in drinks {
+        for (size, offset) in Size::ALL.into_iter().zip([0_usize, 7, 14]) {
+            // Neighbouring drinks and sizes differ in what was made before.
+            let start = usize::from(drink.number()).strict_mul(5).strict_add(offset).strict_add(first);
+            let rounds = usize::try_from(scaled(1)).unwrap_or(usize::MAX);
+            for bench in machines.iter().cycle().skip(start).take(rounds) {
+                serve(bench, drink, size);
+            }
         }
     }
 }
 
 #[test]
-fn all_drinks_are_good_with_weak_mains() { serve_all(207); }
+fn all_drinks_are_good_with_weak_mains() { serve_all(&machines(207, EXACT), 0, Drink::all()); }
 
 #[test]
-fn all_drinks_are_good_with_usual_mains() { serve_all(230); }
+fn all_drinks_are_good_with_usual_mains() { serve_all(&machines(230, EXACT), 7, Drink::all()); }
 
 #[test]
-fn all_drinks_are_good_with_strong_mains() { serve_all(253); }
+fn all_drinks_are_good_with_strong_mains() { serve_all(&machines(253, EXACT), 14, Drink::all()); }
+
+#[test]
+fn a_mug_does_not_overflow_with_a_slow_flow_meter() {
+    serve_all(&machines(230, SLOW), 0, Drink::all().filter(|drink| drink.page() == Page::ToGo));
+}

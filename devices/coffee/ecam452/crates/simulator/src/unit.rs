@@ -7,6 +7,11 @@ const PLAY: i64 = 8_000;
 /// Gain and loss of speed in each ms, in thousandths of an edge per second.
 const PULL: i64 = 400;
 
+/// Thickness in thousandths of an edge below which there is no coffee.
+const THIN: i64 = 10_000;
+/// Thickness of 10.5 g of coffee in thousandths of an edge.
+const USUAL: i64 = 44_000;
+
 /// Way of a relay.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Way {
@@ -60,6 +65,21 @@ impl Unit {
 
     /// Get the position from which the coffee resists.
     const fn resistance(&self) -> i64 { self.empty.saturating_sub(self.cake) }
+
+    /// Get the flow through the coffee in percent of the free flow. `usual` is
+    /// that of 10.5 g and of a unit without coffee. Pump and coffee are
+    /// resistances in series.
+    pub const fn share(&self, usual: i64) -> i64 {
+        if self.cake < THIN {
+            return usual;
+        }
+        let free = USUAL.saturating_mul(usual);
+        let whole = free.saturating_add(self.cake.saturating_mul(100_i64.saturating_sub(usual)));
+        match free.saturating_mul(100).checked_div(whole) {
+            Some(share) => share,
+            None => 0,
+        }
+    }
 
     /// Advance by 1 ms with the motor pulling in a `way`. A blocked unit
     /// stays where it is.

@@ -32,7 +32,7 @@ const fn order(job: Job, dose: u16) -> Order<Grind> {
 #[test]
 fn the_time_follows_the_dose() {
     let grindings = Grindings::default();
-    for (dose, tenths) in [(6_500, 38), (8_000, 47), (10_500, 61), (14_000, 82)] {
+    for (dose, tenths) in [(6_500, 38), (8_000, 47), (10_500, 61), (11_400, 61), (14_000, 82)] {
         assert_eq!(time(&grindings, dose), Some(tenths), "{dose} mg");
     }
     for (thickness, tenths) in [(30, 64), (60, 54)] {

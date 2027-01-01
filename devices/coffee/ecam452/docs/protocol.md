@@ -268,7 +268,7 @@ A key has two bytes and names a recipe by drink, profile and size. A recipe has 
 | 0    | 0–5  | Number of the drink, 1 to 50 | The same                                                                   |
 |      | 6–7  | Profile, 0 to 3             | The same                                                                    |
 | 1    | 0–1  | Size: 0 small, 1 medium, 2 large | The same                                                               |
-|      | 2–4  | 0                           | Strength: 0 without beans, 1 to 5 for 7.5, 8.5, 9.5, 10.5 and 11.4 g, 6 for 14 g |
+|      | 2–4  | 0                           | Strength: 0 without beans, 1 to 5 for an order of 7.5, 8.5, 9.5, 10.5 and 11.4 g, 6 for 14 g |
 |      | 5–6  | 0                           | Temperature of the tea: 78, 86, 91 or 96 °C. 0 for all other drinks         |
 |      | 7    | 0                           | 0                                                                           |
 | 2    |      |                             | Coffee of each brewing in ml, 20 to 250, or 0 for a drink without it        |
@@ -289,11 +289,15 @@ asks with Recipe.
 
 A large drink with one of the strengths 1 to 5 has a limit. The user can choose more up to 250 ml of coffee.
 
-| Large drink                         | Most coffee | Reason                                                        |
-| ----------------------------------- | ----------- | ------------------------------------------------------------- |
-| With milk or water                  | 80 ml       | From 81 ml on the boiler is less hot                          |
-| Hot without milk or water           | 200 ml      | At most 18 ml for each gram of coffee                         |
-| Cold or to go without milk or water | 180 ml      | The ice thins it: hot coffee melts about its own weight of it |
+| Large drink               | Most coffee | Reason                                                        |
+| ------------------------- | ----------- | ------------------------------------------------------------- |
+| With milk or water        | 80 ml       | From 81 ml on the boiler is less hot                          |
+| Hot without milk or water | 200 ml      | At most 20 ml for each gram that is ground                    |
+| Coffee on ice             | 180 ml      | The ice thins it: hot coffee melts about its own weight of it |
+| Cold brew                 | 180 ml      | At most 18 ml for each gram that is ground                    |
+
+The grinding of a single dose ends at about 10.3 g. The strength 5 therefore gives the same coffee as 4, and a large drink has more only if the
+medium one has a strength below 4.
 
 The water of a coffee has at most 320 ml, so that an Americano fits into a travel mug of 470 ml.
 

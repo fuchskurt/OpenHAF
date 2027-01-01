@@ -1,14 +1,19 @@
 //! Beverage: its recipe as an ordered list of parts.
 
 use core::{iter, ops::RangeInclusive};
-use ecam_model::{command::Recipe, observation::Accessory, units::Millilitres, view::Chamber};
+use ecam_model::{
+    command::Recipe,
+    observation::Accessory,
+    units::{Milligrams, Millilitres},
+    view::Chamber,
+};
 
 /// Codes of the beverages.
 const BEVERAGES: RangeInclusive<u8> = 0x02..=0x60;
 /// Codes of the cold beverages.
 const COLD: RangeInclusive<u8> = 0x32..=0x36;
 /// Dose in mg for one encoder edge of thickness.
-pub const DOSE_PER_EDGE: u16 = 237;
+pub const DOSE_PER_EDGE: u16 = Milligrams::EDGE.get();
 /// Most cups of a recipe.
 const MOST_CUPS: u8 = 6;
 /// Volume in ml from which a coffee warms a cold brew unit by itself.

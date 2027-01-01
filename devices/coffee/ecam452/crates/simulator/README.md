@@ -17,7 +17,7 @@ ECAM_SCALE=10 cargo test --release -p ecam-simulator
 ```
 
 With a scale of 18 every drink is made by each machine: with a cold, warm and hot boiler, after milk and after cold brew, and with
-usual and dense coffee.
+usual and dense coffee. Without it each drink and size comes after nothing, after milk and after cold brew, each with another voltage.
 
 With `ECAM_WIDE` pump, flow meter, heater and boiler have wider tolerances and the sensor a longer delay. This looks for the hottest boiler.
 The tests of the descaling, of a weak supply and of a mains of 275 V need the usual tolerances: with a weak pump the drops of the
@@ -27,4 +27,6 @@ descaling count as no flow, as in the original.
 - The firmware writer transfers pages to a simulated EEPROM. Each transfer takes 10 ms. A reset discards pending
   writes and reads back the retained bytes. `Defect::Eeprom` makes page writes fail.
 - Not simulated: messages, the electrical behavior of the EEPROM, radio module, timing of the hardware and the thermal fuses.
+- The flow through the coffee is assumed: 10.5 g let 60 % of the free flow through, dense coffee 50 %. More coffee resists in proportion to its
+  thickness, in series with the pump, and a brew unit without coffee resists like 10.5 g. With 207 V and dense coffee of 48 % the 14 g of a doppio+ end with the alarm of the water circuit.
 - The boiler is fitted to reports of an ECAM452.67.G. The spread of other machines is assumed.

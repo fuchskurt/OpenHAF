@@ -24,7 +24,12 @@ use crate::{
     random::Random,
 };
 use alloc::{format, string::String};
-use ecam_model::{command::Action, demand::Heat, fault::Fault, units::Temperature};
+use ecam_model::{
+    command::Action,
+    demand::{Heat, Pattern},
+    fault::Fault,
+    units::Temperature,
+};
 
 /// Highest temperature of a boiler whose sensor and triac work. The heater is
 /// off from 160 °C, which the sensor shows later.
@@ -407,9 +412,12 @@ fn a_silent_control_board_ends_the_program() {
 fn without_water_pump_and_heater_stop() {
     for defect in [Defect::MeterDead, Defect::PumpDead] {
         each(1, 2, defect, |mut bench, name, _| {
+            // Two windows of the steam pattern, or of the one that cools the
+            // boiler without heat.
+            let is_cooling = bench.demand().pump.is_some_and(|order| order.task.pattern == Pattern::Chill);
+            let most = if is_cooling { 10_100 } else { 8_100 };
             let longest = follow(&mut bench, 60_000);
-            // Two windows of the steam pattern.
-            assert!(longest.pump <= 8_100, "{name}: {longest:?}");
+            assert!(longest.pump <= most, "{name}: {longest:?}");
             // The heater works through the pause of a pattern, at most 124 half
             // waves.
             assert!(longest.dry <= 1_760, "{name}: {longest:?}");

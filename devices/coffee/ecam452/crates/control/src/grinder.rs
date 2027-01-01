@@ -19,7 +19,7 @@ const SINGLE: u32 = 11_400;
 /// Time the grinder runs out after it is turned off, in milliseconds.
 const RUN_OUT: u32 = 500;
 /// Dose for an encoder edge of thickness in milligrams.
-const EDGE: u16 = 237;
+const EDGE: u16 = Milligrams::EDGE.get();
 /// Least and most change of the time by the thickness of the last two
 /// grindings, in 1/256.
 const CHANGE: (u32, u32) = (225, 287);
@@ -197,7 +197,7 @@ fn batch(last: &Grindings, dose: Milligrams) -> Option<Batch> {
     let new_rate = measured.clamp(lowest, u32::from(rate).saturating_add(6).min(510).max(lowest));
     let limit = |edges: u32| edges.checked_div(new_rate).unwrap_or(u32::MAX).min(255);
     let (shortest, longest) =
-        if wanted <= SINGLE { (limit(2_560), limit(11_160)) } else { (limit(10_260), limit(23_040)) };
+        if wanted <= SINGLE { (limit(2_560), limit(Grindings::MOST_SINGLE)) } else { (limit(10_260), limit(23_040)) };
     let before = u32::from(last_dose.get().max(1));
     // Each share is the thickness against that of its own dose.
     let share = |edges: u8, milligrams: u16| {
