@@ -2,17 +2,30 @@
 
 use super::{Client, Failure, Peer, message};
 use alloc::vec::Vec;
-use core::iter;
-use ecam_display::exchange::Message;
+use core::{iter, ops::RangeInclusive};
+use ecam_display::exchange::{Message, Sender};
 use ecam_messages::{
     drink::Drink,
     recipe::{Key, Order, Profile, Size},
     request::{Act, Brew, Greeting, Outcome, Request, VERSION},
-    setting::{HARDNESS, Level, RECIPES},
+    setting::{HARDNESS, Level, RECIPES, Setting},
     state::{Function, State},
     values::Values,
 };
-use ecam_model::time::Millis;
+use ecam_model::{
+    command::Command,
+    demand::Demand,
+    observation::{Accessory, Inputs, Observation},
+    report::{Report, Tank},
+    time::Millis,
+    units::Millilitres,
+    view::View,
+};
+use ecam_protocol::{
+    link::{Link, Received},
+    machine::{Board, Machine},
+};
+use ecam_settings::parameters::Parameters;
 
 /// State of a ready machine.
 fn state() -> State { State { function: Function::Ready, ..State::default() } }
@@ -23,9 +36,10 @@ const fn at(millis: u64) -> Millis { Millis::new(millis) }
 /// Create a client whose Hello was answered at 100 ms.
 fn greeted() -> Client {
     let mut client = Client::new([1, 0, 0]);
-    assert_eq!(client.next(at(90)).kind(), 1, "the first block has a Hello");
+    let hello = client.next(at(90));
+    assert_eq!(hello.kind(), 1, "the first block has a Hello");
     let greeting = Greeting { firmware: [1, 2, 3], reset: 0, version: VERSION };
-    assert!(client.receive(at(100), &message(0x81, 0, &greeting.bytes())), "the version is new");
+    assert!(client.receive(at(100), &message(0x81, hello.tag(), &greeting.bytes())), "the version is new");
     assert_eq!(client.peer(), Peer::Known(greeting), "both fit");
     client
 }
@@ -45,8 +59,8 @@ fn a_hello_is_repeated_until_its_answer() {
 #[test]
 fn another_version_gets_nothing_else() {
     let mut client = Client::new([1, 0, 0]);
-    let _hello = client.next(at(0));
-    assert!(client.receive(at(10), &message(0x81, 0, &[2, 0, 1, 0, 4, 9])), "an answer");
+    let hello = client.next(at(0));
+    assert!(client.receive(at(10), &message(0x81, hello.tag(), &[2, 0, 1, 0, 4, 9])), "an answer");
     assert!(matches!(client.peer(), Peer::Foreign(own) if own.version == 2), "another version");
     client.ask(Request::Act(Act::Confirm));
     assert_eq!(client.next(at(20)), Message::NONE, "no request");
@@ -148,4 +162,67 @@ fn a_refused_drink_is_named() {
     let sent = client.next(at(110));
     assert!(client.receive(at(120), &message(0x88, sent.tag(), &[7])), "the answer");
     assert_eq!(client.take_failure(), Some(Failure::Refused(Outcome::Accessory, Some(key.drink))), "with its drink");
+}
+
+/// Exchange blocks with the link of the power board for a while, and get what
+/// it has started.
+fn talk(client: &mut Client, link: &mut Link, parameters: &mut Parameters, times: RangeInclusive<u64>) -> Vec<Command> {
+    let inputs = Inputs {
+        accessory: Accessory::HotMilk,
+        container: true,
+        is_full_sure: true,
+        is_low_sure: true,
+        tank: true,
+        ..Inputs::default()
+    };
+    let observation = Observation { inputs, ..Observation::default() };
+    let room = Millilitres::new(710);
+    let report = Report { tank: Tank { capacity: room, left: room }, ..Report::default() };
+    let view = View { function: Function::Ready, ..View::default() };
+    let (board, demand) = (Board::default(), Demand::default());
+    let machine = Machine { board, demand: &demand, observation: &observation, report: &report, view: &view };
+    // The power board notices a silent display without a block of it.
+    let begin = link.handle(at(*times.start()), Received::Nothing, &machine, parameters);
+    let mut reply = begin.reply.to_message();
+    let mut commands = Vec::new();
+    for now in times.step_by(10).map(at) {
+        let sent = client.next(now);
+        // The power board answers in the next exchange.
+        let _has_changed = client.receive(now, &reply);
+        let turn = link.handle(now, Received::Block(&Sender::default(), &sent), &machine, parameters);
+        commands.extend(turn.command);
+        reply = turn.reply.to_message();
+    }
+    commands
+}
+
+#[test]
+fn it_talks_with_the_link_of_the_power_board() {
+    let (mut link, mut parameters) = (Link::default(), Parameters::default());
+    let mut client = Client::new([1, 0, 0]);
+    let Some(key) = key() else { return };
+    assert_eq!(talk(&mut client, &mut link, &mut parameters, 0..=1_000), [], "nothing was asked");
+    assert!(client.state().is_some_and(|own| own.function == Function::Ready), "the state");
+    let store = client.store();
+    assert!(store.hardness().is_some() && store.choices().is_some() && store.get(8_005).is_some(), "all values");
+    assert_eq!(client.recipe(key), None, "a recipe is asked");
+    client.ask(Request::Set(Setting::Hardness(Level::new(2).unwrap_or_default())));
+    assert_eq!(talk(&mut client, &mut link, &mut parameters, 1_010..=1_500), [], "two requests");
+    let order = Order { key, recipe: key.drink.given(key.size) };
+    assert_eq!(client.recipe(key), Some(order), "the recipe of the firmware");
+    assert_eq!(client.store().hardness().map(Level::get), Some(2), "the change comes back");
+    client.ask(Request::Brew(Brew::Usual(key)));
+    let commands = talk(&mut client, &mut link, &mut parameters, 1_510..=2_000);
+    assert!(matches!(commands[..], [Command::Brew(_)]), "one drink: {commands:?}");
+    assert_eq!(client.take_failure(), None, "no failure");
+    let _pause = talk(&mut client, &mut link, &mut parameters, 3_000..=4_000);
+    assert!(client.store().get(8_005).is_some(), "all values after a pause");
+    for now in [5_000, 7_000] {
+        client = Client::new([1, 0, 0]);
+        let _restart = talk(&mut client, &mut link, &mut parameters, now..=now.strict_add(1_000));
+        assert!(client.store().get(8_005).is_some(), "all values after a restart at {now} ms");
+    }
+    link = Link::default();
+    let _reset = talk(&mut client, &mut link, &mut parameters, 8_010..=9_000);
+    assert!(client.store().get(8_005).is_some() && client.state().is_some(), "after a reset of the power board");
 }

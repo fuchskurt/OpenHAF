@@ -67,6 +67,8 @@ pub struct Client {
     failure:      Option<Failure>,
     /// Last Hello.
     greeted:      Option<Millis>,
+    /// Tag of the Hello. The power board does one with the last tag only once.
+    hello:        u8,
     /// Recipe that the power board has to send.
     needed:       Option<Key>,
     /// Version of the power board.
@@ -110,6 +112,7 @@ impl Client {
     fn greet(&mut self) {
         self.acknowledged = None;
         self.greeted = None;
+        self.hello = self.next_tag();
         self.needed = self.recipe.map(|order| order.key);
         self.peer = Peer::Unknown;
         self.recipe = None;
@@ -138,6 +141,7 @@ impl Client {
             answer:       None,
             failure:      None,
             greeted:      None,
+            hello:        1,
             needed:       None,
             peer:         Peer::Unknown,
             recipe:       None,
@@ -145,7 +149,7 @@ impl Client {
             settled:      Millis::START,
             state:        None,
             store:        Store::new(),
-            tag:          0,
+            tag:          1,
             waiting:      [None; ROOM],
         }
     }
@@ -165,7 +169,7 @@ impl Client {
             Peer::Unknown if self.greeted.is_some_and(|at| now < at.after(AGAIN)) => Message::NONE,
             Peer::Unknown => {
                 self.greeted = Some(now);
-                send(&Request::Hello, 0)
+                send(&Request::Hello, self.hello)
             },
         }
     }
@@ -190,7 +194,7 @@ impl Client {
         send(&first.request, first.tag)
     }
 
-    /// Get the tag of the next request. A Hello has the tag 0.
+    /// Get the tag of the next request.
     fn next_tag(&mut self) -> u8 {
         self.tag = self.tag.checked_add(1).unwrap_or(1);
         self.tag
@@ -204,14 +208,14 @@ impl Client {
     #[inline]
     pub fn receive(&mut self, now: Millis, message: &Message) -> bool {
         // A power board that was silent can have another firmware.
-        if !self.resident.is_linked(now) {
+        if self.peer != Peer::Unknown && !self.resident.is_linked(now) {
             self.greet();
         }
         self.answer = self.resident.receive(now, message);
         match (message.kind(), self.peer) {
             (STATE, Peer::Known(_)) => self.take_state(now, message),
             (VALUES, Peer::Known(_)) => self.take_values(message),
-            (kind, Peer::Unknown) if kind == 0x01 | ANSWER => {
+            (kind, Peer::Unknown) if kind == 0x01 | ANSWER && message.tag() == self.hello => {
                 let Some(greeting) = Greeting::from_bytes(message.content()) else { return false };
                 self.peer = if greeting.version == VERSION { Peer::Known(greeting) } else { Peer::Foreign(greeting) };
                 self.settled = now.after(SETTLED);

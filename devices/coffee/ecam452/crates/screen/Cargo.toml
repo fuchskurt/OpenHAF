@@ -16,6 +16,8 @@ ecam-model.workspace = true
 ab_glyph = "0.2.33"
 
 [dev-dependencies]
+ecam-protocol.workspace = true
+ecam-settings.workspace = true
 png = "0.18.1"
 
 [lib]

@@ -239,6 +239,8 @@ dependencies = [
  "ecam-display",
  "ecam-messages",
  "ecam-model",
+ "ecam-protocol",
+ "ecam-settings",
  "png",
 ]
 
