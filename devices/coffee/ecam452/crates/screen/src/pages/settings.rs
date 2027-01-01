@@ -6,9 +6,10 @@ use crate::{
     action::{Action, Page},
     client::Client,
     font::Type,
+    line::Line,
     roll::Reach,
     scene::{Align, Area, Colour, Flow, Scene, Style},
-    screen::Look,
+    screen::{Look, choices},
     topic::Topic,
     words,
 };
@@ -34,6 +35,12 @@ pub fn draw(look: &Look, client: &Client, scene: &mut Scene) {
         number = number.saturating_add(1);
     }
     if let Some(area) = list::line(number, list::LINE, look.at, scene) {
+        let count: u32 = client.store().changes(choices(client).profile).count().saturating_cast();
+        let text = Line::new().number(count);
+        list::item(area, words::CHANGES, text.as_str(), Action::Go(Page::Changes), scene);
+    }
+    number = number.saturating_add(1);
+    if let Some(area) = list::line(number, list::LINE, look.at, scene) {
         list::item(area, words::function(Function::Restore), "", Action::Go(Page::Ask(Function::Restore)), scene);
     }
     list::finish(reach(), look.at, scene);
@@ -43,7 +50,7 @@ pub fn draw(look: &Look, client: &Client, scene: &mut Scene) {
 /// Get the room of the list.
 pub fn reach() -> Reach {
     let count: u16 = Topic::ALL.len().saturating_cast();
-    list::reach(count.saturating_add(1), list::LINE)
+    list::reach(count.saturating_add(2), list::LINE)
 }
 
 /// Draw a setting with all that can be chosen.

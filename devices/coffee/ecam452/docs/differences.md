@@ -138,7 +138,7 @@ values.
 
 - **Dose:** it is chosen for each drink, see the [table](protocol.md#drinks). The grinding time of a single dose ends at 43.6 encoder edges, about
   10.3 g with the usual 237 mg for each edge, so that the strength 5 gives the same as 4.
-- **Tea:** the water has 96 °C if nothing else is chosen.
+- **Tea:** the water has 96 °C, for black tea, if nothing else is chosen.
 - **Coffee before or after the milk:** the grinder works during the milk only if the brew unit is home and empty.
 - **Service:** there is no menu of the service, no test of single loads, no test in the factory and no diagnosis with
   `75` and `7A`. The values that only the service reads, such as those of the last coffee and of the last four descalings, do not change

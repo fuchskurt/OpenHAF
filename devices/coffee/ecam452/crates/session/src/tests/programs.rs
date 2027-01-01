@@ -379,7 +379,7 @@ fn a_beverage_asks_for_a_rinse_only_if_the_brew_unit_needs_it() {
 
 #[test]
 fn tea_water_has_its_own_temperatures() {
-    for (tea, degrees) in [(0, 78), (1, 86), (2, 91), (3, 96)] {
+    for (tea, degrees) in [(0, 78), (1, 86), (2, 91), (3, 96), (4, 96), (7, 96)] {
         let mut machine = Machine::ready();
         machine.fit(Accessory::Spout);
         let recipe = Recipe { tea, water: Millilitres::new(200), ..Recipe::default() };

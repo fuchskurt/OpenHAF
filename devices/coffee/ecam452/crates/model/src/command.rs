@@ -57,7 +57,7 @@ pub struct Recipe {
     pub pre_rinse:    bool,
     /// Number of the profile from 1 on, only for the statistics.
     pub profile:      u8,
-    /// Temperature of the water for tea, 0 to 3.
+    /// Kind of the tea, 0 to 7. From 3 on its water has 96 °C.
     pub tea:          u8,
     /// Hot water.
     pub water:        Millilitres,

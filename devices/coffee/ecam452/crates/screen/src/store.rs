@@ -1,7 +1,7 @@
 //! Values that the power board has sent.
 
 use ecam_messages::{
-    recipe::Profile,
+    recipe::{Order, Profile},
     setting::{
         AUTO_OFF,
         AutoOff,
@@ -27,7 +27,7 @@ use ecam_messages::{
 
 /// First number and count of the values that the pages show. The power board
 /// sends others, too.
-const BLOCKS: [(u16, u16); 12] = [
+const BLOCKS: [(u16, u16); 13] = [
     (HARDNESS, 1),
     (TEMPERATURE, 7),
     (RADIO, 4),
@@ -38,6 +38,7 @@ const BLOCKS: [(u16, u16); 12] = [
     (7_026, 2),
     (8_000, 6),
     (CHOICES, 1),
+    (RECIPES, USERS.strict_sub(RECIPES)),
     (USERS, 24),
     (BEANS, 24),
 ];
@@ -66,6 +67,13 @@ impl Store {
 
     /// Get a value of one byte.
     fn byte(&self, number: u16) -> Option<u8> { u8::try_from(self.get(number)?).ok() }
+
+    /// Get the recipes that a `profile` has changed.
+    pub fn changes(&self, profile: Profile) -> impl Iterator<Item = Order> {
+        let values = (RECIPES..USERS).filter_map(|number| self.get(number));
+        let orders = values.filter_map(|value| Order::from_bytes(value.to_le_bytes()));
+        orders.filter(move |own| own.key.profile == profile)
+    }
 
     /// Get the active profile and beans, and the brightness.
     pub fn choices(&self) -> Option<Choices> { Choices::from_value(self.get(CHOICES)?) }
@@ -98,8 +106,7 @@ impl Store {
     /// Get the switches.
     pub fn switches(&self) -> Option<Switches> { self.get(SWITCHES).map(Switches::from_value) }
 
-    /// Keep a value. Returns whether it is of a changed recipe, which has no
-    /// place here.
+    /// Keep a value. Returns whether it is of a changed recipe.
     pub fn take(&mut self, number: u16, value: u32) -> bool {
         if let Some(own) = place(number).and_then(|own| self.0.get_mut(own)) {
             *own = Some(value);

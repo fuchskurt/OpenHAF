@@ -22,13 +22,12 @@ use core::num::NonZeroU16;
 #[cfg(feature = "surface")]
 use ecam_messages::{
     drink::Drink,
-    recipe::Recipe as Contents,
     setting::{Comfort, Cup},
 };
 use ecam_messages::{
     drink::{Extra, Page as Deck},
     name::Name,
-    recipe::{COFFEE, Key as Recipe, MILK, Order, STEP, Shift, Size, Strength, Tea, WATER},
+    recipe::{COFFEE, Key as Recipe, MILK, Order, Recipe as Contents, STEP, Shift, Size, Strength, WATER},
     request::{Act, Brew, Request, Stock},
     setting::{Beans, Choices, Favourites, Language, Level, Place, Roast, Setting, Switches, User},
     state::{Function, State, Step},
@@ -63,7 +62,7 @@ const NEAR: u16 = 40;
 /// Points that a finger has to move before a slider follows it.
 const SLACK: u16 = 10;
 /// Width of a slider in points.
-const SLIDER: i32 = 248;
+const SLIDER: i32 = 444;
 /// Steps of the coffee in ml.
 const COFFEE_STEP: u8 = 5;
 /// Time in ms in which a page comes.
@@ -175,6 +174,9 @@ pub(crate) struct Look {
     pub quick:     Option<Millis>,
     /// Size of the recipe.
     pub size:      Size,
+    /// Coffee in ml and the strength that fits to it, which the user has
+    /// chosen last.
+    pub taste:     Option<(u8, Strength)>,
     /// Test espresso.
     #[cfg(feature = "surface")]
     pub tasting:   Tasting,
@@ -336,12 +338,6 @@ impl Screen {
                 }
             },
             Action::Name => self.keep_name(now, client),
-            Action::Original => {
-                if let Some(key) = self.key(client) {
-                    client.ask(Request::Keep(Brew::Usual(key)));
-                    self.look.is_edited = false;
-                }
-            },
             Action::Pick(topic, number) => self.pick(now, topic, number, client),
             #[cfg(feature = "surface")]
             Action::Play(tone) => self.tried = Some(tone),
@@ -356,6 +352,10 @@ impl Screen {
                 self.go(now, Page::Topic(Topic::Rate));
             },
             Action::Renew => client.renew(),
+            Action::Revert(key) => {
+                client.ask(Request::Keep(Brew::Usual(key)));
+                self.go(now, Page::Changes);
+            },
             Action::Run(function) => {
                 client.ask(Request::Run(function));
                 self.go(now, Page::Drinks);
@@ -363,6 +363,7 @@ impl Screen {
             Action::Size(size) => {
                 self.look.size = size;
                 self.look.order = None;
+                self.look.taste = None;
                 self.look.is_edited = false;
             },
             Action::Start => {
@@ -381,6 +382,13 @@ impl Screen {
                     client.ask(Request::Set(Setting::Switches(Switches { has_filter: false, ..own })));
                 }
                 self.go(now, Page::Care);
+            },
+            Action::Tea(tea) => {
+                if let Some(ref mut order) = self.look.order {
+                    self.look.is_edited |= order.recipe.tea != tea;
+                    order.recipe.tea = tea;
+                }
+                self.leave(now, client);
             },
             Action::User(profile) => Self::choose(client, |choices| Choices { profile, ..choices }),
             #[cfg(feature = "surface")]
@@ -434,7 +442,7 @@ impl Screen {
                 let shift = neighbour(&[Shift::Weaker, Shift::None, Shift::Stronger], own.shift, way);
                 (place, Beans { shift, ..own })
             }),
-            Value::Coffee | Value::Extra | Value::Strength | Value::Tea => {
+            Value::Coffee | Value::Extra | Value::Strength => {
                 self.edit(value, way);
                 return;
             },
@@ -507,7 +515,8 @@ impl Screen {
                     Way::Less => whole.saturating_sub(COFFEE_STEP),
                     Way::More => whole.saturating_add(COFFEE_STEP),
                 };
-                recipe.coffee = next.clamp(*COFFEE.start(), *COFFEE.end());
+                let amount = next.clamp(*COFFEE.start(), *COFFEE.end());
+                pour(recipe, &mut self.look.taste, amount);
             },
             Value::Extra => {
                 let room = if drink.extra() == Extra::Milk { MILK } else { WATER };
@@ -518,8 +527,8 @@ impl Screen {
                 let known = Strength::ALL.into_iter().filter(|&strength| drink.takes(strength));
                 let count = fitting.iter_mut().zip(known).map(|(into, from)| *into = from).count();
                 recipe.strength = neighbour(fitting.get(..count).unwrap_or_default(), recipe.strength, way);
+                self.look.taste = None;
             },
-            Value::Tea => recipe.tea = neighbour(&Tea::ALL, recipe.tea, way),
             Value::BeanHeat(_) | Value::BeanRoast(_) | Value::BeanShift(_) | Value::Dial(_) => return,
         }
         self.look.is_edited = true;
@@ -683,7 +692,7 @@ impl Screen {
 
     /// Get the key of the recipe on the page.
     fn key(&self, client: &Client) -> Option<Recipe> {
-        let Page::Recipe(drink) = self.look.page else { return None };
+        let (Page::Amounts(drink) | Page::Recipe(drink) | Page::Teas(drink)) = self.look.page else { return None };
         Some(Recipe { drink, profile: choices(client).profile, size: self.look.size })
     }
 
@@ -744,6 +753,7 @@ impl Screen {
             #[cfg(feature = "surface")]
             quick: None,
             size: Size::Medium,
+            taste: None,
             #[cfg(feature = "surface")]
             tasting: Tasting::None,
         };
@@ -816,6 +826,7 @@ impl Screen {
         } else if let Page::Recipe(_) = self.look.page {
             self.look.size = Size::Medium;
             self.look.order = None;
+            self.look.taste = None;
             self.look.is_edited = false;
         } else {
             // The others need nothing.
@@ -863,11 +874,14 @@ impl Screen {
         let free = i32::from(begin).saturating_add(moved).clamp((*room.start()).into(), (*room.end()).into());
         let next =
             free.saturating_cast::<u8>().checked_div(step).unwrap_or_default().saturating_mul(step).max(*room.start());
-        let into = if value == Value::Coffee { &mut order.recipe.coffee } else { &mut order.recipe.extra };
-        if *into != next {
-            *into = next;
-            self.look.is_edited = true;
+        let recipe = &mut order.recipe;
+        let old = *recipe;
+        if value == Value::Coffee {
+            pour(recipe, &mut self.look.taste, next);
+        } else {
+            recipe.extra = next;
         }
+        self.look.is_edited |= *recipe != old;
     }
 
     /// Get the tone that is due, once. Without tones only an alarm and a tone
@@ -1060,6 +1074,7 @@ impl Screen {
             let order = client.recipe(key);
             if order.is_some() && (!self.look.is_edited || self.look.order == order) {
                 self.look.order = order;
+                self.look.taste = None;
                 self.look.is_edited = false;
             }
         }
@@ -1147,6 +1162,14 @@ fn is_making(client: &Client) -> bool { client.state().is_some_and(|state| state
 /// Whether a place has no beans.
 fn is_free(place: Place, client: &Client) -> bool {
     client.store().beans(place).is_none_or(|own| own.name.as_str().is_empty())
+}
+
+/// Change the coffee of a `recipe` to this `amount` in ml. The dose goes along
+/// with it from the `taste` that the user has chosen.
+fn pour(recipe: &mut Contents, taste: &mut Option<(u8, Strength)>, amount: u8) {
+    let (coffee, strength) = *taste.get_or_insert((recipe.coffee, recipe.strength));
+    recipe.coffee = amount;
+    recipe.strength = strength.balanced(coffee, amount);
 }
 
 /// Whether an action does not wait for the end of its touch. The sliders of a

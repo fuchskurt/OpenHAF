@@ -17,7 +17,7 @@ use ecam_display::exchange::Message;
 use ecam_messages::{
     drink::Drink,
     name::Name,
-    recipe::{Key as Recipe, Order, Profile, Size, Strength},
+    recipe::{Key as Recipe, Order, Profile, Size, Strength, Tea},
     request::{ANSWER, Act, Brew, Greeting, Outcome, Request, STATE, Stock, VALUES, VERSION},
     setting::{Beans, Choices, Comfort, Favourites, Language, Level, Place, RECIPES, Radio, Setting, Switches, User},
     state::{Function, Measures, State, Step, Switches as Fittings},
@@ -273,7 +273,7 @@ fn each_page_fits() {
         .into_iter()
         .chain(Topic::ALL.iter().copied().map(Page::Topic))
         .chain(programs.map(Page::Ask))
-        .chain(Drink::all().map(Page::Recipe));
+        .chain(Drink::all().flat_map(|drink| [Page::Recipe(drink), Page::Amounts(drink)]));
         for page in pages {
             bench.go(page);
             bench.screen.prepare(&bench.client);
@@ -378,11 +378,14 @@ fn a_drink_starts_as_it_is_or_with_changes() {
     bench.tap(Action::Start);
     assert_eq!(bench.heard, [Request::Brew(Brew::Usual(key))], "the recipe of the power board");
     bench.heard.clear();
-    for (value, way) in [(Value::Coffee, Way::More), (Value::Strength, Way::More), (Value::Extra, Way::Less)] {
+    bench.tap(Action::Change(Value::Strength, Way::More));
+    bench.tap(Action::Go(Page::Amounts(drink)));
+    for (value, way) in [(Value::Coffee, Way::More), (Value::Extra, Way::Less)] {
         bench.tap(Action::Change(value, way));
     }
+    bench.tap(Action::Back);
     bench.tap(Action::Start);
-    let changed = Order::from_bytes([8, 1 | 4_u8.wrapping_shl(2), 70, 40]);
+    let changed = Order::from_bytes([8, 1 | 5_u8.wrapping_shl(2), 70, 40]);
     assert_eq!(bench.heard, changed.map(|own| Request::Brew(Brew::Own(own))).as_slice(), "the changed recipe");
     bench.heard.clear();
     bench.outcome = Outcome::Full;
@@ -394,6 +397,43 @@ fn a_drink_starts_as_it_is_or_with_changes() {
     bench.tap(Action::Keep);
     assert_eq!(bench.heard, changed.map(|own| Request::Keep(Brew::Own(own))).as_slice(), "and kept");
     assert!(!bench.screen.look.is_edited && bench.screen.look.order == changed, "as the power board has it");
+}
+
+#[test]
+fn a_changed_recipe_goes_back_after_a_question() {
+    let mut bench = Bench::new();
+    let Some((key, changed)) = recipe(8).zip(Order::from_bytes([8, 1 | 4_u8.wrapping_shl(2), 70, 40])) else { return };
+    bench.go(Page::Changes);
+    bench.run(750);
+    bench.check("no change");
+    bench.send(RECIPES, &[0, u32::from_le_bytes(changed.bytes())]);
+    bench.run(60);
+    bench.tap(Action::Go(Page::Revert(key)));
+    bench.check("the question");
+    assert_eq!(bench.heard, [], "only asked");
+    bench.tap(Action::Revert(key));
+    assert_eq!(bench.heard, [Request::Keep(Brew::Usual(key))], "the recipe of the firmware");
+    assert_eq!(bench.screen.look.page, Page::Changes, "back to the list");
+}
+
+#[test]
+fn a_tea_is_chosen_by_its_name() {
+    let mut bench = Bench::new();
+    let Some((_, drink)) = recipe(18).zip(Drink::new(18)) else { return };
+    bench.go(Page::Recipe(drink));
+    bench.run(750);
+    bench.tap(Action::Go(Page::Teas(drink)));
+    bench.check("the kinds of tea");
+    bench.tap(Action::Tea(Tea::Black));
+    assert!(!bench.screen.look.is_edited, "it is black without a choice");
+    bench.tap(Action::Go(Page::Teas(drink)));
+    bench.tap(Action::Tea(Tea::Green));
+    assert_eq!(bench.screen.look.page, Page::Recipe(drink), "back to the recipe");
+    assert!(bench.screen.look.is_edited, "another one is a change");
+    bench.tap(Action::Start);
+    let changed = Order::from_bytes([18, 1, 0, 30]);
+    assert!(changed.is_some(), "150 ml with 78 degrees");
+    assert_eq!(bench.heard, changed.map(|own| Request::Brew(Brew::Own(own))).as_slice(), "the chosen tea");
 }
 
 #[test]
@@ -440,6 +480,8 @@ fn a_finger_moves_the_slider_of_a_recipe() {
     let Some(drink) = Drink::new(8) else { return };
     bench.go(Page::Recipe(drink));
     bench.run(750);
+    bench.go(Page::Amounts(drink));
+    bench.run(750);
     let [x, y] = bench.place(Action::Change(Value::Coffee, Way::More));
     let coffee = |own: &Bench| own.screen.look.order.map(|order| order.recipe.coffee);
     bench.press([x, y]);
@@ -449,6 +491,10 @@ fn a_finger_moves_the_slider_of_a_recipe() {
     assert!(coffee(&bench).is_some_and(|own| own > 90 && own.is_multiple_of(5)), "{:?}", coffee(&bench));
     bench.swipe([x, y], [0, y]);
     assert_eq!(coffee(&bench), Some(20), "down to the least");
+    let strength = |own: &Bench| own.screen.look.order.map(|order| order.recipe.strength);
+    assert_eq!(strength(&bench), Some(Strength::VeryMild), "with less beans");
+    bench.swipe([20, y], [460, y]);
+    assert_eq!(strength(&bench), Some(Strength::VeryStrong), "and more for more coffee");
     assert!(bench.screen.look.is_edited && bench.heard.is_empty(), "only on the page");
 }
 

@@ -4,7 +4,7 @@
 use crate::{action::Filter, client::Failure, line::Line};
 use ecam_messages::{
     drink::{Drink, Page as Deck},
-    recipe::{Shift, Size, Strength},
+    recipe::{Shift, Size, Strength, Tea},
     request::{Outcome, Request},
     setting::{AutoOff, Hardness, Language, Radio, Roast, Temperature},
     state::{Function, State, Step},
@@ -22,6 +22,9 @@ pub const BEANS: Words = Words("Bohnen", "Beans");
 
 /// Title of the care.
 pub const CARE: Words = Words("Pflege", "Care");
+
+/// Title of the changed recipes.
+pub const CHANGES: Words = Words("Geänderte Rezepte", "Changed recipes");
 
 /// Title of the information.
 pub const INFORMATION: Words = Words("Information", "Information");
@@ -581,6 +584,20 @@ pub const fn strength(strength: Strength) -> Words {
         Strength::Strong => Words("stark", "strong"),
         Strength::VeryMild => Words("sehr mild", "very mild"),
         Strength::VeryStrong => Words("sehr stark", "very strong"),
+    }
+}
+
+/// Get the words for a `tea`.
+pub const fn tea(tea: Tea) -> Words {
+    match tea {
+        Tea::Black => Words("Schwarz", "Black"),
+        Tea::Fruit => Words("Früchte", "Fruit"),
+        Tea::Green => Words("Grün", "Green"),
+        Tea::Herbs => Words("Kräuter", "Herbs"),
+        Tea::Mint => Words("Minze", "Mint"),
+        Tea::Oolong => Words("Oolong", "Oolong"),
+        Tea::Rooibos => Words("Rooibos", "Rooibos"),
+        Tea::White => Words("Weiß", "White"),
     }
 }
 

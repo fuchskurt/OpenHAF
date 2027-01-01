@@ -5,7 +5,7 @@ use crate::topic::Topic;
 use crate::{advice::Taste, tone::Tone};
 use ecam_messages::{
     drink::{Drink, Page as Deck},
-    recipe::{Profile, Size},
+    recipe::{Key as Recipe, Profile, Size, Tea},
     request::Act,
     setting::Place,
     state::Function,
@@ -67,6 +67,8 @@ impl Filter {
 pub(crate) enum Page {
     /// All alarms.
     Alarms,
+    /// Amounts of a drink.
+    Amounts(Drink),
     /// Question before a program.
     Ask(Function),
     /// Choice of the beans.
@@ -75,6 +77,8 @@ pub(crate) enum Page {
     Blend(Place),
     /// Programs for the care.
     Care,
+    /// Recipes that the user has changed.
+    Changes,
     /// Question before beans are deleted.
     Discard(Place),
     /// Drinks of a key.
@@ -92,6 +96,8 @@ pub(crate) enum Page {
     Quick,
     /// Recipe of a drink.
     Recipe(Drink),
+    /// Question before a changed recipe goes back to that of the firmware.
+    Revert(Recipe),
     /// Settings.
     Settings,
     /// Each tone.
@@ -100,6 +106,8 @@ pub(crate) enum Page {
     /// Question before a tile switches something.
     #[cfg(feature = "surface")]
     Switch(Spot),
+    /// Kinds of tea.
+    Teas(Drink),
     /// Test espresso of beans.
     #[cfg(feature = "surface")]
     Test(Place),
@@ -120,10 +128,12 @@ impl Page {
             Self::Switch(_) => Self::Drinks,
             #[cfg(feature = "surface")]
             Self::Test(place) => Self::Blend(place),
-            Self::Ask(Function::Restore) | Self::Topic(_) => Self::Settings,
+            Self::Ask(Function::Restore) | Self::Changes | Self::Topic(_) => Self::Settings,
             Self::Ask(_) => Self::Care,
+            Self::Amounts(drink) | Self::Teas(drink) => Self::Recipe(drink),
             Self::Beans | Self::Care | Self::Information | Self::Profiles | Self::Settings => Self::Menu,
             Self::Blend(_) => Self::Beans,
+            Self::Revert(_) => Self::Changes,
             Self::Discard(place) | Self::Letters(Owner::Beans(place)) => Self::Blend(place),
             Self::Letters(Owner::User(_)) => Self::Profiles,
         }
@@ -165,8 +175,6 @@ pub(crate) enum Value {
     Extra,
     /// Strength of a recipe.
     Strength,
-    /// Temperature of a tea.
-    Tea,
 }
 
 /// Key of the keyboard.
@@ -210,8 +218,6 @@ pub(crate) enum Action {
     Keep,
     /// Keep the name.
     Name,
-    /// Go back to the recipe of the firmware.
-    Original,
     /// Choose the one with this number for a setting.
     Pick(Topic, u8),
     /// Play a tone.
@@ -225,6 +231,8 @@ pub(crate) enum Action {
     Quick,
     /// Restart the display with the new pictures.
     Renew,
+    /// Go back to the recipe of the firmware.
+    Revert(Recipe),
     /// Start a program.
     Run(Function),
     /// Choose the size.
@@ -234,6 +242,8 @@ pub(crate) enum Action {
     /// Tell how the test espresso tasted.
     #[cfg(feature = "surface")]
     Taste(Taste),
+    /// Choose the kind of a tea.
+    Tea(Tea),
     /// Make a test espresso.
     #[cfg(feature = "surface")]
     Test(Place),

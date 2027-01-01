@@ -92,6 +92,20 @@ impl Strength {
     pub const ALL: [Self; 7] =
         [Self::NoBeans, Self::VeryMild, Self::Mild, Self::Normal, Self::Strong, Self::VeryStrong, Self::Double];
 
+    /// Get the strength whose dose fits best to `to` instead of `from` ml of
+    /// coffee. Ground coffee and a double dose stay.
+    #[inline]
+    #[must_use = "the strength is only chosen"]
+    pub fn balanced(self, from: u8, to: u8) -> Self {
+        let weight = |own: Self| own.dose().map_or(0, |dose| u32::from(dose.get()));
+        if matches!(self, Self::Double | Self::NoBeans) {
+            return self;
+        }
+        let wish = weight(self).saturating_mul(to.into()).checked_div(from.into()).unwrap_or_else(|| weight(self));
+        let steps = [Self::VeryMild, Self::Mild, Self::Normal, Self::Strong, Self::VeryStrong];
+        steps.into_iter().min_by_key(|&own| weight(own).abs_diff(wish)).unwrap_or(self)
+    }
+
     /// Get the code.
     #[expect(clippy::as_conversions, reason = "the discriminant is the code")]
     const fn code(self) -> u8 { self as u8 }
@@ -141,24 +155,33 @@ pub enum Shift {
     Weaker   = 2,
 }
 
-/// Temperature of the water for tea.
+/// Kind of a tea, which gives the temperature of its water.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
 pub enum Tea {
     /// 78 °C, and the value of all other drinks.
     #[default]
-    Green  = 0,
+    Green   = 0,
     /// 86 °C.
-    White  = 1,
+    White   = 1,
     /// 91 °C.
-    Oolong = 2,
+    Oolong  = 2,
     /// 96 °C.
-    Black  = 3,
+    Black   = 3,
+    /// 96 °C.
+    Fruit   = 4,
+    /// 96 °C.
+    Herbs   = 5,
+    /// 96 °C.
+    Rooibos = 6,
+    /// 96 °C.
+    Mint    = 7,
 }
 
 impl Tea {
-    /// All temperatures in the order of their codes.
-    pub const ALL: [Self; 4] = [Self::Green, Self::White, Self::Oolong, Self::Black];
+    /// All kinds in the order of their codes.
+    pub const ALL: [Self; 8] =
+        [Self::Green, Self::White, Self::Oolong, Self::Black, Self::Fruit, Self::Herbs, Self::Rooibos, Self::Mint];
 
     /// Get the code.
     #[expect(clippy::as_conversions, reason = "the discriminant is the code")]
@@ -169,7 +192,7 @@ impl Tea {
     #[must_use = "the temperature is only read"]
     pub const fn degrees(self) -> u8 {
         match self {
-            Self::Black => 96,
+            Self::Black | Self::Fruit | Self::Herbs | Self::Mint | Self::Rooibos => 96,
             Self::Green => 78,
             Self::Oolong => 91,
             Self::White => 86,
@@ -186,7 +209,7 @@ pub struct Recipe {
     pub extra:    u8,
     /// Strength.
     pub strength: Strength,
-    /// Temperature of the tea.
+    /// Kind of the tea.
     pub tea:      Tea,
 }
 
@@ -375,7 +398,24 @@ mod tests {
             assert_eq!(strength.shifted(Shift::Stronger), stronger, "{strength:?}");
             assert_eq!(strength.shifted(Shift::None), strength, "{strength:?}");
         }
-        assert_eq!(Tea::ALL.map(Tea::degrees), [78, 86, 91, 96], "temperatures");
+        assert_eq!(Tea::ALL.map(Tea::degrees), [78, 86, 91, 96, 96, 96, 96, 96], "temperatures");
         assert_eq!(Recipe::default().coffee, 0, "nothing");
+    }
+
+    #[test]
+    fn more_coffee_needs_more_beans() {
+        for (from, to, strength) in [
+            (40, 40, Strength::Normal),
+            (40, 45, Strength::Strong),
+            (40, 80, Strength::VeryStrong),
+            (40, 35, Strength::Mild),
+            (40, 20, Strength::VeryMild),
+            (0, 20, Strength::Normal),
+        ] {
+            assert_eq!(Strength::Normal.balanced(from, to), strength, "{to} instead of {from} ml");
+        }
+        for own in [Strength::NoBeans, Strength::Double] {
+            assert_eq!(own.balanced(40, 80), own, "a fixed dose");
+        }
     }
 }

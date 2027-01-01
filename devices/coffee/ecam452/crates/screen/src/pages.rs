@@ -2,6 +2,7 @@
 
 mod beans;
 mod care;
+mod changes;
 pub mod drinks;
 #[cfg(feature = "surface")] mod home;
 mod information;
@@ -105,7 +106,7 @@ pub fn glow(look: &Look, client: &Client) -> Glow {
         (240, if look.page == Page::Drinks { Tint::Standby } else { Tint::Care })
     } else if function != Some(Function::Ready) {
         (345, Tint::Care)
-    } else if let Page::Recipe(drink) = look.page {
+    } else if let Page::Amounts(drink) | Page::Recipe(drink) | Page::Teas(drink) = look.page {
         (112, tint(Filter::Deck(drink.page())))
     } else {
         (240, if look.page == Page::Drinks { tint(look.filter) } else { Tint::Care })
@@ -184,6 +185,8 @@ pub fn reach(look: &Look, client: &Client) -> Reach {
         information::reach(client)
     } else if look.page == Page::Settings {
         settings::reach()
+    } else if look.page == Page::Changes {
+        changes::reach(client)
     } else {
         Reach::NONE
     }
@@ -224,10 +227,12 @@ const fn colour(filter: Filter) -> Colour {
 fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     match look.page {
         Page::Alarms => care::alarms(look, client, scene),
+        Page::Amounts(drink) => recipe::amounts(look, drink, scene),
         Page::Ask(function) => care::ask(look, now, function, client, scene),
         Page::Beans => beans::choice(client, scene),
         Page::Blend(place) => beans::blend(look, place, client, scene),
         Page::Care => care::programs(client, scene),
+        Page::Changes => changes::draw(look, client, scene),
         Page::Discard(place) => beans::discard(place, client, scene),
         Page::Drinks => drinks::draw(look, now, client, scene),
         Page::Information => information::draw(look, client, scene),
@@ -237,11 +242,13 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         #[cfg(feature = "surface")]
         Page::Quick => settings::quick(look, now, scene),
         Page::Recipe(drink) => recipe::draw(look, drink, client, scene),
+        Page::Revert(key) => changes::revert(key, scene),
         Page::Settings => settings::draw(look, client, scene),
         #[cfg(feature = "surface")]
         Page::Sounds => settings::sounds(scene),
         #[cfg(feature = "surface")]
         Page::Switch(spot) => home::ask(spot, client, scene),
+        Page::Teas(drink) => recipe::teas(look, drink, scene),
         #[cfg(feature = "surface")]
         Page::Test(place) => beans::test(look, place, client, scene),
         Page::Topic(topic) => settings::topic(topic, client, scene),

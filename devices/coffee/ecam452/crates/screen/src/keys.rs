@@ -40,11 +40,13 @@ pub struct Keys {
 }
 
 impl Keys {
-    /// Choose the key with the `lead`.
+    /// Choose the key with the `lead`. While the finger is there, only what it
+    /// still touches counts.
     fn choose(&mut self, start: Millis, lead: u32) -> Option<Key> {
-        let (most, key) =
-            self.shares.into_iter().zip(FIELDS).map(|(share, (key, _))| (share, key)).max_by_key(|own| own.0)?;
-        let next = self.shares.into_iter().zip(FIELDS).filter(|own| own.1.0 != key).map(|own| own.0).max().unwrap_or(0);
+        let fields = self.fields;
+        let touched = self.shares.into_iter().zip(FIELDS).filter(move |own| fields == 0 || own.1.1 & fields != 0);
+        let (most, key) = touched.clone().map(|(share, (key, _))| (share, key)).max_by_key(|own| own.0)?;
+        let next = touched.filter(|own| own.1.0 != key).map(|own| own.0).max().unwrap_or(0);
         if most.saturating_sub(next) < lead {
             return None;
         }
@@ -154,6 +156,7 @@ mod tests {
         for (name, list) in [
             ("first", &[(100, 0x20), (115, 0xA0), (130, 0x80), (400, 0)][..]),
             ("at the same time", &[(100, 0xA0), (220, 0x80), (400, 0)]),
+            ("long before it", &[(100, 0x22), (155, 0x80), (400, 0)]),
             ("with one of two fields", &[(100, 0xA8), (400, 0)]),
             ("at the end", &[(100, 0x80), (300, 0xA0), (320, 0x20), (400, 0)]),
             ("after the release", &[(100, 0x80), (300, 0), (330, 0x20), (420, 0)]),

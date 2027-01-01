@@ -308,8 +308,7 @@ A key has two bytes and names a recipe by drink, profile and size. A recipe has 
 |      | 6–7  | Profile, 0 to 3             | The same                                                                    |
 | 1    | 0–1  | Size: 0 small, 1 medium, 2 large | The same                                                               |
 |      | 2–4  | 0                           | Strength: 0 without beans, 1 to 5 for an order of 7.5, 8.5, 9.5, 10.5 and 11.4 g, 6 for 14 g |
-|      | 5–6  | 0                           | Temperature of the tea: 78, 86, 91 or 96 °C. 0 for all other drinks         |
-|      | 7    | 0                           | 0                                                                           |
+|      | 5–7  | 0                           | Tea: 0 green with 78 °C, 1 white with 86 °C, 2 oolong with 91 °C, and with 96 °C 3 black, 4 fruit, 5 herbs, 6 rooibos, 7 mint. 0 for all other drinks |
 | 2    |      |                             | Coffee of each brewing in ml, 20 to 250, or 0 for a drink without it        |
 | 3    |      |                             | Milk in steps of 0.5 s, 6 to 150, or water in steps of 5 ml, 4 to 100, or 0 for a drink without them |
 
