@@ -7,8 +7,6 @@ Open Home Appliance Firmware: free firmware in Rust for appliances at home, whic
 > Most appliances switch mains voltage, heaters or motors. Read the documentation of the device before you open one. No firmware
 > replaces its thermal fuses and protections.
 
-![Display of the ECAM452](devices/coffee/ecam452/pictures/preview/en.png)
-
 ## Devices
 
 | Category  | Device                               | Appliance                                        | Original controller    | Processor   | What is better                                            |
