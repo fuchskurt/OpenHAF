@@ -24,7 +24,7 @@ replaces that of the maker on the power board and on the display, and an ESP32 w
 - Films of 21 drinks that fill with the measured amounts, the others light up their picture
 - German and English
 - Pages that follow the finger, and [gestures](docs/display-firmware.md) from the edges
-- Time and up to 18 tiles of Home Assistant on three pages in the standby
+- Large time with three tiles of Home Assistant in the standby, and up to 15 more beside it
 
 **Smart home**
 

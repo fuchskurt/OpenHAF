@@ -317,8 +317,8 @@ large one is what to insert.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
-| Standby         | Standby, first touch          | Date, time, what is due, and up to 18 [tiles](display-module.md#tiles) of Home Assistant on three pages. Dots show the page, and one without tiles is left out. Without tiles the time is larger. A line of light at the upper edge shows from where the quick settings come. The machine is turned on with its own key |
-| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a gesture from below changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
+| Standby         | Standby, first touch          | Date, time, what is due, and up to 18 [tiles](display-module.md#tiles) of Home Assistant: three square ones below the large time, and six on each page beside it. Dots show the page, and one without tiles is left out. A line of light at the upper edge shows from where the quick settings come. The machine is turned on with its own key |
+| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a gesture from below changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby all drinks are shown |
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, a key with the tea that opens the page of its eight kinds, each with the temperature of its water, star for the favourites, large start. A pencil leads to the page with a slider for each amount. The dose goes along with the coffee in the same ratio, within the strengths 1 to 5. A key keeps a changed recipe. A pot shows the number of its cups with the amount of one |
@@ -348,7 +348,8 @@ large one is what to insert.
 - **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
   within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
   the quick settings with brightness, tones, profile, menu and the key to switch off. On the page of the drinks the one from below changes
-  between one large drink and six small ones. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
+  between one large drink and six small ones. The one from the left or right shows the time and the tiles of the
+  standby there, once Home Assistant has told the time. They stay until the next such gesture or key. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
   does the same, and one of the title goes back. While a program runs or asks there are none, and a
   slider at the edge comes before them.
 - **Gestures in the standby:** they are the same, and from below the standby comes. A touch of the upper 52 points opens the quick settings,

@@ -24,11 +24,11 @@ use core::num::NonZeroU16;
 #[cfg(feature = "surface")]
 use ecam_messages::setting::Cup;
 use ecam_messages::{
-    drink::{Drink, Extra, Page as Deck},
+    drink::{Drink, Extra},
     name::Name,
     recipe::{COFFEE, Key as Recipe, MILK, Order, Recipe as Contents, STEP, Shift, Size, Strength, WATER},
     request::{Act, Brew, Request, Stock},
-    setting::{Beans, Choices, Favourites, Language, Level, Place, Roast, Setting, Switches, User},
+    setting::{Beans, Choices, Language, Level, Place, Roast, Setting, Switches, User},
     state::{Function, State, Step},
 };
 use ecam_model::{
@@ -363,7 +363,8 @@ impl Screen {
             #[cfg(feature = "surface")]
             Action::Press(spot) => {
                 client.push(now, spot);
-                self.go(now, Page::Drinks);
+                let is_home = self.look.page == Page::Home || self.before == Page::Home;
+                self.go(now, if is_home { Page::Home } else { Page::Drinks });
             },
             Action::Renew => client.renew(),
             Action::Revert(key) => {
@@ -410,12 +411,9 @@ impl Screen {
         }
     }
 
-    /// Begin with the favourites, or with the hot drinks if the user has none.
-    fn begin(&mut self, now: Millis, client: &Client) {
-        let store = client.store();
-        let Some(user) = store.choices().and_then(|choices| store.user(choices.profile)) else { return };
-        let has_favourites = user.favourites != Favourites::default();
-        self.look.filter = if has_favourites { Filter::Favourites } else { Filter::Deck(Deck::Hot) };
+    /// Begin with all drinks.
+    fn begin(&mut self, now: Millis) {
+        self.look.filter = Filter::All;
         self.deck = 0_i32;
         if self.look.page == Page::Drinks {
             self.turn_to(now, 0);
@@ -674,6 +672,11 @@ impl Screen {
                 return (is_ready && self.album.is_some()).then_some(Action::View);
             },
             Edge::Bottom => Page::Drinks,
+            #[cfg(feature = "surface")]
+            Edge::Left | Edge::Right if page == Page::Drinks => {
+                let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+                return (is_ready && client.has_clock()).then_some(Action::Go(Page::Home));
+            },
             Edge::Left | Edge::Right => self.parent(client),
             Edge::Top => Page::Panel,
         };
@@ -803,7 +806,7 @@ impl Screen {
             failure: None,
             #[cfg(feature = "surface")]
             film: Film::NONE,
-            filter: Filter::Deck(Deck::Hot),
+            filter: Filter::All,
             is_edited: false,
             is_served: false,
             caps: Caps::Large,
@@ -864,6 +867,10 @@ impl Screen {
         if matches!(page, Page::Ask(_)) && self.before == Page::Information {
             return Page::Information;
         }
+        #[cfg(feature = "surface")]
+        if matches!(page, Page::Switch(_)) && self.before == Page::Home {
+            return Page::Home;
+        }
         let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
         if is_new { Page::Beans } else { page.parent() }
     }
@@ -919,6 +926,11 @@ impl Screen {
         if !matches!(self.look.tasting, Tasting::None) {
             return WORK;
         }
+        // The time stays until somebody wants something else.
+        #[cfg(feature = "surface")]
+        if matches!(self.look.page, Page::Home) {
+            return u32::MAX;
+        }
         let is_program = matches!(self.look.page, Page::Ask(own) if !matches!(own, Function::Restore));
         if is_program || matches!(self.look.page, Page::Chore(_)) { WORK } else { HOME }
     }
@@ -926,6 +938,10 @@ impl Screen {
     /// Show the standby from its first tiles on.
     const fn rewind(&mut self, now: Millis) {
         self.deck = 0_i32;
+        #[cfg(feature = "surface")]
+        if matches!(self.look.page, Page::Home) {
+            self.look.page = Page::Drinks;
+        }
         if matches!(self.look.page, Page::Drinks) {
             self.turn_to(now, 0);
         }
@@ -1158,7 +1174,7 @@ impl Screen {
             #[cfg(feature = "surface")]
             self.measure(now, &state);
             if state.function != Function::Standby && !self.is_begun {
-                self.begin(now, client);
+                self.begin(now);
             }
         }
         if *client.news() != self.news {
@@ -1174,6 +1190,8 @@ impl Screen {
         if matches!(self.look.tasting, Tasting::Running(_)) && !is_making(client) && now >= self.touched.after(BEGIN) {
             self.look.tasting = Tasting::None;
         }
+        #[cfg(feature = "surface")]
+        client.show_home(self.look.page == Page::Home);
         if now >= self.touched.after(self.rest()) && self.look.page != Page::Drinks {
             self.go(now, Page::Drinks);
         }

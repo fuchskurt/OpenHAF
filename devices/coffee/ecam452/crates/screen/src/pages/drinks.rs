@@ -1,6 +1,7 @@
 //! Drinks of a key.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
+#[cfg(feature = "surface")] use super::SIDE;
 use super::{colour, handle, place};
 use crate::{
     action::{Action, Filter, Page},
@@ -88,6 +89,11 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     }
     #[cfg(feature = "surface")]
     view(scene);
+    #[cfg(feature = "surface")]
+    if client.has_clock() {
+        // From there the time and the tiles come.
+        scene.rod(SIDE, Colour::FAINT);
+    }
     let room = reach(look, client);
     let parts = room.most.checked_div(room.step).unwrap_or_default().saturating_add(1);
     let at = look.at.saturating_add(i32::from(room.step).wrapping_shr(1)).checked_div(room.step.into());
