@@ -22,7 +22,7 @@ use crate::{
 #[cfg(feature = "surface")]
 use core::num::NonZeroU16;
 #[cfg(feature = "surface")]
-use ecam_messages::setting::{Comfort, Cup};
+use ecam_messages::setting::Cup;
 use ecam_messages::{
     drink::{Drink, Extra, Page as Deck},
     name::Name,
@@ -71,9 +71,6 @@ const LONG: u32 = 700;
 /// Time in ms in which a page comes.
 #[cfg(feature = "surface")]
 pub(crate) const COMING: u32 = 200;
-/// Time in ms in which the user has to tell that 60 pictures are good.
-#[cfg(feature = "surface")]
-pub(crate) const QUICK: u32 = 15_000;
 /// Coffee in ml of a test espresso.
 #[cfg(feature = "surface")]
 const TEST: u8 = 40;
@@ -176,9 +173,6 @@ pub(crate) struct Look {
     pub order:     Option<Order>,
     /// Page.
     pub page:      Page,
-    /// End of the time in which the user can keep 60 pictures for a second.
-    #[cfg(feature = "surface")]
-    pub quick:     Option<Millis>,
     /// Size of the recipe.
     pub size:      Size,
     /// Coffee in ml and the strength that fits to it, which the user has
@@ -344,18 +338,13 @@ impl Screen {
                 }
             },
             Action::Name => self.keep_name(now, client),
-            Action::Pick(topic, number) => self.pick(now, topic, number, client),
+            Action::Pick(topic, number) => Self::pick(topic, number, client),
             #[cfg(feature = "surface")]
             Action::Play(tone) => self.tried = Some(tone),
             #[cfg(feature = "surface")]
             Action::Press(spot) => {
                 client.push(now, spot);
                 self.go(now, Page::Drinks);
-            },
-            #[cfg(feature = "surface")]
-            Action::Quick => {
-                Self::choose(client, |own| Choices { comfort: Comfort { is_quick: true, ..own.comfort }, ..own });
-                self.go(now, Page::Topic(Topic::Rate));
             },
             Action::Renew => client.renew(),
             Action::Revert(key) => {
@@ -592,12 +581,9 @@ impl Screen {
         }
     }
 
-    /// Forget a test espresso and the look at 60 pictures.
+    /// Forget a test espresso.
     #[cfg(feature = "surface")]
-    const fn forget(&mut self) {
-        self.look.quick = None;
-        self.look.tasting = Tasting::None;
-    }
+    const fn forget(&mut self) { self.look.tasting = Tasting::None; }
 
     /// Show a page from its begin on, and the drinks where they were left.
     fn go(&mut self, now: Millis, page: Page) {
@@ -607,7 +593,7 @@ impl Screen {
         if matches!(self.look.page, Page::Drinks) {
             self.deck = self.look.at;
         }
-        // A test and the look at 60 pictures belong to their pages.
+        // A test belongs to its page.
         #[cfg(feature = "surface")]
         self.forget();
         self.look.page = page;
@@ -675,12 +661,6 @@ impl Screen {
         let is_asked = matches!(self.look.page, Page::Ask(_));
         has_film || is_coming || is_asked || self.finger.is_some() || self.roll.is_moving()
     }
-
-    /// Whether the display should have 60 pictures for a second.
-    #[cfg(feature = "surface")]
-    #[inline]
-    #[must_use = "the rate is only read"]
-    pub fn is_quick(&self, client: &Client) -> bool { self.look.quick.is_some() || choices(client).comfort.is_quick }
 
     /// Take the taste of the test espresso.
     #[cfg(feature = "surface")]
@@ -776,8 +756,6 @@ impl Screen {
             name: Line::new(),
             order: None,
             page: Page::Drinks,
-            #[cfg(feature = "surface")]
-            quick: None,
             size: Size::Medium,
             taste: None,
             #[cfg(feature = "surface")]
@@ -826,24 +804,8 @@ impl Screen {
         if is_new { Page::Beans } else { page.parent() }
     }
 
-    /// Choose something for a setting. 60 pictures for a second come for a
-    /// while, until the user has seen them.
-    #[cfg_attr(
-        not(feature = "surface"),
-        expect(
-            clippy::needless_pass_by_ref_mut,
-            clippy::unused_self,
-            unused_variables,
-            reason = "only the surface has 60 pictures"
-        )
-    )]
-    fn pick(&mut self, now: Millis, topic: Topic, number: u8, client: &mut Client) {
-        #[cfg(feature = "surface")]
-        if topic == Topic::Rate && number > 0 && !choices(client).comfort.is_quick {
-            self.go(now, Page::Quick);
-            self.look.quick = Some(now.after(QUICK));
-            return;
-        }
+    /// Choose something for a setting.
+    fn pick(topic: Topic, number: u8, client: &mut Client) {
         for setting in topic.settings(number, client.store()).into_iter().flatten() {
             client.ask(Request::Set(setting));
         }
@@ -1124,10 +1086,6 @@ impl Screen {
             if let Some((_, has_worked)) = self.look.ended {
                 self.tone = Some(if has_worked { Tone::Updated } else { Tone::Question });
             }
-        }
-        #[cfg(feature = "surface")]
-        if self.look.quick.is_some_and(|until| now >= until) {
-            self.go(now, Page::Topic(Topic::Rate));
         }
         #[cfg(feature = "surface")]
         if matches!(self.look.tasting, Tasting::Running(_)) && !is_making(client) && now >= self.touched.after(BEGIN) {

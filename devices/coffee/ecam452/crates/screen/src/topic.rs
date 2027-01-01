@@ -28,9 +28,6 @@ pub enum Topic {
     Language,
     /// Permission of the radio module.
     Radio,
-    /// Pictures for a second.
-    #[cfg(feature = "surface")]
-    Rate,
     /// Energy saving.
     Saving,
     /// Temperature of the coffee.
@@ -50,8 +47,6 @@ impl Topic {
         Self::Brightness,
         Self::Dim,
         Self::Dark,
-        #[cfg(feature = "surface")]
-        Self::Rate,
         Self::Tones,
         Self::Radio,
     ];
@@ -72,8 +67,6 @@ impl Topic {
                 Radio::On => 1,
                 Radio::Remote => 2,
             }),
-            #[cfg(feature = "surface")]
-            Self::Rate => comfort.map(|own| own.is_quick.into()),
             Self::Saving => store.switches().map(|own| own.is_saving.into()),
             Self::Temperature => store.temperature().map(Level::get),
             Self::Tones => Some(match (store.switches()?.has_tones, comfort?.is_soft) {
@@ -91,8 +84,6 @@ impl Topic {
             Self::Brightness => 10,
             Self::Dim => 8,
             Self::Language | Self::Saving => 2,
-            #[cfg(feature = "surface")]
-            Self::Rate => 2,
             Self::Radio | Self::Temperature | Self::Tones => 3,
         }
     }
@@ -104,8 +95,6 @@ impl Topic {
             Self::Dark => Words("Im Standby nach der letzten Berührung", "In standby after the last touch"),
             Self::Hardness => Words("Bestimmt, wann das Entkalken fällig ist", "Sets when the descaling is due"),
             Self::Radio => Words("Ob Home Assistant Getränke starten darf", "Whether Home Assistant may start drinks"),
-            #[cfg(feature = "surface")]
-            Self::Rate => Words("Bilder je Sekunde", "Pictures per second"),
             Self::Saving => Words("Der Kessel wartet weniger heiß", "The boiler waits less hot"),
             Self::Temperature => {
                 Words("Für alle Getränke ohne eigene Bohnen", "For all drinks without beans of their own")
@@ -125,8 +114,6 @@ impl Topic {
             Self::Hardness => Words("Wasserhärte", "Water hardness"),
             Self::Language => Words("Sprache", "Language"),
             Self::Radio => Words("Fernsteuerung", "Remote control"),
-            #[cfg(feature = "surface")]
-            Self::Rate => Words("Bildrate", "Picture rate"),
             Self::Saving => Words("Energie sparen", "Energy saving"),
             Self::Temperature => Words("Kaffeetemperatur", "Coffee temperature"),
             Self::Tones => Words("Töne", "Tones"),
@@ -156,8 +143,6 @@ impl Topic {
                 1 => Radio::On,
                 _ => Radio::Remote,
             })),
-            #[cfg(feature = "surface")]
-            Self::Rate => Some(if number == 0 { Words("50", "50") } else { Words("60", "60") }),
             Self::Saving => Some(if number == 0 { Words("aus", "off") } else { Words("ein", "on") }),
             Self::Temperature => Level::new(number).map(words::temperature),
             Self::Tones => Some(match number {
@@ -196,8 +181,6 @@ impl Topic {
                 1 => Radio::On,
                 _ => Radio::Remote,
             })),
-            #[cfg(feature = "surface")]
-            Self::Rate => comfort(&|own| Comfort { is_quick: is_on, ..own }),
             Self::Saving => switches(&|own| Switches { is_saving: is_on, ..own }),
             Self::Temperature => Level::new(number).map(Setting::Temperature),
             Self::Tones => {

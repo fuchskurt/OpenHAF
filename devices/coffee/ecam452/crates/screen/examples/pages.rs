@@ -37,7 +37,7 @@ use std::{
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 86] = [
+const TOUR: [(Touch, &str); 81] = [
     (Touch::Key(Key::Hot), "02-hot"),
     (Touch::Swipe([300, 150], [140, 150], 60), "03-hot-moving"),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
@@ -100,12 +100,7 @@ const TOUR: [(Touch, &str); 86] = [
     (Touch::Tap(240, 80), "31-temperature"),
     (Touch::Tap(20, 20), ""),
     (Touch::Swipe([240, 280], [240, 100], 2_500), "32-settings-end"),
-    (Touch::Tap(240, 78), "33-rate"),
-    (Touch::Tap(440, 200), "34-rate-question"),
-    (Touch::Tap(400, 280), ""),
-    (Touch::Tap(20, 20), ""),
-    (Touch::Swipe([240, 280], [240, 100], 2_500), ""),
-    (Touch::Tap(240, 130), "35-tones"),
+    (Touch::Tap(240, 78), "35-tones"),
     (Touch::Tap(120, 280), "36-sounds"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
@@ -532,7 +527,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
         needs_plug: false,
         pictures:   album.map(Album::version),
         program:    Program::Fast,
-        rate:       50,
+        rate:       60,
     });
     let mut screen = Screen::new(now);
     screen.open(album);

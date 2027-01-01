@@ -54,8 +54,6 @@ const REMOTE: u32 = 2;
 const ENGLISH: u8 = 0x01;
 /// Bit of the display: soft tones.
 const SOFT: u8 = 0x02;
-/// Bit of the display: 60 pictures per second.
-const QUICK: u8 = 0x04;
 /// Place of the time until the display is dark.
 const DARK: u32 = 3;
 /// Place of the brightness in the standby.
@@ -208,9 +206,6 @@ pub struct Comfort {
     pub dark:     Dark,
     /// Brightness in the standby.
     pub dim:      Dim,
-    /// Whether the display has 60 pictures per second. Only the display sets
-    /// it, after the user has seen them.
-    pub is_quick: bool,
     /// Whether the tones are soft. The switches turn all tones off.
     pub is_soft:  bool,
     /// Language.
@@ -223,7 +218,6 @@ impl Comfort {
         Self {
             dark:     Level(byte.wrapping_shr(DARK) & 3),
             dim:      Level(byte.wrapping_shr(DIM)),
-            is_quick: byte & QUICK != 0,
             is_soft:  byte & SOFT != 0,
             language: if byte & ENGLISH == 0 { Language::German } else { Language::English },
         }
@@ -242,7 +236,6 @@ impl Comfort {
     fn to_byte(self) -> u8 {
         (if self.language == Language::English { ENGLISH } else { 0 })
             | (if self.is_soft { SOFT } else { 0 })
-            | (if self.is_quick { QUICK } else { 0 })
             | self.dark.get().wrapping_shl(DARK)
             | self.dim.get().wrapping_shl(DIM)
     }
@@ -590,7 +583,7 @@ mod tests {
         let user = User { favourites, name: Name::new("Anna").unwrap_or_default() };
         let profile = Profile::known(3);
         let language = Language::English;
-        let comfort = Comfort { dark: level(3), dim: level(7), is_quick: true, is_soft: true, language };
+        let comfort = Comfort { dark: level(3), dim: level(7), is_soft: true, language };
         for (setting, first, count) in [
             (Setting::AutoOff(level(3)), 17, 1),
             (Setting::Beans(level(3), beans()), 9_090, 6),
@@ -639,7 +632,6 @@ mod tests {
         for (byte, comfort) in [
             (0x01, Comfort { language: Language::English, ..Comfort::default() }),
             (0x02, Comfort { is_soft: true, ..Comfort::default() }),
-            (0x04, Comfort { is_quick: true, ..Comfort::default() }),
             (0x18, Comfort { dark: level(3), ..Comfort::default() }),
             (0xE0, Comfort { dim: level(7), ..Comfort::default() }),
         ] {

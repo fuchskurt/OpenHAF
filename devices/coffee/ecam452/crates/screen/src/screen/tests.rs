@@ -265,8 +265,6 @@ fn each_page_fits() {
             Page::Panel,
             Page::Settings,
             #[cfg(feature = "surface")]
-            Page::Quick,
-            #[cfg(feature = "surface")]
             Page::Sounds,
             #[cfg(feature = "surface")]
             Page::Test(place),
@@ -575,11 +573,6 @@ fn each_setting_can_be_chosen() {
             bench.go(Page::Topic(topic));
             bench.run(750);
             bench.tap(Action::Pick(topic, number));
-            #[cfg(feature = "surface")]
-            if topic == Topic::Rate && number == 1 {
-                assert!(bench.screen.is_quick(&bench.client), "60 pictures on trial");
-                bench.tap(Action::Quick);
-            }
             assert_eq!(topic.chosen(bench.client.store()), Some(number), "{topic:?}");
         }
     }
@@ -1186,27 +1179,6 @@ fn a_touch_of_a_moving_page_only_stops_it() {
     assert_eq!(bench.screen.look.at.strict_rem(170), 0_i32, "at a drink");
     bench.press([240, 150]);
     assert!(matches!(bench.screen.look.page, Page::Recipe(_)), "now it opens");
-}
-
-#[test]
-#[cfg(feature = "surface")]
-fn without_an_answer_60_pictures_go_away() {
-    let mut bench = Bench::new();
-    bench.go(Page::Topic(Topic::Rate));
-    bench.run(750);
-    bench.tap(Action::Pick(Topic::Rate, 1));
-    assert!(bench.screen.is_quick(&bench.client) && bench.heard.is_empty(), "nothing is stored");
-    bench.run(14_000);
-    assert!(bench.screen.is_quick(&bench.client), "still on trial");
-    bench.run(1_000);
-    assert!(!bench.screen.is_quick(&bench.client) && bench.heard.is_empty(), "back to the usual ones");
-    assert_eq!(bench.screen.look.page, Page::Topic(Topic::Rate), "and to its page");
-    bench.tap(Action::Pick(Topic::Rate, 1));
-    bench.screen.touch(bench.now, Event::Key(Key::Hot), &bench.scene, &mut bench.client);
-    bench.run(1_000);
-    assert!(!bench.screen.is_quick(&bench.client), "another page ends the trial");
-    bench.run(16_000);
-    assert_eq!(bench.screen.look.page, Page::Drinks, "and stays");
 }
 
 #[test]

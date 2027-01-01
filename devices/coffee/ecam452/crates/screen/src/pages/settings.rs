@@ -18,7 +18,6 @@ use ecam_messages::state::Function;
 use {
     super::{BODY, KEYS, key},
     crate::{scene::Metal, tone::Tone, words::Words},
-    ecam_model::time::Millis,
 };
 
 /// Draw the list of the settings.
@@ -91,23 +90,6 @@ pub fn topic(topic: Topic, client: &Client, scene: &mut Scene) {
     if topic == Topic::Tones {
         key(KEYS.left(226), Metal::Side, Words("Anhören", "Listen"), Action::Go(Page::Sounds), scene);
     }
-}
-
-/// Draw the question whether the display can show 60 pictures for a second.
-#[cfg(feature = "surface")]
-pub fn quick(look: &Look, now: Millis, scene: &mut Scene) {
-    let language = scene.language();
-    title(Topic::Rate.name(), scene);
-    let text = Words(
-        "Ist das Bild ruhig und vollständig? Ohne Antwort kommen die 50 Bilder zurück.",
-        "Is the picture steady and complete? Without an answer the 50 pictures come back.",
-    );
-    scene.paragraph(BODY.lines(4, 110), Style::new(Type::State), Flow::Top, text.tell(language));
-    let rest = look.quick.map_or(0, |until| until.since(now));
-    let share = rest.checked_div(super::super::screen::QUICK.wrapping_div(1_000)).unwrap_or_default();
-    scene.bar(BODY.lines(130, 138), share, Colour::AMBER);
-    key(KEYS.left(226), Metal::Main, Words("Bild ist gut", "Picture is good"), Action::Quick, scene);
-    key(KEYS.right(208), Metal::Side, Words("Zurück", "Back"), Action::Back, scene);
 }
 
 /// Draw each tone to try it.

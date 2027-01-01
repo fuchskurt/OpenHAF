@@ -96,10 +96,7 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | Long pauses      | 458 × 496          | 48.4 Hz            | × 150, / 22 = 13.64 MHz, 60.03 Hz        |
 
 - The ST7796S wants at least 66 ns for a clock, which are 15.1 MHz, and 30 ns for each level.
-- Each start has 11 MHz. 60 Hz come only when the setting has come from the power board.
-- **Change by the user:** the display goes to 60 Hz and asks whether the picture is good. Only a touch of this key within 15 s stores the
-  setting. Without it, and after each reset, it has 11 MHz again, 1 s after the setting has gone. So a display that cannot show 60 Hz
-  comes back by itself.
+- Each start and the firmware have 11 MHz. The surface goes to 60 Hz after its first picture.
 - For a change the LTDC is off, then PLL3. Both waits have a limit of 1 ms, and a failed one leads to 11 MHz.
 
 ## Memory
@@ -299,7 +296,7 @@ dimmed.
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
-| Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
+| Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
 | Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete after a question. New beans get their name first and are then active |
 | Information     | Menu                          | Versions of both boards, the radio module and the pictures, each with an update that waits, program that runs, time of a picture, temperature of the chip, counters, shares for the care, last fault, damaged blocks and packets |
@@ -328,7 +325,6 @@ dimmed.
 - After 60 s without a touch a menu goes back to the drinks. The question before a program for the care and a test espresso stay for 10
   minutes, as the user works at the machine.
 - Drinks to go have `to go` in their name wherever they are beside others.
-- Leaving the question for 60 pictures in a second ends their trial.
 - Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the key to keep it changes the
   EEPROM. The changes stay on the page until the power board has them.
 - An outcome other than 0 is shown in words for 5 s at most. The next touch only closes it, except for Stop.
