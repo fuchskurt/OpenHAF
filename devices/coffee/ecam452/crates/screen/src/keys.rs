@@ -5,7 +5,7 @@ use crate::action::Key;
 use ecam_model::time::Millis;
 
 /// Keys with their two fields.
-const FIELDS: [(Key, u8); 4] = [(Key::ToGo, 0x11), (Key::Favourites, 0x22), (Key::Cold, 0x44), (Key::Hot, 0x88)];
+const FIELDS: [(Key, u8); 4] = [(Key::ToGo, 0x50), (Key::Favourites, 0xA0), (Key::Cold, 0x05), (Key::Hot, 0x0A)];
 /// Time in ms from the first field until the key is chosen.
 const SETTLING: u32 = 60;
 /// Least lead in ms of the chosen key before the next one.
@@ -143,8 +143,8 @@ mod tests {
 
     #[test]
     fn each_field_has_its_key() {
-        for (mask, key) in [(0x11, Key::ToGo), (0x22, Key::Favourites), (0x44, Key::Cold), (0x88, Key::Hot)] {
-            for fields in [mask, mask & 0x0F, mask & 0xF0] {
+        for (mask, key) in [(0x50, Key::ToGo), (0xA0, Key::Favourites), (0x05, Key::Cold), (0x0A, Key::Hot)] {
+            for fields in [mask, mask & 0x33, mask & 0xCC] {
                 assert_eq!(keys(&[(100, fields), (300, 0)]), [key], "{fields:#X}");
                 assert_eq!(keys(&[(100, fields), (115, 0)]), [key], "{fields:#X}, a short touch");
             }
@@ -154,12 +154,12 @@ mod tests {
     #[test]
     fn a_neighbour_changes_nothing() {
         for (name, list) in [
-            ("first", &[(100, 0x20), (115, 0xA0), (130, 0x80), (400, 0)][..]),
-            ("at the same time", &[(100, 0xA0), (220, 0x80), (400, 0)]),
-            ("long before it", &[(100, 0x22), (155, 0x80), (400, 0)]),
-            ("with one of two fields", &[(100, 0xA8), (400, 0)]),
-            ("at the end", &[(100, 0x80), (300, 0xA0), (320, 0x20), (400, 0)]),
-            ("after the release", &[(100, 0x80), (300, 0), (330, 0x20), (420, 0)]),
+            ("first", &[(100, 0x80), (115, 0x88), (130, 0x08), (400, 0)][..]),
+            ("at the same time", &[(100, 0x88), (220, 0x08), (400, 0)]),
+            ("long before it", &[(100, 0xA0), (155, 0x08), (400, 0)]),
+            ("with one of two fields", &[(100, 0x8A), (400, 0)]),
+            ("at the end", &[(100, 0x08), (300, 0x88), (320, 0x80), (400, 0)]),
+            ("after the release", &[(100, 0x08), (300, 0), (330, 0x80), (420, 0)]),
         ] {
             assert_eq!(keys(list), [Key::Hot], "{name}");
         }
@@ -167,12 +167,12 @@ mod tests {
 
     #[test]
     fn touches_follow_each_other() {
-        let list = [(100, 0x88), (200, 0), (300, 0x88), (400, 0), (700, 0x22), (800, 0)];
+        let list = [(100, 0x0A), (200, 0), (300, 0x0A), (400, 0), (700, 0xA0), (800, 0)];
         assert_eq!(
             keys(&list),
             [Key::Hot, Key::Hot, Key::Favourites],
             "the same one at once, another one after a rest"
         );
-        assert_eq!(keys(&[(100, 0xA0), (400, 0)]), [], "both alike tell nothing");
+        assert_eq!(keys(&[(100, 0x88), (400, 0)]), [], "both alike tell nothing");
     }
 }
