@@ -13,10 +13,10 @@ firmware yet. Everything here comes from this board and its boot program.
 | --- | --- |
 | Processor | STM32H7B0VBT6, LQFP100, 128 KB flash, 1 MB AXI SRAM, 16 MHz crystal at PH0 and PH1 |
 | External flash | 16 MB, 3.3 V, SOIC-8 with 208 mil. The factory has an S25FL128L. A W25Q128FV works, but the boot program of the factory cannot start from it |
-| Display | 480 x 320 in landscape, RGB565, scanned as 320 x 480 by the LTDC |
+| Display | 480 x 320 in landscape, RGB565, scanned as 320 x 480 by the LTDC. The point x, y is at the place (479 - x) * 320 + y of the picture. The controller takes the commands of an ST7796S |
 | Touch | maXTouch with the family A6 and the variant 06, I2C address 0x4A |
 
-With 3.3 V the processor, the external flash, the touch panel, the LEDs, the buzzer and the link to the power board work.
+With 3.3 V everything but the backlight works. It needs another supply, whose voltage and contact are not known.
 
 ## Pins
 
