@@ -2,6 +2,7 @@
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
 use crate::{
+    face::Icon,
     line::Line,
     store::Store,
     words::{self, Words},
@@ -112,6 +113,24 @@ impl Topic {
             },
             Self::Tones => Words("Ein Alarm ist immer laut", "An alarm is always loud"),
             Self::Brightness | Self::Dim | Self::Language => Words::NONE,
+        }
+    }
+
+    /// Get its symbol.
+    pub(crate) const fn icon(self) -> Icon {
+        match self {
+            Self::AutoOff => Icon::Power,
+            Self::Brightness => Icon::Brightness,
+            Self::Dark => Icon::Display,
+            Self::Dim => Icon::Moon,
+            Self::Hardness => Icon::Water,
+            Self::Language => Icon::Language,
+            Self::Radio => Icon::Module,
+            #[cfg(feature = "surface")]
+            Self::Rate => Icon::Pictures,
+            Self::Saving => Icon::Energy,
+            Self::Temperature => Icon::Temperature,
+            Self::Tones => Icon::Speaker,
         }
     }
 

@@ -7,8 +7,9 @@ GAP = 12
 SCALE = 3
 _c = {}  # the same as in metal.py
 RING = 87  # radius of the line of light for the progress
+DIAL = 48  # the same around a disc of the menu
 LARGE = 22  # a large disc is wider than its 160 points by this at each side, for its groove
-FLAT = ('slider', 'slider-light', 'ring', 'choice', 'switch-on', 'switch-off')  # no shadow
+FLAT = ('slider', 'slider-light', 'ring', 'gauge-light', 'choice', 'switch-on', 'switch-off')  # no shadow
 
 
 def part(n):
@@ -72,11 +73,11 @@ def bar(im, x, y, w, q, al=1.0, knob=False):
     return put(im, 'keys/knob', e - 14, y - 14, None, al) if knob else im
 
 
-def order():
+def order(size=180, radius=RING):
     "When each point of the ring is lit: 1 at the top, then clockwise up to 250; 255 beside it"
-    y, x = np.mgrid[0:180, 0:180] - 89.5
+    y, x = np.mgrid[0:size, 0:size] - (size - 1) / 2
     a = np.arctan2(x, -y) / (2 * np.pi) % 1
-    return np.where(np.abs(np.hypot(x, y) - RING) < 3, 1 + np.floor(a * 250).clip(0, 249), 255).astype('u1')
+    return np.where(np.abs(np.hypot(x, y) - radius) < 3, 1 + np.floor(a * 250).clip(0, 249), 255).astype('u1')
 
 
 def ring(im, x, y, q, al=1.0):

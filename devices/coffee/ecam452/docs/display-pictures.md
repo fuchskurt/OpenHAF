@@ -100,8 +100,10 @@ corner of the key: below 0 for a shadow around it.
 | `switch-off`, `switch-on` | 72 x 40 | Switch                                                                               |
 | `tile`, `tile-active` | 464 x 200   | Tile, also a cap of the keyboard and a notice, and one with a line of light at its edge |
 | `badge`               | 120 x 28    | Copper for one short word                                                            |
-| `ring`                | 180 x 180   | Line of light in the groove of a large disc, at its place on the display: its middle is at 358, 160 |
+| `ring`                | 180 x 180   | Line of light in the groove of a large disc, whose middle is at 358, 160 on the page of an update |
 | `ring-order`          | The same    | Format 3: when a point of the ring is lit, from 1 at the top clockwise to 250, 255 beside it |
+| `gauge`               | 110 x 110   | Disc of black metal with a groove for a ring. A disc of the family 6 lies on it       |
+| `gauge-light`, `gauge-order` | 100 x 100 | The same as `ring` and `ring-order` for its groove                                  |
 
 A disc of the family 6 is 84 points wide. `module`, `board`, `display` and `pictures` have 160, and the groove for the ring is around them in the
 same picture. The symbols of the family 5 are 28 points wide, `star-small` 16.
@@ -124,10 +126,10 @@ The table `vessels` has 430 bytes for each vessel, in the order `esp`, `cap` wit
 | ---------------------------------------- | --------------------: |
 | Films, 276 parts                         |                  2261 |
 | Drinks, 41 in four sizes                 |                  1312 |
-| Keys, symbols, fonts and the table       |                   331 |
+| Keys, symbols, fonts and the table       |                   359 |
 | Index                                    |                     8 |
 | Surface, at most                         |                    64 |
-| Left                                     |                   120 |
+| Left                                     |                    92 |
 
 ## Parts
 
@@ -183,5 +185,5 @@ leaves each part whose length has not grown at its place, so that only sectors w
 | A part gets damaged later                   | Its check value is wrong. Only this part is drawn plainly. "Repair Display Pictures" in Home Assistant finds and writes the sector, also with the same version |
 | The surface is damaged or does not work     | The firmware runs instead, see [Start](display-firmware.md#start)                           |
 
-A drink can be made during the installation. All of it is about 6.7 MB in 40000 messages, which take 11 minutes
+A drink can be made during the installation. All of it is about 6.8 MB in 41000 messages, which take 11 minutes
 in the simulation of all three boards.

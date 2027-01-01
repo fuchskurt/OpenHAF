@@ -182,6 +182,11 @@ impl Words {
     }
 }
 
+/// Get the short text of an `alarm` and what the user has to do.
+pub fn alarm(alarm: Alarm) -> Option<(Words, Words)> {
+    ALARMS.into_iter().find(|&(own, ..)| own == alarm).map(|(_, short, long)| (short, long))
+}
+
 /// Get each alarm that the user has to know with a short text and what to do,
 /// the most important one first.
 pub fn alarms(alarms: Alarms) -> impl Iterator<Item = (Alarm, Words, Words)> + Clone {

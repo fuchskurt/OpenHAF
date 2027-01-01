@@ -10,7 +10,8 @@ PAGES = '''
     14-recipe-coffee film-cappuccino-2 film-latte-2 film-cappuccino-5
     hand-clean-milk-4 hand-grounds-2 66-descaling 88-care-due
     22-menu 30-settings 41-blend 42-test
-    99-standby-tiles 96-update-module 43-information 38-letters
+    99-standby-tiles 96-update-module 43-information 46-information-drinks
+    unit-coffee-2-press-3 unit-coffee-4-home-8 47-information-consumption 48-information-cleanings
 '''.split()
 WIDTH, HEIGHT, COLUMNS, GAP = 480, 320, 4, 20
 INTO = Path(__file__).parent / 'preview'

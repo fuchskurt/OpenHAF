@@ -2,6 +2,7 @@
 
 use crate::{
     action::{Action, Value, Way},
+    face::Icon,
     font::Type,
     roll::{Axis, Reach},
     scene::{Align, Area, Colour, Scene, Style},
@@ -45,23 +46,29 @@ pub fn rule(area: Area, scene: &mut Scene) {
     scene.fill(area.lines(area.height.saturating_sub(1), area.height), Colour::GROOVE);
 }
 
-/// Draw a name with its value, which opens something.
-pub fn item(area: Area, name: Words, value: &str, action: Action, scene: &mut Scene) {
+/// Draw a name with its value, which opens something, and with a symbol if it
+/// has one.
+pub fn item(area: Area, icon: Option<Icon>, name: Words, value: &str, action: Action, scene: &mut Scene) {
     let language = scene.language();
     let style = Style::new(Type::State);
     let colour = scene.touch(area, action, Colour::TEXT);
-    scene.text(area.left(260), style.with(colour), name.tell(language));
+    let begin = if icon.is_some_and(|own| scene.icon(area.left(28), own, Colour::AMBER)) { 42 } else { 0 };
+    scene.text(area.without(begin).left(260_u16.saturating_sub(begin)), style.with(colour), name.tell(language));
     scene.text(area.without(264).left(150), style.at(Align::Right).with(Colour::AMBER), value);
     scene.sign(area.right(24), Sign::Next, Colour::PALE);
     rule(area, scene);
 }
 
-/// Draw a line that can be chosen.
-pub fn choice(area: Area, name: &str, is_chosen: bool, action: Action, scene: &mut Scene) {
+/// Draw a line that can be chosen. It has its symbol until it is.
+pub fn choice(area: Area, icon: Option<Icon>, name: &str, is_chosen: bool, action: Action, scene: &mut Scene) {
     let usual = if is_chosen { Colour::AMBER } else { Colour::TEXT };
     let colour = scene.touch(area, action, usual);
     if is_chosen {
         scene.sign(area.left(40), Sign::Check, Colour::AMBER);
+    } else if let Some(own) = icon {
+        scene.icon(area.left(40), own, Colour::PALE);
+    } else {
+        // Its place stays free.
     }
     scene.text(area.without(48), Style::new(Type::State).with(colour), name);
 }

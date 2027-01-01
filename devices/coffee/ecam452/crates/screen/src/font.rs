@@ -34,6 +34,8 @@ pub enum Type {
     Tile,
     /// Title of a page.
     Title,
+    /// Large amount with its unit beside it, only digits.
+    Total,
     /// Unit of a large amount.
     Unit,
 }
@@ -42,7 +44,7 @@ impl Type {
     /// Get the font of the program itself.
     const fn face(self) -> Face {
         match self {
-            Self::Amount | Self::Key | Self::Name | Self::Title => Face::Text,
+            Self::Amount | Self::Key | Self::Name | Self::Title | Self::Total => Face::Text,
             #[cfg(feature = "surface")]
             Self::Clock => Face::Text,
             Self::Fine | Self::Side | Self::State | Self::Tile | Self::Unit => Face::Small,
@@ -67,6 +69,7 @@ impl Type {
             Self::State => font!("medium-21"),
             Self::Tile => font!("medium-18"),
             Self::Title => font!("semibold-27"),
+            Self::Total => font!("medium-44"),
             Self::Unit => font!("medium-26"),
         }
     }
@@ -82,6 +85,7 @@ impl Type {
             Self::Side => Some(Self::Tile),
             Self::Tile => Some(Self::Fine),
             Self::Title | Self::Unit => Some(Self::Key),
+            Self::Total => Some(Self::Name),
         }
     }
 }

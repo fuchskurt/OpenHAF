@@ -79,6 +79,8 @@ pub(crate) enum Page {
     Care,
     /// Recipes that the user has changed.
     Changes,
+    /// What the user does at the machine.
+    Chore(Chore),
     /// Question before beans are deleted.
     Discard(Place),
     /// Drinks of a key.
@@ -132,6 +134,7 @@ impl Page {
             Self::Test(place) => Self::Blend(place),
             Self::Ask(Function::Restore) | Self::Changes | Self::Topic(_) => Self::Settings,
             Self::Ask(_) => Self::Care,
+            Self::Chore(_) => Self::Information,
             Self::Amounts(drink) | Self::Teas(drink) => Self::Recipe(drink),
             Self::Beans | Self::Care | Self::Information | Self::Profiles | Self::Settings => Self::Menu,
             Self::Blend(_) => Self::Beans,
@@ -140,6 +143,15 @@ impl Page {
             Self::Letters(Owner::User(_)) => Self::Profiles,
         }
     }
+}
+
+/// What the user does at the machine without a program.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Chore {
+    /// Empty the grounds container.
+    Grounds,
+    /// Fill the water tank.
+    Tank,
 }
 
 /// What a name belongs to.

@@ -230,9 +230,9 @@ const ICE: Vessel = Vessel {
 /// Bowl for a rinse.
 const BOWL: Vessel = Vessel {
     above:    14,
-    below:    22,
+    below:    3,
     empty:    part!("bowl_empty"),
-    feather:  14,
+    feather:  3,
     has_rim:  false,
     number:   8,
     split:    FULL,

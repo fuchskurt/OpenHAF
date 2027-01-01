@@ -50,6 +50,6 @@ python3 pictures/preview.py <work>
 - **Background:** nearly black with a faint glow in the tint of the filter, never stored.
 - **Metal:** keys and discs are of satin black metal with a fine bright edge. Start and Done are of copper. Nothing else has boxes, except
   the tiles of Home Assistant and the caps of the keyboard.
-- **Light:** symbols and the progress are a thin line of light set into the metal.
+- **Light:** symbols, the progress and the rings of the care are a thin line of light set into the metal.
 - **Streams** begin above the picture. No outlet is shown while a drink is made.
 - **Text:** never below 20 points for what the user needs, 15 to 18 for names of tiles and details.

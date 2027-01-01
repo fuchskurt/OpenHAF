@@ -161,6 +161,8 @@ pub(crate) enum Disc {
     Empty,
     /// Water filter.
     Filter,
+    /// Grounds container.
+    Grounds,
     /// Information.
     Information,
     /// Milk container.
@@ -177,6 +179,8 @@ pub(crate) enum Disc {
     Rinse,
     /// Settings.
     Settings,
+    /// Water tank.
+    Tank,
     /// Brew unit.
     Unit,
 }
@@ -198,6 +202,7 @@ impl Disc {
             Self::Display => symbol!("display"),
             Self::Empty => symbol!("empty"),
             Self::Filter => symbol!("filter"),
+            Self::Grounds => symbol!("grounds"),
             Self::Information => symbol!("information"),
             Self::Milk => symbol!("milk"),
             Self::Module => symbol!("module"),
@@ -206,7 +211,87 @@ impl Disc {
             Self::Profiles => symbol!("profiles"),
             Self::Rinse => symbol!("rinse"),
             Self::Settings => symbol!("settings"),
+            Self::Tank => symbol!("tank"),
             Self::Unit => symbol!("unit"),
+        }
+    }
+}
+
+/// Small symbol that only the flash has. Without it a page needs none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Icon {
+    /// Coffee bean.
+    Bean,
+    /// Power board.
+    Board,
+    /// Brightness.
+    Brightness,
+    /// Descaling.
+    Descale,
+    /// Display.
+    Display,
+    /// Energy.
+    Energy,
+    /// Water filter.
+    Filter,
+    /// Language.
+    Language,
+    /// Milk container.
+    Milk,
+    /// Radio module.
+    Module,
+    /// Moon, for the standby.
+    Moon,
+    /// Somebody.
+    Person,
+    /// Pictures.
+    Pictures,
+    /// Power.
+    Power,
+    /// Changed recipe.
+    Recipe,
+    /// Tones.
+    Speaker,
+    /// Temperature.
+    Temperature,
+    /// Back to the begin.
+    Undo,
+    /// Brew unit.
+    Unit,
+    /// Water.
+    Water,
+}
+
+#[cfg(feature = "surface")]
+impl Icon {
+    /// Get its mask in the flash.
+    pub(crate) const fn part(self) -> Option<Part> {
+        macro_rules! sign {
+            ($name:literal) => {
+                const { Part::named(Family::Sign, $name) }
+            };
+        }
+        match self {
+            Self::Bean => sign!("bean"),
+            Self::Board => sign!("board"),
+            Self::Brightness => sign!("brightness"),
+            Self::Descale => sign!("descale"),
+            Self::Display => sign!("display"),
+            Self::Energy => sign!("energy"),
+            Self::Filter => sign!("filter"),
+            Self::Language => sign!("language"),
+            Self::Milk => sign!("milk"),
+            Self::Module => sign!("module"),
+            Self::Moon => sign!("scene"),
+            Self::Person => sign!("person"),
+            Self::Pictures => sign!("pictures"),
+            Self::Power => sign!("power"),
+            Self::Recipe => sign!("pencil"),
+            Self::Speaker => sign!("speaker"),
+            Self::Temperature => sign!("temperature"),
+            Self::Undo => sign!("undo"),
+            Self::Unit => sign!("unit"),
+            Self::Water => sign!("humidity"),
         }
     }
 }

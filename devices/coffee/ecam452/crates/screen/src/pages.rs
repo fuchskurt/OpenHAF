@@ -183,7 +183,7 @@ pub fn reach(look: &Look, client: &Client) -> Reach {
     } else if look.page == Page::Alarms {
         care::reach(client)
     } else if look.page == Page::Information {
-        information::reach(client)
+        information::REACH
     } else if look.page == Page::Settings {
         settings::reach()
     } else if look.page == Page::Changes {
@@ -234,9 +234,10 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         Page::Blend(place) => beans::blend(look, place, client, scene),
         Page::Care => care::programs(client, scene),
         Page::Changes => changes::draw(look, client, scene),
+        Page::Chore(chore) => care::chore(look, now, chore, scene),
         Page::Discard(place) => beans::discard(place, client, scene),
         Page::Drinks => drinks::draw(look, now, client, scene),
-        Page::Information => information::draw(look, client, scene),
+        Page::Information => information::draw(look, now, client, scene),
         Page::Letters(_) => letters::draw(look, scene),
         Page::Menu => menu::draw(client, scene),
         Page::Panel => panel::draw(client, scene),

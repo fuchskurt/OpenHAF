@@ -137,6 +137,18 @@ SYM = dict(
         [(-0.54, -0.24), (-0.20, 0.10), (0.06, -0.16), (0.24, 0.02), (0.54, -0.26)],
         arc(0.24, 0.20, 0.09, 0, 360),
     ],
+    grounds=[
+        [(-0.48, 0.10), (-0.42, -0.38), (-0.32, -0.48), (0.32, -0.48), (0.42, -0.38), (0.48, 0.10)],
+        [(-0.60, 0.10), (0.60, 0.10)],
+        bez([(-0.43, -0.16), (-0.22, 0.02), (0.02, -0.34), (0.44, -0.14)]),
+        ell(0, 0.40, 0.23, 0.10),
+    ],
+    tank=[
+        [(-0.36, 0.26), (-0.36, -0.44), (-0.26, -0.54), (0.26, -0.54), (0.36, -0.44), (0.36, 0.26)],
+        [(-0.48, 0.26), (0.48, 0.26)],
+        bez([(-0.20, 0.26), (-0.20, 0.58), (0.20, 0.58), (0.20, 0.26)]),
+        *[bez([(-0.36, y), (-0.18, y + 0.12), (0.18, y - 0.12), (0.36, y)]) for y in (0.0, -0.24)],
+    ],
 )
 
 
@@ -318,11 +330,12 @@ def disc(x, z, d, strokes=(), line=0.0235, m=BLACK_, edge=EDGE, track=0):
 
 
 RING = 87  # radius of the groove for the progress in points
+DIAL = 48  # the same around a disc of the menu
 # --- parts: name -> width, height in points, and what is drawn at the middle
 W_ = 464  # the widest key
 PARTS = {
     f'symbols/{n}': (84, 84, lambda x, z, n=n: disc(x, z, 84, SYM[n]))
-    for n in 'care settings profiles beans information power rinse milk descale filter empty unit'.split()
+    for n in 'care settings profiles beans information power rinse milk descale filter empty unit grounds tank'.split()
 }
 PARTS |= {
     f'symbols/{n}': (204, 204, lambda x, z, n=n: disc(x, z, 204, [move(p, 0, 0, 1.5) for p in SYM[n]], 0.030, track=RING))
@@ -358,6 +371,8 @@ PARTS |= {
         ),
     ),
     'keys/ring': (180, 180, lambda x, z: tube(arc(0, 0, RING * U, 0, 360, 240), x, z, 0.030, LIGHT, -0.150)),
+    'keys/gauge': (110, 110, lambda x, z: disc(x, z, 110, track=DIAL)),
+    'keys/gauge-light': (100, 100, lambda x, z: tube(arc(0, 0, DIAL * U, 0, 360, 200), x, z, 0.030, LIGHT, -0.150)),
     'keys/badge': (120, 28, lambda x, z: body(x, z, 120, 28, GOLD(28 * U), RIM_)),
 }
 

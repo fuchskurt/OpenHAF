@@ -16,6 +16,9 @@ use crate::{
 use ecam_model::time::Millis;
 use ecam_talk::news::{Item, News, Stage};
 
+/// Disc of what gets an update.
+const DISC: Area = Area::new([268, 70], [180, 180]);
+
 /// What gets an update.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
@@ -133,7 +136,7 @@ fn amount(percent: u8, scene: &mut Scene) {
     let width = scene.text(COLUMN.lines(136, 206), Style::new(Type::Amount), line.as_str());
     let unit = COLUMN.lines(164, 200).without(width.saturating_add(8));
     scene.text(unit, Style::new(Type::Unit).with(Colour::FAINT), "%");
-    if !scene.ring(percent) {
+    if !scene.ring(DISC, percent) {
         scene.bar(COLUMN.lines(212, 220), u32::from(percent).saturating_mul(10), Colour::AMBER);
     }
 }
@@ -141,7 +144,7 @@ fn amount(percent: u8, scene: &mut Scene) {
 /// Draw which board it is.
 fn draw(target: Target, scene: &mut Scene) {
     let language = scene.language();
-    scene.disc(Area::new([268, 70], [180, 180]), target.disc(), false);
+    scene.disc(DISC, target.disc(), false);
     scene.text(COLUMN.lines(20, 54), Style::new(Type::Title).at(Align::Left), "Update");
     scene.text(COLUMN.lines(56, 84), Style::new(Type::State).with(Colour::FAINT), target.words().tell(language));
 }

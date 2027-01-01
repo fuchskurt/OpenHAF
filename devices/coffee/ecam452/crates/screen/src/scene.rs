@@ -3,7 +3,7 @@
 
 use crate::{
     action::Action,
-    face::{Disc, Face, Glyph},
+    face::{Disc, Face, Glyph, Icon},
     font::{Font, Mark, Type},
     symbol::Sign,
 };
@@ -11,7 +11,7 @@ use ecam_messages::setting::Language;
 #[cfg(feature = "surface")]
 use ecam_pictures::{
     album::{Album, Picture},
-    layer::{Body, Ellipse, Glow, Layer, Letter, Paint, Rings, Side, Solid, Steam, Surface, Tint, Veil, Window},
+    layer::{Body, Dial, Glow, Layer, Letter, Paint, Rings, Solid, Steam, Surface, Tint, Window},
     part::{Family, Part},
 };
 
@@ -320,6 +320,9 @@ pub enum Shape {
     /// Content of a glass.
     #[cfg(feature = "surface")]
     Body(Body),
+    /// Line of light around a disc.
+    #[cfg(feature = "surface")]
+    Dial(Dial),
     /// Area in one colour.
     Fill(Area, Colour),
     /// Background of an area with a glow. The lowest shape has the whole
@@ -392,6 +395,21 @@ impl Scene {
     /// Get the parts of the flash.
     #[cfg(feature = "surface")]
     pub(crate) const fn album(&self) -> Option<&'static Album<'static>> { self.frame.album }
+
+    /// Draw a small symbol on a disc in the middle of an area. Returns whether
+    /// it is there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn badge(&mut self, area: Area, icon: Icon) -> bool {
+        let part = const { Part::named(Family::Key, "round-small") };
+        self.has_part(icon.part())
+            && self.corners(centred(area, [44; 2]), part, u8::MAX)
+            && self.icon(area, icon, Colour::AMBER)
+    }
+
+    /// Plain pages have only the symbols of the program.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
+    pub(crate) const fn badge(&mut self, _area: Area, _icon: Icon) -> bool { false }
 
     /// Draw a groove that is filled up to a `share` of 1000.
     pub(crate) fn bar(&mut self, area: Area, share: u32, colour: Colour) {
@@ -475,6 +493,22 @@ impl Scene {
     #[cfg(feature = "surface")]
     pub(crate) fn cover(&mut self, area: Area) { self.push(Shape::Glow(self.frame.glow, area)); }
 
+    /// Draw a line of light with its order around the middle of an area, up to
+    /// a `share` of 1000. Returns whether it is there.
+    #[cfg(feature = "surface")]
+    fn dial(&mut self, area: Area, parts: [Option<Part>; 2], share: u32) -> bool {
+        let [Some(part), Some(order)] = parts else { return false };
+        let Some(picture) = self.album().and_then(|album| album.find(part)) else { return false };
+        if !self.has(order) {
+            return false;
+        }
+        let limit = share.min(1_000).wrapping_shr(2).saturating_cast();
+        if limit > 0 {
+            self.add(Shape::Dial(Dial { alpha: u8::MAX, limit, order, part, place: around(area, &picture) }));
+        }
+        true
+    }
+
     /// Draw a symbol on a disc in the middle of an area. Returns whether it is
     /// there.
     #[cfg(feature = "surface")]
@@ -516,6 +550,26 @@ impl Scene {
     #[expect(clippy::unused_self, reason = "the surface has fonts in the flash")]
     pub(crate) const fn font(&self, kind: Type) -> Font { Font::of(kind) }
 
+    /// Draw a symbol with a ring of light around it up to a `share` of 1000, in
+    /// the middle of an area. Returns whether it is there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn gauge(&mut self, area: Area, disc: Disc, share: u32, is_pressed: bool) -> bool {
+        let own = const { Part::named(Family::Key, "gauge") };
+        let Some(part) = own else { return false };
+        let Some(picture) = self.album().and_then(|album| album.find(part)) else { return false };
+        let paint = Paint::Own(if is_pressed { HELD } else { u8::MAX });
+        let place = around(area, &picture);
+        self.picture(Layer { alpha: u8::MAX, frame: 0, paint, part, place, window: None });
+        let parts = const { [Part::named(Family::Key, "gauge-light"), Part::named(Family::Key, "gauge-order")] };
+        self.dial(area, parts, share);
+        self.disc(area, disc, is_pressed)
+    }
+
+    /// Plain pages have no ring.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
+    pub(crate) const fn gauge(&mut self, _area: Area, _disc: Disc, _share: u32, _is_pressed: bool) -> bool { false }
+
     /// Whether a part is there.
     #[cfg(feature = "surface")]
     pub(crate) fn has(&self, part: Part) -> bool { self.album().is_some_and(|album| album.find(part).is_some()) }
@@ -523,6 +577,18 @@ impl Scene {
     /// Whether a part has a name and is there.
     #[cfg(feature = "surface")]
     pub(crate) fn has_part(&self, part: Option<Part>) -> bool { part.is_some_and(|own| self.has(own)) }
+
+    /// Draw a small symbol in the middle of an area. Returns whether it is
+    /// there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn icon(&mut self, area: Area, icon: Icon, colour: Colour) -> bool {
+        self.stamp(area, icon.part(), colour)
+    }
+
+    /// Plain pages have only the symbols of the program.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
+    pub(crate) const fn icon(&mut self, _area: Area, _icon: Icon, _colour: Colour) -> bool { false }
 
     /// Whether something is touched.
     fn is_pressed(&self, action: Action) -> bool { self.frame.pressed == Some(action) }
@@ -660,29 +726,18 @@ impl Scene {
         }
     }
 
-    /// Draw the ring of light around a disc up to this percent. Returns whether
-    /// it is there.
+    /// Draw the ring of light around a large disc in the middle of an area up
+    /// to this percent. Returns whether it is there.
     #[cfg(feature = "surface")]
-    pub(crate) fn ring(&mut self, percent: u8) -> bool {
-        if let (Some(ring), Some(order)) =
-            const { (Part::named(Family::Key, "ring"), Part::named(Family::Key, "ring-order")) }
-            && self.has(ring)
-            && self.has(order)
-        {
-            let limit = u16::from(percent.min(100)).saturating_mul(5).wrapping_shr(1).saturating_cast();
-            // All of the ring is below this edge.
-            let edge = Ellipse { axes: [7_680, 16], middle: [3_840, -64] };
-            let veil = Some(Veil { limit, part: order, side: Side::Below });
-            self.add(Shape::Body(Body { alpha: u8::MAX, edge, feather: 1, part: ring, veil }));
-            return true;
-        }
-        false
+    pub(crate) fn ring(&mut self, area: Area, percent: u8) -> bool {
+        let parts = const { [Part::named(Family::Key, "ring"), Part::named(Family::Key, "ring-order")] };
+        self.dial(area, parts, u32::from(percent).saturating_mul(10))
     }
 
     /// Plain pages have no ring.
     #[cfg(not(feature = "surface"))]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
-    pub(crate) const fn ring(&mut self, _percent: u8) -> bool { false }
+    pub(crate) const fn ring(&mut self, _area: Area, _percent: u8) -> bool { false }
 
     /// Fill an area with round ends of a few points.
     fn rod(&mut self, area: Area, colour: Colour) {
@@ -875,6 +930,10 @@ fn arriving(shape: Shape, way: [i16; 2], opacity: u8) -> Option<Shape> {
     };
     let faded = |alpha: u8| u16::from(alpha).saturating_mul(opacity.into()).wrapping_shr(8).saturating_cast::<u8>();
     Some(match shape {
+        Shape::Dial(own) => {
+            let place = arrived(own.place)?;
+            Shape::Dial(Dial { alpha: faded(own.alpha), place, ..own })
+        },
         Shape::Fill(area, colour) => Shape::Fill(area.shifted(way)?, colour),
         Shape::Layer(own) => {
             let place = arrived(own.place)?;
