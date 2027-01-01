@@ -33,7 +33,6 @@ use cortex_m_rt::entry;
 use ecam_display::trial::Program;
 #[cfg(feature = "surface")]
 use ecam_display::trial::Trial;
-use ecam_pictures::sector::{Content, LENGTH};
 use ecam_screen::client::Vitals;
 #[cfg(feature = "surface")]
 use ecam452_display_chip::mark;
@@ -47,7 +46,7 @@ use embassy_stm32::{
     interrupt::{InterruptExt as _, Priority},
     wdg::IndependentWatchdog,
 };
-use static_cell::{ConstStaticCell, StaticCell};
+use static_cell::StaticCell;
 
 /// Clocks of the fast bus for one of the external flash, which takes 104 MHz.
 #[cfg(feature = "surface")]
@@ -67,9 +66,6 @@ static LOW: StaticCell<Executor> = StaticCell::new();
 
 /// What the touch panel tells.
 static HAND: Hand = Hand::new();
-
-/// Sector that is written into the external flash.
-static CONTENT: ConstStaticCell<Content> = ConstStaticCell::new([0; LENGTH]);
 
 /// What the tasks share.
 static WIRES: StaticCell<Wires> = StaticCell::new();
@@ -175,6 +171,7 @@ fn start(chip: Peripherals, parts: Start) -> ! {
         },
         &mut memory.buffers.blocks,
     );
+    let content = &mut memory.buffers.content;
     let touch = touch::Parts {
         bus:     chip.I2C3,
         message: ExtiInput::new_async(chip.PE1, chip.EXTI1, Pull::Up, Irqs),
@@ -204,7 +201,7 @@ fn start(chip: Peripherals, parts: Start) -> ! {
         begin(executor, tasks::link::run(link, parts.checker, wires));
         begin(executor, tasks::light::run(backlight, keys, wires));
         begin(executor, tasks::sound::run(buzzer, wires));
-        begin(executor, tasks::store::run(CONTENT.take(), parts.checker, wires));
+        begin(executor, tasks::store::run(content, parts.checker, wires));
         begin(executor, tasks::screen::run(screen, wires));
     })
 }

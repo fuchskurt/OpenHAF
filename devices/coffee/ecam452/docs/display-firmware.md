@@ -106,7 +106,7 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | `08008000` to `0801FFEF` | 98288   | Starter with the packed firmware        | Not used                                    | Instructions          |
 | `24000000`               | 307200  | First picture, 480 x 320 of RGB565      | The same                                    | None                  |
 | `2404B000`               | 307200  | Second picture                          | The same                                    | None                  |
-| `24096000`               | 40960   | Blocks                                  | Blocks, tables of a tone                    | None                  |
+| `24096000`               | 40960   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone          | None                  |
 | `240A0000`               | 65536   | Free                                    | Strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
 | `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | The same                         | None                  |
 | `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
