@@ -45,6 +45,8 @@ cargo make flash-mechanics # cold operation
 cargo make flash-standby  # no loads
 cargo make display-flash  # loader of the display board
 cargo make display-ota    # file for an update of the display board
+cargo make pictures-ota   # file with the pictures of the display
+cargo make release 1.0.1  # all three files for the radio module
 ```
 
 **Choose one flash command after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,

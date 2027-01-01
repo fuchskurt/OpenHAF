@@ -134,6 +134,13 @@ other, and its text `part` has the kind, the number of pictures and the place. T
 The tool makes the file from them and the program of the surface:
 
 ```sh
+cargo make pictures-ota 1.0.1 <folder>
+```
+
+The display uses only pictures of its own version. If the folder has a file already, its parts keep their places, so that the radio module sends
+less. `cargo make release 1.0.1 <folder>` builds the files of the power board and the display, too. The steps of the command are:
+
+```sh
 cargo display-surface --locked -Zunstable-options --artifact-dir <folder>
 cargo run --locked --release --manifest-path tools/pictures/Cargo.toml -- \
     <pictures.update> <version> --surface <folder>/ecam452-surface --last <last.update>

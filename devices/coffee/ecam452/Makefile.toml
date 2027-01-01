@@ -119,3 +119,57 @@ mkdir -p target
 cargo display-binary "$file"
 grep '^version' Cargo.toml
 '''
+
+[tasks.pictures-ota]
+description = "Build the file with the pictures of the display: pictures-ota [version] [folder or file], by default here. It needs the same version as the display"
+script = '''
+#!/bin/sh
+set -eu
+usage() {
+    echo "error: cargo make pictures-ota [major.minor.patch] [folder or file]" >&2
+    exit 1
+}
+version=""
+case "${1:-}" in
+    [0-9]*)
+        echo "$1" | grep -Eqx '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' || usage
+        version="$1"
+        shift
+        ;;
+esac
+[ "$#" -le 1 ] || usage
+file="${1:-pictures.update}"
+if [ -d "$file" ]; then
+    file="$file/pictures.update"
+fi
+[ -d "$(dirname "$file")" ] || { echo "error: there is no folder $(dirname "$file")" >&2; exit 1; }
+if [ -n "$version" ]; then
+    sed -i "s/^version = \"[0-9.]*\"$/version = \"$version\"/" Cargo.toml
+    cargo update --quiet --workspace
+    cargo update --quiet --workspace --manifest-path tools/image/Cargo.toml
+fi
+cargo update --quiet --workspace --manifest-path tools/pictures/Cargo.toml
+version="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -n 1)"
+mkdir -p target/pictures
+cargo display-surface --locked -Zunstable-options --artifact-dir target/pictures
+# The parts of the last file keep their places, so that fewer of them are sent.
+last=""
+if [ -f "$file" ]; then
+    cp "$file" target/pictures/last.update
+    last="--last target/pictures/last.update"
+fi
+cargo run --quiet --locked --release --manifest-path tools/pictures/Cargo.toml -- \
+    "$file" "$version" --surface target/pictures/ecam452-surface $last
+grep '^version' Cargo.toml
+'''
+
+[tasks.release]
+description = "Build all three files for a version: release <version> [folder or file for the pictures]"
+script = '''
+#!/bin/sh
+set -eu
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo "error: cargo make release <major.minor.patch> [folder or file]" >&2; exit 1; }
+cargo make ota "$1"
+cargo make display-ota
+cargo make pictures-ota ${2:+"$2"}
+'''
