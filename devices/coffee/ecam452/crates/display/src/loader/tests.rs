@@ -4,7 +4,7 @@ use crate::{
     seal::{ERASED, Label, ROOM, SEAL, SECTOR, SECTORS, SHORTEST, WORD, Word},
     update::{ANSWER, Answer, DATA, Outcome, Part, REQUEST, Request},
 };
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use ecam_model::{
     checksum::{Checksum as _, Software},
     time::Millis,
@@ -168,8 +168,8 @@ struct Radio {
     answers:  Vec<(u32, Answer)>,
     /// Exchanges.
     blocks:   u32,
-    /// Light with the time of its last change.
-    light:    (u32, Light),
+    /// Changes of the lights.
+    lights:   Vec<[Light; 4]>,
     /// Line.
     line:     Line,
     /// Chance.
@@ -210,7 +210,7 @@ impl Radio {
         Self {
             answers: Vec::new(),
             blocks: 0,
-            light: (0, Light::Dark),
+            lights: vec![[Light::Dark; 4]],
             line,
             noise: 7,
             requests: requests.to_vec(),
@@ -261,9 +261,9 @@ impl Port for Radio {
     fn now(&mut self) -> Millis { Millis::new(self.time.into()) }
 
     #[inline]
-    fn show(&mut self, light: Light) {
-        if self.light.1 != light {
-            self.light = (self.time, light);
+    fn show(&mut self, lights: [Light; 4]) {
+        if self.lights.last() != Some(&lights) {
+            self.lights.push(lights);
         }
     }
 }
@@ -426,23 +426,23 @@ fn a_damaged_firmware_does_not_start() {
 #[test]
 fn a_whole_firmware_waits_only_for_requests() {
     let sound = Flash::with(&firmware(10, 0x800));
-    for (line, requests, earliest, light) in [
-        (Line::Sound, vec![], 530_u32, Light::Dark),
-        (Line::Silent, vec![], 15_000, Light::Dark),
-        (Line::Late, vec![], 10_500, Light::Dark),
-        (Line::Late, vec![(0, bytes(Request::Hold))], 20_000, Light::Lit),
-        (Line::Sound, vec![(400, bytes(Request::Hold))], 10_400, Light::Lit),
-        (Line::Sound, vec![(0, bytes(Request::Hold)), (9_900, bytes(Request::Hold))], 19_900, Light::Lit),
-        (Line::Sound, vec![(0, bytes(Request::Hold)), (5_000, bytes(Request::Start))], 5_050, Light::Lit),
-        (Line::Sound, vec![(400, bytes(Request::Restart))], 530, Light::Dark),
-        (Line::Sound, vec![(400, vec![0xF5, 9])], 530, Light::Dark),
-        (Line::Sound, vec![(400, vec![0x10, 1])], 530, Light::Dark),
+    for (line, requests, earliest) in [
+        (Line::Sound, vec![], 530_u32),
+        (Line::Silent, vec![], 15_000),
+        (Line::Late, vec![], 10_500),
+        (Line::Late, vec![(0, bytes(Request::Hold))], 20_000),
+        (Line::Sound, vec![(400, bytes(Request::Hold))], 10_400),
+        (Line::Sound, vec![(0, bytes(Request::Hold)), (9_900, bytes(Request::Hold))], 19_900),
+        (Line::Sound, vec![(0, bytes(Request::Hold)), (5_000, bytes(Request::Start))], 5_050),
+        (Line::Sound, vec![(400, bytes(Request::Restart))], 530),
+        (Line::Sound, vec![(400, vec![0xF5, 9])], 530),
+        (Line::Sound, vec![(400, vec![0x10, 1])], 530),
     ] {
         let (end, radio) = run(&mut sound.clone(), Radio::new(&requests, line), LIMIT);
         assert_eq!(end, End::Firmware, "{requests:X?}: it starts");
         let times = earliest..earliest.strict_add(70);
         assert!(times.contains(&radio.time), "{requests:X?}: after {} ms", radio.time);
-        assert_eq!(radio.light.1, light, "{requests:X?}: light");
+        assert_eq!(radio.lights, [[Light::Dark; 4]], "{requests:X?}: the lights stay off");
     }
 }
 
@@ -452,7 +452,8 @@ fn a_loader_without_a_firmware_waits_for_good() {
         let mut flash = Flash::new();
         let (end, radio) = run(&mut flash, Radio::new(&[], line), 300_000);
         assert_eq!(end, End::Waiting, "{line:?}: nothing to start");
-        assert!(radio.light.1 == Light::Lit && radio.light.0 <= 31, "{line:?}: its light is on");
+        assert!((570..=590).contains(&radio.lights.len()), "{line:?}: the lights blink, {}", radio.lights.len());
+        assert!(radio.lights.iter().all(|own| [[Light::Dark; 4], [Light::Lit; 4]].contains(own)), "{line:?}: together");
         assert!(flash.erased.is_empty() && flash.programs == 0, "{line:?}: nothing changes");
         let image = firmware(11, 0x800);
         assert_eq!(update(&mut flash, &image, Line::Sound).0, End::Firmware, "{line:?}: an update");
@@ -491,6 +492,41 @@ fn a_flash_that_fails_ends_the_update() {
     let part = Part { data: new.get(..WORD).unwrap_or_default(), offset: 0 };
     assert_eq!(loader.write(part), Outcome::Failed, "a word is not written");
     assert_eq!(loader.write(part), Outcome::Refused, "the update has ended");
+}
+
+/// Get the changes of the lights as text, a star for one that is lit.
+fn shown(radio: &Radio) -> Vec<String> {
+    let text = |own: &[Light; 4]| own.iter().map(|&light| if light == Light::Lit { '*' } else { '.' }).collect();
+    radio.lights.iter().map(text).collect()
+}
+
+#[test]
+fn the_lights_follow_an_update() {
+    let image = firmware(12, SEAL);
+    let (end, radio) = update(&mut Flash::new(), &image, Line::Sound);
+    let mut seen = shown(&radio);
+    assert_eq!((end, seen.last().map(String::as_str)), (End::Firmware, Some("....")), "off at the end");
+    // Each quarter takes longer than a period.
+    let mut next = 0_usize;
+    for state in ["*...", "....", "**..", "*...", "***.", "**..", "****", "***."] {
+        let found = seen.iter().skip(next).position(|own| own == state);
+        assert!(found.is_some(), "{state} is missing in {seen:?}");
+        next = next.strict_add(found.unwrap_or(0));
+    }
+    seen.retain(|own| !["....", "*...", "**..", "***.", "****"].contains(&own.as_str()));
+    assert!(seen.is_empty(), "from left to right: {seen:?}");
+}
+
+#[test]
+fn all_lights_blink_again_when_an_update_stops() {
+    let image = firmware(13, SEAL);
+    let mut all = vec![bytes(Request::Hold), named(&image, Request::Begin)];
+    all.extend(parts(&image).into_iter().take(400));
+    let (end, radio) = run(&mut Flash::new(), Radio::new(&at_once(all), Line::Sound), 30_000);
+    let seen = shown(&radio);
+    assert_eq!(end, End::Waiting, "nothing to start");
+    assert!(seen.iter().any(|own| own == "***."), "the half is there: {seen:?}");
+    assert!(seen.iter().rev().take(8).all(|own| own == "****" || own == "...."), "it waits: {seen:?}");
 }
 
 #[test]

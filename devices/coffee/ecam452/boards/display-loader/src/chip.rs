@@ -22,7 +22,7 @@ use ecam452_display_chip::{
     clock::Clock,
     link::Link,
     parts::{Parts, release},
-    pins::Pin,
+    pins::show,
     watchdog::Watchdog,
 };
 use embassy_stm32::pac::FLASH;
@@ -50,7 +50,7 @@ const FAULTS: u32 = 0xFF00;
 
 const _: () = assert!(size_of_val(&CONTENT) == WORD, "the handler reads a whole word");
 
-/// Link, clock, light and watchdog.
+/// Link, clock, lights and watchdog.
 struct Front {
     /// Clock.
     clock:    Clock,
@@ -68,7 +68,7 @@ impl Port for Front {
 
     fn now(&mut self) -> Millis { self.clock.now() }
 
-    fn show(&mut self, light: Light) { Pin::HOT.set(light.into()); }
+    fn show(&mut self, lights: [Light; 4]) { show(lights); }
 }
 
 /// Sectors of the firmware. No other sector changes.
