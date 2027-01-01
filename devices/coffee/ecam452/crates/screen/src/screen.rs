@@ -204,6 +204,15 @@ impl Look {
         (own.coffee.into(), own.milk.into(), own.water.into())
     }
 
+    /// Whether a drink or a rinse only waits for the last few degrees.
+    #[cfg(feature = "surface")]
+    pub(crate) fn is_nearly_warm(&self) -> bool { self.film.is_nearly_warm() }
+
+    /// The plain pages tell each heat-up.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::unused_self, reason = "the surface knows it")]
+    pub(crate) const fn is_nearly_warm(&self) -> bool { false }
+
     /// Get coffee in ml, milk in 0.1 s and water in ml of the drink that is
     /// made. A power board of an earlier version does not send them, and the
     /// usual ones count.

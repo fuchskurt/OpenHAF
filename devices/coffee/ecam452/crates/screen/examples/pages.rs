@@ -487,6 +487,14 @@ fn draw_others(player: &mut Player) -> Done {
 fn draw_programs(player: &mut Player, ready: State) -> Done {
     let brewing = State { drink: Drink::new(8), function: Function::Drink, progress: 42, step: Step::Brew, ..ready };
     player.show("60-drink", brewing)?;
+    for (boiler, name) in [(300, "61-drink-heat-1"), (600, "61-drink-heat-2"), (940, "61-drink-heat-3")] {
+        let measures = Measures { boiler, coffee: 0, milk: 0, target: 960, water: 0, ..ready.measures };
+        player.show(name, State { drink: Drink::new(8), measures, step: Step::Heat, ..brewing })?;
+    }
+    player.state = State { drink: Drink::new(8), step: Step::Move, ..brewing };
+    player.run(500);
+    let warm = Measures { boiler: 900, coffee: 0, milk: 0, target: 1_050, water: 0, ..ready.measures };
+    player.show("61-drink-warm", State { drink: Drink::new(8), measures: warm, step: Step::Heat, ..brewing })?;
     player.show("61-drink-grind", State { drink: Drink::new(1), progress: 4, step: Step::Grind, ..brewing })?;
     player.show("62-drink-water", State { drink: Drink::new(33), progress: 100, step: Step::Water, ..brewing })?;
     player.show("63-drink-more", State { progress: 90, step: Step::More, ..brewing })?;

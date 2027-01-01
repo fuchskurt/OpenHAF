@@ -1,6 +1,7 @@
 """The ten films of 60 pictures per second in both languages: films.py NAME...   LOOK=1 draws only the chosen pictures."""
 
 from film import *
+from parts import keep
 from look import blur
 
 
@@ -706,6 +707,14 @@ def heat():
     film.save()
 
 
+def glowing():
+    "The heating coil in both colours of its heat, which the display puts over the cold one"
+    V = Ves(Film('7-heizspule', 'Einschalten', 'hot', key=-1, pick=()), 'coil', 'care')
+    for p in ('warm', 'hot'):
+        V.bake('coil_' + p)
+    keep('7-heizspule')
+
+
 def scale():
     film = Film('9-entkalken', 'Entkalken', 'care', key=-1, pick=(20, 150, 330, 480, 600, 710))
     V = Ves(film, 'coil', 'care')
@@ -766,6 +775,7 @@ ALL = dict(
     cold=cold,
     grind=grind,
     heat=heat,
+    glowing=glowing,
     rinse=rinse,
     scale=scale,
 )

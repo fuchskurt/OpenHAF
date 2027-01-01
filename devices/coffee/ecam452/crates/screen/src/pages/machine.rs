@@ -12,6 +12,7 @@ use crate::{
     font::Type,
     hand::Hand,
     line::Line,
+    milk,
     scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
     screen::Look,
     symbol::Sign,
@@ -197,7 +198,13 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let below = title(state, area, scene);
     let colour = accent(state);
     let style = Style::new(Type::State).with(colour);
-    let text = if look.is_served { Words("Ist fertig", "Is ready") } else { words::step(state) };
+    let text = if look.is_served {
+        Words("Ist fertig", "Is ready")
+    } else if state.step == Step::Heat && look.is_nearly_warm() {
+        Words("Wird vorbereitet", "Getting ready")
+    } else {
+        words::step(state)
+    };
     scene.paragraph(
         area.lines(below, 124.max(below.saturating_add(28))),
         style,
@@ -222,7 +229,7 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
 /// share of 1000 that it has of its whole, if that is known.
 fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     let language = scene.language();
-    let (coffee, milk, water) = look.flowed(state);
+    let (coffee, served, water) = look.flowed(state);
     let whole = Look::recipe(state);
     let of = Words("von ", "of ").tell(language);
     // More than the recipe has no whole.
@@ -232,10 +239,20 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     };
     let drink = state.drink.filter(|_| state.function == Function::Drink);
     let (line, unit, part, all) = match (drink, state.step) {
+        // A boiler that is hotter than its target cools down.
+        (_, Step::Heat) if state.measures.target > 0 && !look.is_nearly_warm() => {
+            let [now, most] = [state.measures.boiler, state.measures.target].map(|own| u32::from(own).wrapping_div(10));
+            let line = Line::new().text(of).number(most).text(" °C");
+            (Line::new().number(now), "°C", share(now, most).or(Some(1_000)), line)
+        },
+        (Some(own), Step::Milk) if let Some(all) = milk::volume(own, whole[1]) => {
+            // It ends with the whole amount.
+            ml(served.saturating_mul(all).checked_div(whole[1]).unwrap_or_default(), all)
+        },
         (Some(_), Step::Milk) => (
-            Line::new().tenths(milk, language),
+            Line::new().tenths(served, language),
             "s",
-            share(milk, whole[1]),
+            share(served, whole[1]),
             Line::new().text(of).tenths(whole[1], language).text(" s"),
         ),
         (Some(_), Step::Water) => ml(water, whole[2]),
@@ -243,9 +260,10 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
             (Line::new().number(coffee.saturating_add(water)), "ml", None, Line::new())
         },
         (Some(own), _) if own.has_coffee() && (coffee > 0 || state.step == Step::Brew) => ml(coffee, whole[0]),
-        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => {
-            (Line::new().tenths(milk, language), "s", None, Line::new())
-        },
+        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => milk::volume(own, served).map_or_else(
+            || (Line::new().tenths(served, language), "s", None, Line::new()),
+            |all| (Line::new().number(all), "ml", None, Line::new()),
+        ),
         (None, _) if state.progress > 0 => {
             let percent = u32::from(state.progress);
             (Line::new().number(percent), "%", share(percent, 100), Line::new())

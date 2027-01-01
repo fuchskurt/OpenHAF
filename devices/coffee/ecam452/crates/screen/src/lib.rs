@@ -20,6 +20,7 @@ mod hand;
 pub mod keys;
 mod light;
 mod line;
+mod milk;
 mod pages;
 #[cfg(feature = "surface")] pub mod paint;
 mod roll;

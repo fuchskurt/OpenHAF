@@ -25,6 +25,9 @@ macro_rules! part {
     };
 }
 
+/// Heat in 0.1 °C for which the boiler needs 5 s. A shorter heat-up has no
+/// film.
+const MISSING: u16 = 160;
 /// Time in ms until the front of a stream lands.
 const LANDING: u32 = 360;
 
@@ -424,22 +427,41 @@ impl Flow {
     }
 }
 
+/// How long the boiler heats up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Heating {
+    /// Some seconds, as the machine is warm.
+    Brief,
+    /// Long enough for a film of its own.
+    Long,
+    /// Not at all, or not known yet.
+    None,
+}
+
 /// What has flowed of the running program.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Film {
     /// Coffee in ml.
-    coffee: Flow,
+    coffee:  Flow,
+    /// Present heat-up.
+    heating: Heating,
     /// Milk in 0.1 s.
-    milk:   Flow,
+    milk:    Flow,
     /// Brew unit.
-    unit:   Unit,
+    unit:    Unit,
     /// Water in ml, or the progress of a program for the care.
-    water:  Flow,
+    water:   Flow,
 }
 
 impl Film {
     /// Nothing has flowed.
-    pub const NONE: Self = Self { coffee: Flow::NONE, milk: Flow::NONE, unit: Unit::NONE, water: Flow::NONE };
+    pub const NONE: Self = Self {
+        coffee:  Flow::NONE,
+        heating: Heating::None,
+        milk:    Flow::NONE,
+        unit:    Unit::NONE,
+        water:   Flow::NONE,
+    };
 
     /// Get coffee in ml, milk in 0.1 s and water in ml.
     pub fn flowed(&self) -> (u32, u32, u32) {
@@ -448,10 +470,20 @@ impl Film {
         (whole(&self.coffee), whole(&self.milk), whole(&self.water))
     }
 
+    /// Whether a drink or a rinse only waits for the last few degrees.
+    pub fn is_nearly_warm(&self) -> bool { self.heating == Heating::Brief }
+
     /// Follow the machine.
     pub fn update(&mut self, now: Millis, state: &State) {
         let measures = &state.measures;
         self.unit.update(now, state);
+        self.heating = match self.heating {
+            _ if !has_coil(state.function) || state.step != Step::Heat => Heating::None,
+            Heating::None if measures.target == 0 => Heating::None,
+            Heating::None if measures.target.saturating_sub(measures.boiler) > MISSING => Heating::Long,
+            Heating::None => Heating::Brief,
+            known @ (Heating::Brief | Heating::Long) => known,
+        };
         if state.function == Function::Drink {
             self.coffee.update(now, measures.coffee, state.step == Step::Brew);
             self.milk.update(now, measures.milk, state.step == Step::Milk);
@@ -460,7 +492,7 @@ impl Film {
             let is_rinsing = state.step == Step::Rinse;
             // The first amount of a rinse is not that of the last pump job.
             let water = if is_rinsing || !is_short(state.function) { self.water } else { Flow::NONE };
-            *self = Self { unit: self.unit, water, ..Self::NONE };
+            *self = Self { heating: self.heating, unit: self.unit, water, ..Self::NONE };
             let amount = if is_short(state.function) { measures.pumped } else { state.progress.into() };
             self.water.update(now, if is_rinsing { amount } else { 0 }, is_rinsing);
         }
@@ -653,6 +685,14 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
         (Function::Drink, Step::Grind) => mill(now, scene),
         (Function::Drink, Step::Finish) if film.unit.is_leaving() && film.unit.draw(now, scene) => true,
         (_, Step::Move) if film.unit.draw(now, scene) => true,
+        // Later the vessel stays, as something is in it.
+        (Function::Drink | Function::Rinse | Function::SwitchOff, Step::Heat)
+            if film.heating == Heating::Long
+                && (state.function != Function::Drink || is_empty(state))
+                && heat(state, now, scene) =>
+        {
+            true
+        },
         (Function::Drink, _) => state.drink.is_some_and(|drink| {
             let shares = shares(film, Look::recipe(state));
             if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {
@@ -664,7 +704,6 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
             let since = film.water.since.map_or(0, |begin| now.since(begin));
             room::clean(since, state.progress, scene)
         },
-        // The boiler heats for a rinse, not for a cup.
         (Function::Rinse | Function::SwitchOff, Step::Heat) => rinse(film, 0, now, scene),
         (_, Step::Rinse) => {
             let share = if is_short(state.function) {
@@ -922,18 +961,32 @@ fn mill(now: Millis, scene: &mut Scene) -> bool {
     true
 }
 
-/// Draw a cup that gets warm with the measured temperature.
+/// Whether only a long heat-up of a program shows the coil.
+const fn has_coil(function: Function) -> bool {
+    matches!(function, Function::Drink | Function::Rinse | Function::SwitchOff)
+}
+
+/// Whether nothing of a drink has flowed yet.
+fn is_empty(state: &State) -> bool {
+    let measures = &state.measures;
+    [measures.coffee, measures.milk, measures.water].iter().all(|&own| own == 0)
+}
+
+/// Draw the heating coil, which glows with the measured temperature.
 fn heat(state: &State, now: Millis, scene: &mut Scene) -> bool {
-    let (own, target) = (u32::from(state.measures.boiler), u32::from(state.measures.target));
-    let share =
-        own.saturating_sub(200).saturating_mul(255).checked_div(target.saturating_sub(200)).unwrap_or(0).min(255);
-    let dim = share.saturating_mul(77).wrapping_div(255).saturating_add(178).saturating_cast();
-    if !scene.still(SMALL.empty, 0, Paint::Own(dim), u8::MAX) {
+    let parts = [part!("coil_cold"), part!("coil_warm"), part!("coil_hot")];
+    if !parts.iter().all(|&part| scene.has_part(part)) {
         return false;
     }
-    if let Some(cup) = Shaped::new(&SMALL, scene) {
-        steam(&cup, 0, now, share.saturating_sub(140).min(80).saturating_cast(), scene);
-    }
+    let (own, target) = (u32::from(state.measures.boiler), u32::from(state.measures.target));
+    let share = own.saturating_sub(200).saturating_mul(510).checked_div(target.saturating_sub(200)).unwrap_or(0);
+    // The glow swells and fades every 2.4 s.
+    let swell = now.get().wrapping_rem(2_400).saturating_cast::<u32>().abs_diff(1_200).wrapping_div(25);
+    let heat = share.min(510).saturating_mul(252_u32.saturating_sub(swell)).wrapping_div(252);
+    let [cold, warm, hot] = parts;
+    scene.still(cold, 0, Paint::Own(u8::MAX), u8::MAX);
+    scene.still(warm, 0, Paint::Own(u8::MAX), heat.min(255).saturating_cast());
+    scene.still(hot, 0, Paint::Own(u8::MAX), heat.saturating_sub(255).saturating_cast());
     true
 }
 

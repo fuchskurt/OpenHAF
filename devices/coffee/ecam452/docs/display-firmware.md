@@ -188,7 +188,7 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 | Step or question                                 | Film                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
 | Steps 3 and 11 while the brew unit moves         | [Brew unit](#brew-unit) at work                                          |
-| Step 1                                           | Empty vessel. Steam rises with the measured temperature. Before a rinse the empty bowl |
+| Step 1                                           | Heating coil that glows with the measured temperature, which stands beside it with its target. The vessel stays once something has flowed, and when at most 16 °C are missing for the drink, which takes up to 5 s. With as little missing for a rinse the empty bowl |
 | Step 2                                           | Grinder                                                                  |
 | Step 4                                           | Vessel without a stream, then single drops                               |
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
@@ -218,16 +218,16 @@ is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges 
 | Function            | Step | What the state tells                     | Film                                               |
 | ------------------- | ---- | ---------------------------------------- | -------------------------------------------------- |
 | `6B` Switches off   | 3    | From where it is home, then up to the end | Brew unit, empty                                  |
-|                     | 1    | Only with a cold boiler, at most 60 s    | Empty bowl                                         |
+|                     | 1    | Only with a cold boiler, at most 60 s    | Heating coil, or the empty bowl                    |
 |                     | 8    | 25 ml, only after a coffee               | Water into a bowl                                  |
 |                     | 11   | Down to 143 edges, where it can be taken out | Brew unit, empty                               |
 | `6A` Switches on    | 3    | Home, then up to the end                 | Brew unit, empty                                   |
-|                     | 1, 8 | Boiler, then 71 ml, or 100 ml after the first filling | Cup that gets warm, water into a bowl      |
+|                     | 1, 8 | Boiler, then 71 ml, or 100 ml after the first filling | Heating coil, water into a bowl            |
 |                     | 11   | Home                                     | Brew unit, empty                                   |
 | `01` Makes a drink  | 3    | Up after the grinder                     | Loose coffee that is pressed                       |
 |                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel. After step 13 the page still tells that the drink is ready, and has no key |
 | `6D` Rinse          | 3, 11 | Home and up, then home                  | Brew unit, empty                                   |
-|                     | 1, 8 | Boiler, then the water                   | Empty bowl, water into it                          |
+|                     | 1, 8 | Boiler, then the water                   | Heating coil or empty bowl, water into it          |
 | `79` Removal        | 3    | Home, up, and down to 143 edges          | Brew unit, empty                                   |
 
 - **Coffee:** the state does not tell whether coffee is in the chamber. The display concludes it: step 2 puts it in, and it is pressed above
@@ -354,6 +354,8 @@ large one is what to insert.
 - **Drink at rest:** the large drink in the middle moves for 60 s after the last touch. A hot one in an open cup steams, water drops run down a
   cold glass, and a light goes over all others every 6 s.
 - A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
+- **Hot milk in ml:** the machine measures only the time of the milk. The display shows 4.18 ml for each second, with the water of the steam and
+  the knob for the foam in the middle. Cold foam is shown in seconds.
 - **Sliders:** a setting takes the place at which the finger leaves it. In a recipe a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.
 - After 60 s without a touch a menu goes back to the drinks. The question before a program for the care, the films of the information and a test espresso stay for 10

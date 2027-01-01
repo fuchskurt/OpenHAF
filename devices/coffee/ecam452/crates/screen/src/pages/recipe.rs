@@ -7,6 +7,7 @@ use crate::{
     client::Client,
     font::Type,
     line::Line,
+    milk,
     scene::{Align, Area, Colour, Metal, Scene, Style},
     screen::Look,
     symbol::Sign,
@@ -172,8 +173,9 @@ fn values(drink: Drink, size: Size, recipe: Recipe, scene: &Scene) -> [Option<Ro
         Extra::Milk => Some(Row {
             name:  Words("Milch", "Milk"),
             share: share(recipe.extra, *MILK.start(), *MILK.end()),
-            text:  Line::new().tenths(steps, language),
-            unit:  "s",
+            text:  milk::volume(drink, steps)
+                .map_or_else(|| Line::new().tenths(steps, language), |own| Line::new().number(own)),
+            unit:  if milk::volume(drink, steps).is_some() { "ml" } else { "s" },
             value: Value::Extra,
         }),
         Extra::None => None,
