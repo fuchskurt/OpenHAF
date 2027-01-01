@@ -720,30 +720,6 @@ PAGES = [
     ('90-no-touch', lambda: message('information', 'm_deaf', 'm_deaf2'), -1),
     ('91-other-version', lambda: message('information', 'm_other', 'm_other2'), -1),
 ]
-PREVIEW = (
-    '01',
-    '02',
-    '03',
-    '04',
-    '10',
-    '13',
-    '14',
-    '21',
-    '31',
-    '40',
-    '42',
-    '50',
-    '53',
-    '67',
-    '69',
-    '71',
-    '74',
-    '80',
-    '84',
-    '86',
-)  # those of the README
-
-
 def sheet(A, f, cols=4):
     s = Image.new('RGB', (cols * 500 + 20, -(-len(A) // cols) * 392 + 20), (222, 222, 222))
     [s.paste(Image.fromarray(a), (20 + 500 * (i % cols), 20 + 392 * (i // cols))) for i, a in enumerate(A)]
@@ -764,6 +740,3 @@ if __name__ == '__main__':
                 A.append(np.vstack([np.asarray(Image.open(f'{D}/{n}.png')), strip(on)]))
         if len(A) == len(PAGES):
             sheet(A, f'{D}/sheet.png')
-            O = folders.HERE + '/preview'
-            os.makedirs(O, exist_ok=True)
-            sheet([a for a, (n, *_) in zip(A, PAGES) if n[:2] in PREVIEW], f'{O}/{l}.png')

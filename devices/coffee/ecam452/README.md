@@ -22,6 +22,17 @@ Power board of the ECAM452.67.G, De'Longhi spare part `AS00010614`, with an STM3
 Its [display board](docs/display.md) with an STM32H7B0VB has a [loader](docs/display-update.md) and a [firmware](docs/display-firmware.md) with
 German and English pages for drinks, recipes, care and settings. Without this installation the display board keeps its original firmware.
 
+## Display
+
+![Demo film of the display](pictures/preview/demo-en.webp)
+
+Pages of the firmware:
+
+![Pages of the display](pictures/preview/en.png)
+
+Pictures and films are in the external flash of the display board, and the radio module [loads them](docs/display-pictures.md#installation) from
+the network. Without them all pages are there with plain areas. The same pages in [German](pictures/preview/de.png).
+
 ## Building
 
 Run all commands in this folder. `rust-toolchain.toml` installs the toolchain at the first build.
@@ -61,6 +72,7 @@ The installer uses the probe-rs library.
 | `boards` | Programs for the power board and the display board, with their loaders |
 | `crates` | Crates without hardware, see [Architecture](docs/architecture.md)       |
 | `docs`   | [Documentation](docs/README.md)                                         |
-| `tools`  | Makes and checks the image, and checks a dump of the original           |
+| `pictures` | [Sources and parts](pictures/README.md) of the pictures of the display |
+| `tools`  | Makes and checks the images and the file with the pictures, and checks a dump of the original |
 
 [AGENTS.md](AGENTS.md) has the rules and checks for changes, beside those of the [repository](../../../AGENTS.md).

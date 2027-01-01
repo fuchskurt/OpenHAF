@@ -11,7 +11,7 @@ GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/f
 | Path                       | Contents                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `parts`                    | Finished parts for the [tool](../tools/pictures), which makes the file for the radio module      |
-| `preview`                  | All pages in German and English, and the demo film                                             |
+| `preview`                  | Pages as the [firmware draws them](../crates/screen/README.md), and the demo film of `demo.py`, in German and English |
 | `texts.py`                 | All words in both languages                                                                    |
 | `metal.py`, `controls.py`  | Keys, controls and discs of one metal under one light, and how a page puts them together       |
 | `scene.py`, `tex*.py`      | Light, glass, porcelain and liquids, and the surfaces of the liquids                           |
