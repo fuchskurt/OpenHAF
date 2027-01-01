@@ -45,8 +45,8 @@ With 3.3 V everything but the backlight works. It needs another supply, whose vo
 - An address has two bytes, the low one first. A message is read only while PE1 is low, and reading it takes it away.
 - Object T100 reports the fingers in landscape: x from 0 to 479, y from 0 to 319, and 0, 0 at the top left.
 - Object T15 reports an array of 2 x 4 fields for the four touch keys with report 3: bit 7 of the state while one is touched, then a byte
-  with a bit for each field. Each key has two of them: cold 0x01 and 0x10, hot 0x02 and 0x20, to go 0x04 and 0x40, favourites 0x08 and
-  0x80.
+  with a bit for each field. Each key has two of them: to go 0x01 and 0x10, favourites 0x02 and 0x20, cold 0x04 and 0x40, hot
+  0x08 and 0x80.
 - The configuration is in the touch controller and has the check value 4C25EF. Never write to it without a copy. Bit 3 of the state of T6
   tells that it is damaged.
 

@@ -14,7 +14,7 @@ use ecam_messages::{
     name::Name,
     recipe::{COFFEE, Key as Recipe, MILK, Order, Shift, Size, Strength, Tea, WATER},
     request::{Act, Brew, Request, Stock},
-    setting::{Beans, Brightness, Choices, Level, Place, Radio, Setting, Switches, User},
+    setting::{Beans, Brightness, Choices, Favourites, Level, Place, Radio, Setting, Switches, User},
     state::{Function, State, Step},
 };
 use ecam_model::{time::Millis, view::Question};
@@ -107,23 +107,23 @@ pub(crate) struct Look {
 #[derive(Debug)]
 pub struct Screen {
     /// Part of the drinks that is shown.
-    deck:       u16,
+    deck:     u16,
     /// Finger, `None` without one.
-    finger:     Option<Finger>,
+    finger:   Option<Finger>,
     /// End of the time in which a page that came by itself is new.
-    fresh:      Millis,
+    fresh:    Millis,
     /// Whether the user could have more at the last look.
-    had_more:   bool,
-    /// Whether a key has done its work and is still touched.
-    is_pressed: bool,
+    had_more: bool,
+    /// Whether the first drinks after the start or a standby were chosen.
+    is_begun: bool,
     /// Last touch.
-    last:       Option<Tap>,
+    last:     Option<Tap>,
     /// Light.
-    light:      Light,
+    light:    Light,
     /// What the pages need.
-    look:       Look,
+    look:     Look,
     /// What the program asked at the last look.
-    question:   Option<Question>,
+    question: Option<Question>,
 
     /// Tone to make.
     tone:    Option<Tone>,
@@ -198,6 +198,18 @@ impl Screen {
             },
             Action::User(profile) => Self::choose(client, |choices| Choices { profile, ..choices }),
         }
+    }
+
+    /// Begin with the favourites, or with the hot drinks if the user has none.
+    fn begin(&mut self, client: &Client) {
+        let store = client.store();
+        let Some(user) = store.choices().and_then(|choices| store.user(choices.profile)) else { return };
+        self.look.deck = (user.favourites == Favourites::default()).then_some(Deck::Hot);
+        self.deck = 0;
+        if self.look.page == Page::Drinks {
+            self.look.sheet = 0;
+        }
+        self.is_begun = true;
     }
 
     /// Get the brightness of the display in percent, 0 for a dark one.
@@ -320,6 +332,9 @@ impl Screen {
             self.tone = Some(Tone::Attention);
         }
         self.question = state.question;
+        if state.function == Function::Standby {
+            self.is_begun = false;
+        }
         if was == Some(Function::Drink) && state.function != Function::Drink {
             self.tone = Some(Tone::Done);
         }
@@ -428,7 +443,7 @@ impl Screen {
             finger: None,
             fresh: now,
             had_more: false,
-            is_pressed: false,
+            is_begun: false,
             last: None,
             light: Light::new(now),
             look,
@@ -469,18 +484,13 @@ impl Screen {
         }
     }
 
-    /// Show the drinks of the key with the touched `fields`, once until it is
-    /// released.
-    fn press(&mut self, now: Millis, fields: u8, client: &Client) {
-        if self.is_pressed {
-            return;
-        }
-        let Some(key) = Key::touched(fields) else { return };
-        self.is_pressed = true;
+    /// Show the drinks of `key`.
+    fn press(&mut self, now: Millis, key: Key, client: &Client) {
         if !self.light.touch(now, client) {
             self.look.failure = None;
             self.tone = Some(Tone::Click);
             self.look.deck = key.deck();
+            self.is_begun = true;
             self.go(Page::Drinks);
             self.look.sheet = 0;
         }
@@ -541,8 +551,9 @@ impl Screen {
                     self.apply(action, client);
                 }
             },
-            Event::Keys(0) => self.is_pressed = false,
-            Event::Keys(fields) => self.press(now, fields, client),
+            Event::Key(key) => self.press(now, key, client),
+            // Only the chosen key counts.
+            Event::Keys(_) => {},
             // Its end is not known, so it does nothing any more.
             Event::Lost => {
                 if let Some(ref mut finger) = self.finger {
@@ -579,6 +590,9 @@ impl Screen {
         self.look.failure = self.look.failure.filter(|&(_, until)| now < until);
         if let Some(state) = client.state().copied() {
             self.follow(now, &state);
+        }
+        if !self.is_begun && client.state().is_some_and(|state| state.function != Function::Standby) {
+            self.begin(client);
         }
         if now >= self.touched.after(HOME) && self.look.page != Page::Drinks {
             self.go(Page::Drinks);

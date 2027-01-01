@@ -258,15 +258,15 @@ dimmed.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
-| Standby         | Standby, first touch          | Date, time, up to six [tiles](display-module.md#tiles) of Home Assistant and a large key to turn the machine on. Without tiles the key and the time are larger |
-| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a key changes between both. Drinks 1–18, 19–32 and 33–50 |
+| Standby         | Standby, first touch          | Date, time, what is due, and up to six [tiles](display-module.md#tiles) of Home Assistant. Without tiles the time is larger. The machine is turned on with its own key |
+| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a key changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, sliders for the amounts, tea temperature, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware. A pot shows the number of its cups with the amount of one |
 | Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount, progress, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
-| Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each only offers to switch on. The page of the filter has a key for one that was taken out |
+| Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
 | Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
 | Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete. New beans get their name first and are then active |
