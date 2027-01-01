@@ -72,10 +72,12 @@ fn clocks() -> Config {
         divr:   Some(PllDiv::Div16),
         fracn:  None,
     });
-    // Both are the state after a reset. The register of the supply takes only
-    // one write until the supply is lost, and a wrong one stops the chip.
+    // This is the state after a reset. The register takes only one write until
+    // the supply is lost, and a wrong one stops the chip.
     rcc.supply_config = SupplyConfig::Default;
-    rcc.voltage_scale = VoltageScale::Scale3;
+    // Embassy has no wait states of the flash for the scales 2 and 3 of this
+    // chip and stops with them.
+    rcc.voltage_scale = VoltageScale::Scale1;
     config
 }
 

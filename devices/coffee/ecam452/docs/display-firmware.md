@@ -28,8 +28,8 @@ words, touches and the talk with the power board are in [`crates/screen`](../cra
 ## Clocks and supply
 
 The processor has the HSI with 64 MHz as after a reset, and the buses of the peripherals have 32 MHz. PLL3 makes 11 MHz for the points of the
-display. The crystal is not used. The supply of the core (`PWR_CR3`) and its voltage keep the values of a reset: the register takes one write
-until the supply is lost, and a wrong one stops the chip.
+display. The crystal is not used. The supply of the core (`PWR_CR3`) keeps the value of a reset: the register takes one write until the supply
+is lost, and a wrong one stops the chip. The voltage of the core has the scale 1, as Embassy stops with the scales 2 and 3 of this chip.
 
 ## Memory
 
