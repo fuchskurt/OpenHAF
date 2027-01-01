@@ -3,12 +3,9 @@
 #![expect(clippy::future_not_send, reason = "a task never leaves its executor")]
 #![expect(unsafe_code, reason = "the cache of the strip has to be kept up")]
 
-use crate::{
-    board::{
-        memory::{DOTS, Dots, Half},
-        unit::Unit,
-    },
-    logic::boxes::{Boxes, points},
+use crate::board::{
+    memory::{DOTS, Dots, Half},
+    unit::Unit,
 };
 use core::sync::atomic::{AtomicBool, Ordering};
 use cortex_m::peripheral::SCB;
@@ -18,7 +15,10 @@ use ecam_pictures::{
     index::Format,
     layer::{Layer, Paint, Window},
 };
-use ecam_screen::scene::{Scene, Shape};
+use ecam_screen::{
+    boxes::{Boxes, points},
+    scene::{Scene, Shape},
+};
 use embassy_futures::yield_now;
 use embassy_stm32::{
     Peri,
@@ -169,32 +169,6 @@ impl Painter {
 
 /// Get the bytes of a `window` in the strip.
 fn bytes(window: Window) -> usize { points(window).saturating_cast::<usize>().saturating_mul(DOT) }
-
-/// Get what differs between the scene before and the next one.
-pub fn changes(before: &Scene, next: &Scene, album: Option<&Album<'_>>) -> Boxes {
-    let (mut old, mut new) = (before.shapes(), next.shapes());
-    while let (Some((one, rest)), Some((other, others))) = (old.split_first(), new.split_first())
-        && one == other
-    {
-        (old, new) = (rest, others);
-    }
-    while let (Some((one, rest)), Some((other, others))) = (old.split_last(), new.split_last())
-        && one == other
-    {
-        (old, new) = (rest, others);
-    }
-    let mut boxes = Boxes::default();
-    let mut add = |shape: &Shape| shape.bounds(album).into_iter().for_each(|area| boxes.add(area.into()));
-    if old.len() == new.len() {
-        for (one, other) in old.iter().zip(new).filter(|&(one, other)| one != other) {
-            add(one);
-            add(other);
-        }
-    } else {
-        old.iter().chain(new).for_each(add);
-    }
-    boxes
-}
 
 /// Set the formats of the points.
 fn formats() {

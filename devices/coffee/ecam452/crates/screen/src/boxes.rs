@@ -1,6 +1,7 @@
 //! Parts of a picture that differ from the one before.
 
-use ecam_pictures::layer::Window;
+use crate::scene::{Scene, Shape};
+use ecam_pictures::{album::Album, layer::Window};
 
 /// Most boxes. More of them would cost more than the points between them.
 const ROOM: usize = 8;
@@ -15,6 +16,7 @@ pub struct Boxes([Option<Window>; ROOM]);
 impl Boxes {
     /// Add a box. It becomes one with each that is so near that both together
     /// have hardly more points.
+    #[inline]
     pub fn add(&mut self, window: Window) {
         let mut own = window;
         loop {
@@ -37,21 +39,54 @@ impl Boxes {
     }
 
     /// Whether two boxes have a point in common.
+    #[inline]
+    #[must_use = "the boxes are only compared"]
     pub const fn do_overlap(one: Window, other: Window) -> bool {
         let ([left, top, right, bottom], [x0, y0, x1, y1]) = (edges(one), edges(other));
         left < x1 && x0 < right && top < y1 && y0 < bottom
     }
 
     /// Get the boxes.
+    #[inline]
     pub fn iter(&self) -> impl Iterator<Item = Window> { self.0.into_iter().flatten() }
 
     /// Get these and the `others`.
+    #[inline]
+    #[must_use = "the boxes are only joined"]
     pub fn with(mut self, others: &Self) -> Self {
         for window in others.iter() {
             self.add(window);
         }
         self
     }
+}
+
+/// Get what differs between the scene `before` and the `next` one.
+#[inline]
+#[must_use = "the boxes have to be drawn"]
+pub fn changes(before: &Scene, next: &Scene, album: Option<&Album<'_>>) -> Boxes {
+    let (mut old, mut new) = (before.shapes(), next.shapes());
+    while let (Some((one, rest)), Some((other, others))) = (old.split_first(), new.split_first())
+        && one == other
+    {
+        (old, new) = (rest, others);
+    }
+    while let (Some((one, rest)), Some((other, others))) = (old.split_last(), new.split_last())
+        && one == other
+    {
+        (old, new) = (rest, others);
+    }
+    let mut boxes = Boxes::default();
+    let mut add = |shape: &Shape| shape.bounds(album).into_iter().for_each(|area| boxes.add(area.into()));
+    if old.len() == new.len() {
+        for (one, other) in old.iter().zip(new).filter(|&(one, other)| one != other) {
+            add(one);
+            add(other);
+        }
+    } else {
+        old.iter().chain(new).for_each(add);
+    }
+    boxes
 }
 
 /// Get the distances of the edges of a box: left, top, right and bottom.
@@ -66,6 +101,8 @@ fn is_near(one: Window, other: Window) -> bool {
 }
 
 /// Get the number of points.
+#[inline]
+#[must_use = "the points are only counted"]
 pub fn points(window: Window) -> u32 {
     let [width, height] = window.size.map(u32::from);
     width.saturating_mul(height)
@@ -81,6 +118,7 @@ fn union(one: Window, other: Window) -> Window {
 #[cfg(test)]
 mod tests {
     use super::{Boxes, points};
+    use alloc::vec::Vec;
     use core::iter;
     use ecam_pictures::layer::Window;
 

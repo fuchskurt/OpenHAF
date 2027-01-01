@@ -10,9 +10,6 @@ description = "Firmware and surface for the display board of the ECAM452, STM32H
 # The program with pictures instead of the firmware.
 surface = ["ecam-screen/surface"]
 
-[dependencies]
-ecam-pictures.workspace = true
-
 # The programs run only on the chip.
 [target.'cfg(target_arch = "arm")'.dependencies]
 cortex-m = { workspace = true, features = ["critical-section-single-core"] }
@@ -20,6 +17,7 @@ cortex-m-rt.workspace = true
 ecam-display.workspace = true
 ecam-messages.workspace = true
 ecam-model.workspace = true
+ecam-pictures.workspace = true
 ecam-screen.workspace = true
 embassy-executor = { workspace = true, features = ["executor-interrupt", "executor-thread", "platform-cortex-m", "unsafe-assume-single-core"] }
 embassy-futures.workspace = true

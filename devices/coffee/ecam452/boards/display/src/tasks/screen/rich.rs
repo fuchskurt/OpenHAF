@@ -4,10 +4,10 @@
 use crate::{
     board::{
         memory::Half,
-        painter::{Painter, changes},
+        painter::Painter,
         panel::{Panel, Rate},
     },
-    logic::{boxes::Boxes, pace::Pace},
+    logic::pace::Pace,
     tasks::screen::{Parts, follow},
     wires::{Wires, now},
 };
@@ -16,7 +16,13 @@ use ecam_pictures::{
     canvas::{HEIGHT, WIDTH},
     layer::Window,
 };
-use ecam_screen::{client::Vitals, scene::Scene, screen::Screen, touch::Event};
+use ecam_screen::{
+    boxes::{Boxes, changes},
+    client::Vitals,
+    scene::Scene,
+    screen::Screen,
+    touch::Event,
+};
 use embassy_time::{Duration, Instant, Timer};
 
 /// All of the display.
