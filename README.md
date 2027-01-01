@@ -9,6 +9,11 @@ Open Home Appliance Firmware: free firmware in Rust for appliances at home, whic
 > Most appliances switch mains voltage, heaters or motors. Read the documentation of the device before you open one. No firmware
 > replaces its thermal fuses and protections.
 
+> **Note**
+> OpenHAF is an independent project. It is not affiliated with, endorsed or supported by De'Longhi, IKEA, Jiecang or any other maker.
+> Names and trademarks belong to their owners and only tell which appliance is meant. OpenHAF comes without any warranty, and can end that
+> of the maker.
+
 ## Devices
 
 | Device                                                                                                                                            | Original controller                   | Display                                                                                                                                                                           |
@@ -51,4 +56,9 @@ repository under Pages. A domain of your own is set there as "Custom domain", an
 
 ## Licence
 
-GPL-3.0-only, see [LICENSE](LICENSE).
+Copyright 2026-2027 the OpenHAF contributors. GPL-3.0-only, see [LICENSE](LICENSE), except the fonts of the display of the ecam452:
+
+| Font        | Files                                                                 | Licence                                                                      |
+| ----------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Inter       | [`pictures/parts/fonts`](devices/coffee/ecam452/pictures/parts/fonts) | [OFL-1.1](devices/coffee/ecam452/pictures/parts/fonts/LICENSE)               |
+| DejaVu Sans | [`crates/screen/font`](devices/coffee/ecam452/crates/screen/font)     | [Bitstream Vera and Arev](devices/coffee/ecam452/crates/screen/font/LICENSE) |

@@ -1,7 +1,15 @@
 target/
 *.bin
+*.elf
+*.hex
+*.uf2
 # Fonts and tables of the displays.
-!devices/*/*/pictures/parts/**/*.bin
+!devices/*/*/pictures/parts/fonts/*.bin
+!devices/*/*/pictures/parts/tables/*.bin
 *.update
 # Backups of the originals, which belong to their makers.
 dumps/
+.env
+secrets.yaml
+__pycache__/
+.ruff_cache/
