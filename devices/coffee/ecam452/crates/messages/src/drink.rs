@@ -11,6 +11,14 @@ const TEA: u8 = 0x2B;
 const COLD_BREWS: RangeInclusive<u8> = 0x32..=0x36;
 /// Steps to which an amount of coffee in ml is rounded.
 const STEP: u16 = 5;
+/// Most coffee in ml with milk or water. From 81 ml on the boiler is less hot.
+const MOST_MIXED: u16 = 80;
+/// Most hot coffee in ml of a usual dose.
+const MOST_HOT: u16 = 200;
+/// Most coffee in ml of a usual dose that is drunk with ice.
+const MOST_ICED: u16 = 180;
+/// Most water in steps of 5 ml. With its coffee it fits into a travel mug.
+const MOST_WATER: u16 = 64;
 
 /// Trait: the coffee comes before the milk.
 const COFFEE_FIRST: u8 = 0x01;
@@ -63,12 +71,12 @@ const ROWS: [Row; 50] = [
     Row::coffee("Americano", 0x29, (70, Strength::VeryStrong), water(285), 0),
     Row::coffee("Cappuccino", 0x0E, (70, Strength::VeryStrong), milk(309), 0),
     Row::coffee("Cappuccino Mix", 0x15, (70, Strength::VeryStrong), milk(277), COFFEE_FIRST),
-    Row::coffee("Latte Macchiato", 0x0F, (68, Strength::Strong), milk(342), 0),
-    Row::coffee("Milchkaffee", 0x10, (68, Strength::Strong), milk(468), 0),
+    Row::coffee("Latte Macchiato", 0x0F, (70, Strength::Strong), milk(342), 0),
+    Row::coffee("Milchkaffee", 0x10, (70, Strength::Strong), milk(468), 0),
     Row::coffee("Flat White", 0x11, (70, Strength::VeryStrong), milk(390), COFFEE_FIRST),
     Row::plain("Heiße Milch", 0x13, milk(447), 0),
     Row::coffee("Kaffee auf Eis", 0x2E, (150, Strength::VeryStrong), PURE, 0),
-    Row::coffee("Eis-Americano", 0x19, (55, Strength::Strong), water(150), 0),
+    Row::coffee("Eis-Americano", 0x19, (55, Strength::VeryStrong), water(110), 0),
     Row::coffee("Eis-Cappuccino", 0x1A, (65, Strength::Strong), milk(97), COLD),
     Row::coffee("Eis-Cappuccino Mix", 0x1C, (65, Strength::Strong), milk(97), COLD | COFFEE_FIRST),
     Row::coffee("Eis-Latte Macchiato", 0x1B, (65, Strength::Strong), milk(143), COLD),
@@ -180,11 +188,12 @@ impl Drink {
     #[must_use = "the recipe is only made"]
     pub fn given(self, size: Size) -> Recipe {
         let row = self.row();
-        let (_, extra) = row.extra;
+        let (content, extra) = row.extra;
+        let most_extra = if content == Extra::Water { MOST_WATER } else { u16::MAX };
         let (coffee, steps) = match (row.traits & POT, size) {
             (0, Size::Large | Size::Small) => (
-                scaled(row.coffee.into(), size, STEP).min(MOST_COFFEE.into()).saturating_cast(),
-                scaled(extra.into(), size, 1).saturating_cast(),
+                scaled(row.coffee.into(), size, STEP).min(self.most()).saturating_cast(),
+                scaled(extra.into(), size, 1).min(most_extra).saturating_cast(),
             ),
             _ => (row.coffee, extra),
         };
@@ -221,6 +230,17 @@ impl Drink {
     /// Get the drink with a valid `number`.
     #[cfg(test)]
     pub(crate) const fn known(number: u8) -> Self { Self(number) }
+
+    /// Get the most coffee in ml that a size makes of it.
+    fn most(self) -> u16 {
+        let row = self.row();
+        match (row.extra.0, self.page()) {
+            _ if row.traits & LARGE != 0 => MOST_COFFEE.into(),
+            (Extra::Milk | Extra::Water, _) => MOST_MIXED,
+            (Extra::None, Page::Hot) => MOST_HOT,
+            (Extra::None, Page::Cold | Page::ToGo) => MOST_ICED,
+        }
+    }
 
     /// Get the name on the display. Drinks to go have that of the same drink on
     /// another page.
@@ -358,7 +378,7 @@ mod tests {
     #[test]
     fn the_sizes_have_their_share() {
         for (number, expected) in
-            [(1, [(30, 0), (40, 0), (55, 0)]), (8, [(50, 31), (65, 41), (85, 55)]), (17, [(0, 23), (0, 30), (0, 40)])]
+            [(1, [(30, 0), (40, 0), (55, 0)]), (8, [(50, 31), (65, 41), (80, 55)]), (17, [(0, 23), (0, 30), (0, 40)])]
         {
             let found = Size::ALL.map(|size| {
                 let recipe = drink(number).given(size);
@@ -388,12 +408,43 @@ mod tests {
     }
 
     #[test]
-    fn a_medium_coffee_is_not_thin() {
-        for one in Drink::all() {
-            let recipe = one.given(Size::Medium);
-            let Some(dose) = recipe.strength.dose() else { continue };
-            // At most 16 ml for each gram.
-            assert!(u32::from(recipe.coffee).strict_mul(1_000) <= u32::from(dose.get()).strict_mul(16), "{one:?}");
+    fn a_large_drink_has_a_limit() {
+        for (number, expected) in [
+            (3, (200, 0)),
+            (4, (200, 0)),
+            (5, (160, 0)),
+            (13, (135, 49)),
+            (33, (80, 64)),
+            (40, (180, 0)),
+            (41, (75, 29)),
+        ] {
+            let recipe = drink(number).given(Size::Large);
+            assert_eq!((recipe.coffee, recipe.extra), expected, "{number}");
+        }
+    }
+
+    #[test]
+    fn a_coffee_is_not_thin() {
+        // Most ml for each gram.
+        for (size, most) in [(Size::Small, 16), (Size::Medium, 16), (Size::Large, 18)] {
+            for one in Drink::all() {
+                let recipe = one.given(size);
+                let Some(dose) = recipe.strength.dose() else { continue };
+                let is_enough = u32::from(recipe.coffee).strict_mul(1_000) <= u32::from(dose.get()).strict_mul(most);
+                assert!(is_enough, "{one:?}: {recipe:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_drink_to_go_is_not_smaller() {
+        for one in Drink::all().filter(|other| other.page() == Page::ToGo) {
+            for same in Drink::all().filter(|other| other.code() == one.code() && other.page() != Page::ToGo) {
+                for size in Size::ALL {
+                    let (mug, cup) = (one.given(size), same.given(size));
+                    assert!(mug.coffee >= cup.coffee && mug.extra >= cup.extra, "{one:?}: {mug:?}, {cup:?}");
+                }
+            }
         }
     }
 

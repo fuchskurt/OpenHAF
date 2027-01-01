@@ -357,6 +357,7 @@ fn water_that_has_evaporated_in_an_open_machine_gets_no_heat_again() {
         offset:    473,
         ohms:      34_182,
         position:  390,
+        resisted:  60,
         speed:     128,
         strength:  506,
         volts:     253,

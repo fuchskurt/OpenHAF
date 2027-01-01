@@ -212,6 +212,7 @@ pub fn model(random: &mut Random) -> Model {
         offset:    range((0, 700), (0, 700)),
         ohms:      range((34_000, 41_500), (33_000, 42_000)).into(),
         position:  range((0, 400), (0, 400)).saturating_cast(),
+        resisted:  60,
         speed:     range((90, 160), (90, 160)).saturating_cast(),
         strength:  range((460, 560), (400, 600)).into(),
         volts:     range((207, 253), (207, 253)).saturating_cast(),

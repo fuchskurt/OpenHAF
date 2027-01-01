@@ -283,8 +283,19 @@ A key has two bytes and names a recipe by drink, profile and size. A recipe has 
 
 ## Drinks
 
-The table has the medium size. A small one has three quarters, and a large one four thirds, rounded to 5 ml and 0.5 s and with at most 250 ml
-of coffee. A large one is one strength stronger, up to 5, but not a pot. `crates/messages/src/drink.rs` has the table, and only the power board uses its amounts: a client asks with Recipe.
+The table has the medium size. A small one has three quarters, and a large one four thirds, rounded to 5 ml and 0.5 s. A large one is one
+strength stronger, up to 5, but not a pot. `crates/messages/src/drink.rs` has the table, and only the power board uses its amounts: a client
+asks with Recipe.
+
+A large drink with one of the strengths 1 to 5 has a limit. The user can choose more up to 250 ml of coffee.
+
+| Large drink                         | Most coffee | Reason                                                        |
+| ----------------------------------- | ----------- | ------------------------------------------------------------- |
+| With milk or water                  | 80 ml       | From 81 ml on the boiler is less hot                          |
+| Hot without milk or water           | 200 ml      | At most 18 ml for each gram of coffee                         |
+| Cold or to go without milk or water | 180 ml      | The ice thins it: hot coffee melts about its own weight of it |
+
+The water of a coffee has at most 320 ml, so that an Americano fits into a travel mug of 470 ml.
 
 | Number | Key   | Drink                | Coffee, strength | Milk or water | Accessory   |
 | ------ | ----- | -------------------- | ---------------- | ------------- | ----------- |
@@ -323,12 +334,12 @@ of coffee. A large one is one strength stronger, up to 5, but not a pot. `crates
 | 33     | To go | Americano            | 70 ml, 5         | 285 ml water  |             |
 | 34     | To go | Cappuccino           | 70 ml, 5         | 31 s milk     | Hot milk    |
 | 35     | To go | Cappuccino Mix       | 70 ml, 5, first  | 27.5 s milk   | Hot milk    |
-| 36     | To go | Latte Macchiato      | 68 ml, 4         | 34 s milk     | Hot milk    |
-| 37     | To go | Milchkaffee          | 68 ml, 4         | 47 s milk     | Hot milk    |
+| 36     | To go | Latte Macchiato      | 70 ml, 4         | 34 s milk     | Hot milk    |
+| 37     | To go | Milchkaffee          | 70 ml, 4         | 47 s milk     | Hot milk    |
 | 38     | To go | Flat White           | 70 ml, 5, first  | 39 s milk     | Hot milk    |
 | 39     | To go | Heiße Milch          |                  | 44.5 s milk   | Hot milk    |
 | 40     | To go | Kaffee auf Eis       | 150 ml, 5        |               |             |
-| 41     | To go | Eis-Americano        | 55 ml, 4         | 150 ml water  |             |
+| 41     | To go | Eis-Americano        | 55 ml, 5         | 110 ml water  |             |
 | 42     | To go | Eis-Cappuccino       | 65 ml, 4         | 9.5 s milk    | Cold milk   |
 | 43     | To go | Eis-Cappuccino Mix   | 65 ml, 4, first  | 9.5 s milk    | Cold milk   |
 | 44     | To go | Eis-Latte Macchiato  | 65 ml, 4         | 14.5 s milk   | Cold milk   |

@@ -26,6 +26,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | **Coffee and milk** |                                                       |                                                                |
 | Boiler              | Follows the late sensor, power in steps of 20 %       | Follows a model of the boiler, power in steps of 1 %           |
 | Grinding            | Corrects only a dose that is the same as the last one | Corrects every dose                                            |
+| Coffee on ice to go | 200 ml of water for one dose                          | 150 ml                                                         |
 | Beans run out       | A cup of brown water                                  | Asks for beans                                                 |
 | Coffee after milk   | First water from a boiler of about 130 °C             | The boiler is cooled first                                     |
 | Tank or drawer out  | Ends a coffee while it grinds                         | The coffee goes on when both are back                          |
@@ -50,6 +51,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - The boiler starts an espresso at its target, not some degrees above it. The setting of the temperature makes it hotter.
 - When the machine is switched on for the first time after a power cut, the brew unit presses once to find old coffee.
 - After the plug is put in, the loader waits up to 4 s for an update before the machine starts.
+- Coffee on ice, cold brew and most drinks to go have less water for their coffee. A coffee has at most 200 ml if nobody chooses more.
 - A drink to go or with a temperature of its own counts as the drink itself.
 - A fault of the boiler stays until the plug is pulled.
 - The machine turns itself off if nobody answers a question about the cup.

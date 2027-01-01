@@ -219,6 +219,7 @@ name = "ecam-simulator"
 version = "0.1.0"
 dependencies = [
  "ecam-control",
+ "ecam-messages",
  "ecam-model",
  "ecam-session",
  "ecam-settings",
