@@ -59,6 +59,10 @@ fi
 if [ -d "$file" ]; then
     file="$file/firmware.update"
 fi
+case "$file" in
+    *.update) ;;
+    *) echo "error: there is no folder $file" >&2; exit 1 ;;
+esac
 [ -d "$(dirname "$file")" ] || { echo "error: there is no folder $(dirname "$file")" >&2; exit 1; }
 if [ -n "$version" ]; then
     sed -i "s/^version = \"[0-9.]*\"$/version = \"$version\"/" Cargo.toml
@@ -109,6 +113,10 @@ fi
 if [ -d "$file" ]; then
     file="$file/display.update"
 fi
+case "$file" in
+    *.update) ;;
+    *) echo "error: there is no folder $file" >&2; exit 1 ;;
+esac
 [ -d "$(dirname "$file")" ] || { echo "error: there is no folder $(dirname "$file")" >&2; exit 1; }
 if [ -n "$version" ]; then
     sed -i "s/^version = \"[0-9.]*\"$/version = \"$version\"/" Cargo.toml
@@ -142,6 +150,10 @@ file="${1:-pictures.update}"
 if [ -d "$file" ]; then
     file="$file/pictures.update"
 fi
+case "$file" in
+    *.update) ;;
+    *) echo "error: there is no folder $file" >&2; exit 1 ;;
+esac
 [ -d "$(dirname "$file")" ] || { echo "error: there is no folder $(dirname "$file")" >&2; exit 1; }
 if [ -n "$version" ]; then
     sed -i "s/^version = \"[0-9.]*\"$/version = \"$version\"/" Cargo.toml
@@ -169,6 +181,10 @@ script = '''
 #!/bin/sh
 set -eu
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo "error: cargo make release <major.minor.patch> [folder or file]" >&2; exit 1; }
+case "${2:-.}" in
+    *.update) ;;
+    *) [ -d "${2:-.}" ] || { echo "error: there is no folder $2" >&2; exit 1; } ;;
+esac
 cargo make ota "$1"
 cargo make display-ota
 cargo make pictures-ota ${2:+"$2"}
