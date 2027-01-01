@@ -13,7 +13,7 @@ use embassy_stm32::pac::{
 };
 
 /// Lights of the keys to go, cold, hot and favourites.
-const LIGHTS: [Pin; 4] = [Pin::new(GPIOE, 4), Pin::new(GPIOE, 5), Pin::HOT, Pin::new(GPIOC, 13)];
+const LIGHTS: [Pin; 4] = [Pin::new(GPIOE, 4), Pin::new(GPIOE, 5), Pin::new(GPIOE, 6), Pin::new(GPIOC, 13)];
 
 /// Level of a pin.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,8 +69,6 @@ impl Pin {
     pub const BUZZER: Self = Self::new(GPIOA, 5);
     /// Reset of the display, active low.
     pub const DISPLAY_RESET: Self = Self::new(GPIOA, 1);
-    /// Light of the key hot.
-    pub const HOT: Self = Self::new(GPIOE, 6);
 
     /// Connect it to a peripheral.
     #[inline]

@@ -26,6 +26,9 @@ const PATIENCE: u32 = 10_000;
 /// Time in ms in which the answer to a start is sent and can be asked again.
 const FAREWELL: u32 = 50;
 
+/// Half a period in ms of the lights that blink, a power of two.
+const BLINK: u64 = 512;
+
 /// Light of a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Light {
@@ -35,7 +38,7 @@ pub enum Light {
     Lit,
 }
 
-/// Link to the power board, clock and light.
+/// Link to the power board, clock and lights.
 pub trait Port {
     /// Send a block and get the one of the power board, `None` if the link
     /// hangs. It also feeds the watchdog.
@@ -44,7 +47,7 @@ pub trait Port {
     /// Get the time since the start.
     fn now(&mut self) -> Millis;
 
-    /// Show whether the loader waits for an update.
+    /// Turn the lights of all keys on or off.
     fn show(&mut self, light: Light);
 }
 
@@ -101,7 +104,7 @@ pub struct Loader<P, R, C> {
     checksum: C,
     /// Times of the exchanges.
     pace:     Pace,
-    /// Link, clock and light.
+    /// Link, clock and lights.
     port:     P,
     /// Room for the firmware.
     room:     R,
@@ -242,8 +245,9 @@ where
             self.until = now.after(PATIENCE);
         }
         if self.pace.is_due(now) {
-            let is_waiting = self.stay == Stay::Held || self.whole.is_none();
-            self.port.show(if is_waiting { Light::Lit } else { Light::Dark });
+            // The lights blink as long as there is no whole firmware.
+            let is_lit = self.whole.is_none() && now.get() & BLINK == 0;
+            self.port.show(if is_lit { Light::Lit } else { Light::Dark });
             self.talk(now);
             self.erase();
         }

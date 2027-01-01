@@ -81,8 +81,8 @@ After the supply comes on, the first valid block comes only after the 4 s of the
 its EEPROM. No firmware of the power board may need more than 15 s for it, or a firmware of the display board that does not answer
 can no longer be replaced.
 
-The light of the key hot is on while the loader waits for an update or writes one. Nothing else shows its state. Backlight, buzzer and
-display are off.
+The lights of all four keys blink together as long as there is no whole firmware, also while an update is written. They stay off at
+a usual start. Nothing else shows the state of the loader. Backlight, buzzer and display are off.
 
 The firmware starts with the clocks of a reset (HSI, 64 MHz), all used peripherals reset, interrupts allowed, caches and MPU off, and a
 running watchdog. The loader writes nothing to the supply of the core (`PWR_CR3`) and leaves the cause of the reset in `RCC_RSR`.
@@ -142,7 +142,7 @@ cargo make display-flash
 This builds the loader and a program that `probe-rs` starts in the RAM of the display board. It erases the whole flash, writes the loader
 and tells each step, see [its description](../boards/display-install/README.md). The factory protects the sectors 0 to 7. The program
 leaves only the protection of the sectors 0 to 3, as the loader cannot change the option bytes. Afterwards pull the probe off and turn the
-supply off and on: the light of the key hot is on.
+supply off and on: the lights of the four keys blink.
 
 > **Warning**
 > The boot program, the recipes and the counters of the factory are gone then. Before the display board is closed for good, check with the
