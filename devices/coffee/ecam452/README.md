@@ -1,6 +1,6 @@
 # ECAM452
 
-![Demo film of the display](pictures/preview/demo-en.webp)
+[![Demo film of the display](pictures/preview/demo-en.webp)](https://fuchskurt.github.io/OpenHAF/coffee/ecam452/)
 
 New firmware for the whole electronics of the De'Longhi Eletta Explore ECAM452, written in Rust with [Embassy](https://embassy.dev). It
 replaces that of the maker on the power board and on the display, and an ESP32 with ESPHome takes the place of the radio module.
@@ -60,8 +60,9 @@ the network. Without them all pages are there with plain areas. The same pages i
 
 ### In a browser
 
-The whole display can be used without a machine: `display.html` has the surface as WebAssembly, its pictures and a simulated machine. It is
-one file of about 10 MB, which opens with a double click and needs no network. This command makes it:
+The whole display can be used [without a machine](https://fuchskurt.github.io/OpenHAF/coffee/ecam452/): `display.html` has the surface as
+WebAssembly, its pictures and a simulated machine. It is one file of about 10 MB, which opens with a double click and needs no network. This
+command makes it:
 
 ```sh
 cargo make browser <folder>
