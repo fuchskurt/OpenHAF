@@ -52,7 +52,7 @@ pass the power board without a look at their content:
 
 ## Flash
 
-Loader and firmware are in the flash of the processor. The external flash is free for the firmware, such as for pictures and fonts, and
+Loader and firmware are in the flash of the processor. The external flash has the [pictures](display-pictures.md) of the firmware, and
 the loader never touches it.
 
 | Address                  | Content                                                                        |

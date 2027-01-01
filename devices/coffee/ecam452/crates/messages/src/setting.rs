@@ -7,6 +7,7 @@ use crate::{
     name::Name,
     recipe::{Profile, Shift},
 };
+use core::num::NonZeroU16;
 
 /// Number of the water hardness.
 pub const HARDNESS: u16 = 5;
@@ -18,7 +19,8 @@ pub const AUTO_OFF: u16 = 17;
 pub const SWITCHES: u16 = 18;
 /// Number of the permission for the radio module.
 pub const RADIO: u16 = 27;
-/// Number of the active profile and beans, and of the brightness.
+/// Number of the active profile and beans, and of what the user wants of the
+/// display.
 pub const CHOICES: u16 = 9_000;
 /// First number of the changed recipes.
 pub const RECIPES: u16 = 9_001;
@@ -47,6 +49,19 @@ pub const SWITCHED: u32 = TONES | SAVING | FILTER;
 const ON: u32 = 1;
 /// Bit of the permission: it may control the machine.
 const REMOTE: u32 = 2;
+
+/// Bit of the display: English.
+const ENGLISH: u8 = 0x01;
+/// Bit of the display: soft tones.
+const SOFT: u8 = 0x02;
+/// Bit of the display: 60 pictures per second.
+const QUICK: u8 = 0x04;
+/// Place of the time until the display is dark.
+const DARK: u32 = 3;
+/// Place of the brightness in the standby.
+const DIM: u32 = 5;
+/// Brightness in the standby in percent for 1 to 7.
+const DIMS: [u8; 7] = [10, 15, 20, 30, 40, 60, 80];
 
 /// Number from 0 to `MOST`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -81,6 +96,10 @@ pub type AutoOff = Level<3>;
 pub type Dial = Level<7>;
 /// Place of beans, 0 to 3.
 pub type Place = Level<3>;
+/// Time until the display is dark in the standby: 30 s, 1, 5 and 30 minutes.
+pub type Dark = Level<3>;
+/// Step of the brightness in the standby, 0 for that of the day.
+pub type Dim = Level<7>;
 
 /// Switches of the user.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -171,13 +190,73 @@ impl Default for Brightness {
     fn default() -> Self { Self::MOST }
 }
 
-/// What is chosen for all drinks, and the brightness.
+/// Language of the display.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Language {
+    /// English.
+    English,
+    /// German.
+    #[default]
+    German,
+}
+
+/// What the user wants of the display beside its brightness. The default is
+/// what a machine has that has never stored it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Comfort {
+    /// Time until the display is dark in the standby.
+    pub dark:     Dark,
+    /// Brightness in the standby.
+    pub dim:      Dim,
+    /// Whether the display has 60 pictures per second. Only the display sets
+    /// it, after the user has seen them.
+    pub is_quick: bool,
+    /// Whether the tones are soft. The switches turn all tones off.
+    pub is_soft:  bool,
+    /// Language.
+    pub language: Language,
+}
+
+impl Comfort {
+    /// Read the byte. Each one is valid.
+    const fn from_byte(byte: u8) -> Self {
+        Self {
+            dark:     Level(byte.wrapping_shr(DARK) & 3),
+            dim:      Level(byte.wrapping_shr(DIM)),
+            is_quick: byte & QUICK != 0,
+            is_soft:  byte & SOFT != 0,
+            language: if byte & ENGLISH == 0 { Language::German } else { Language::English },
+        }
+    }
+
+    /// Get the brightness in the standby, which is never above that of the
+    /// `day`.
+    #[inline]
+    #[must_use = "the brightness is only read"]
+    pub fn standby(self, day: Brightness) -> Brightness {
+        let step = self.dim.get().checked_sub(1).and_then(|place| DIMS.get(usize::from(place)));
+        step.map_or(day, |&percent| Brightness(percent).min(day))
+    }
+
+    /// Get the byte.
+    fn to_byte(self) -> u8 {
+        (if self.language == Language::English { ENGLISH } else { 0 })
+            | (if self.is_soft { SOFT } else { 0 })
+            | (if self.is_quick { QUICK } else { 0 })
+            | self.dark.get().wrapping_shl(DARK)
+            | self.dim.get().wrapping_shl(DIM)
+    }
+}
+
+/// What is chosen for all drinks, and for the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Choices {
     /// Active beans, `None` for recipes as they are.
     pub beans:      Option<Place>,
     /// Brightness of the display.
     pub brightness: Brightness,
+    /// What else the user wants of the display.
+    pub comfort:    Comfort,
     /// Active profile.
     pub profile:    Profile,
 }
@@ -187,13 +266,14 @@ impl Choices {
     #[inline]
     #[must_use = "the choices are only read"]
     pub fn from_value(value: u32) -> Option<Self> {
-        let [profile, beans, percent, 0] = value.to_le_bytes() else { return None };
+        let [profile, beans, percent, comfort] = value.to_le_bytes();
         Some(Self {
             beans:      match beans.checked_sub(1) {
                 None => None,
                 Some(place) => Some(Place::new(place)?),
             },
             brightness: if percent == 0 { Brightness::MOST } else { Brightness::new(percent)? },
+            comfort:    Comfort::from_byte(comfort),
             profile:    Profile::new(profile)?,
         })
     }
@@ -201,7 +281,7 @@ impl Choices {
     /// Get the value.
     fn value(self) -> u32 {
         let beans = self.beans.map_or(0, |place| place.get().saturating_add(1));
-        u32::from_le_bytes([self.profile.get(), beans, self.brightness.get(), 0])
+        u32::from_le_bytes([self.profile.get(), beans, self.brightness.get(), self.comfort.to_byte()])
     }
 }
 
@@ -255,13 +335,77 @@ impl User {
     }
 }
 
+/// Roast of beans.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Roast {
+    /// Dark.
+    Dark,
+    /// Light.
+    Light,
+    /// Between both.
+    Medium,
+    /// Not known.
+    #[default]
+    Unknown,
+}
+
+impl Roast {
+    /// Read the byte, `None` if it is invalid.
+    const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Unknown),
+            1 => Some(Self::Light),
+            2 => Some(Self::Medium),
+            3 => Some(Self::Dark),
+            _ => None,
+        }
+    }
+
+    /// Get the byte.
+    const fn to_byte(self) -> u8 {
+        match self {
+            Self::Dark => 3,
+            Self::Light => 1,
+            Self::Medium => 2,
+            Self::Unknown => 0,
+        }
+    }
+}
+
+/// Test espresso that the user has liked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cup {
+    /// Thickness of the pressed coffee, as in the state.
+    pub thickness: u8,
+    /// Time in which the coffee flowed in 0.1 s, without the first water.
+    pub time:      NonZeroU16,
+}
+
+impl Cup {
+    /// Read the `value`, `None` if it is invalid.
+    fn from_value(value: u32) -> Option<Self> {
+        let [low, high, thickness, 0] = value.to_le_bytes() else { return None };
+        Some(Self { thickness, time: NonZeroU16::new(u16::from_le_bytes([low, high]))? })
+    }
+
+    /// Get the value.
+    const fn value(self) -> u32 {
+        let [low, high] = self.time.get().to_le_bytes();
+        u32::from_le_bytes([low, high, self.thickness, 0])
+    }
+}
+
 /// Beans and what they change of the recipes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Beans {
+    /// Last test espresso that was good.
+    pub cup:         Option<Cup>,
     /// Dial of the grinder that the user sets by hand.
     pub dial:        Dial,
     /// Name, empty for a free place.
     pub name:        Name,
+    /// Roast. It changes no recipe.
+    pub roast:       Roast,
     /// Change of the strength.
     pub shift:       Shift,
     /// Temperature of the coffee, `None` for that of the settings.
@@ -273,11 +417,13 @@ impl Beans {
     #[inline]
     #[must_use = "the beans are only read"]
     pub fn from_values(values: [u32; LONGEST]) -> Option<Self> {
-        let [n0, n1, n2, n3, adapted, 0] = values else { return None };
-        let [dial, heat, shift, 0] = adapted.to_le_bytes() else { return None };
+        let [n0, n1, n2, n3, adapted, cup] = values;
+        let [dial, heat, shift, roast] = adapted.to_le_bytes();
         Some(Self {
+            cup:         if cup == 0 { None } else { Some(Cup::from_value(cup)?) },
             dial:        Dial::new(dial)?,
             name:        Name::from_values([n0, n1, n2, n3])?,
+            roast:       Roast::from_byte(roast)?,
             shift:       match shift {
                 0 => Shift::None,
                 1 => Shift::Stronger,
@@ -300,7 +446,8 @@ impl Beans {
             Shift::Stronger => 1,
             Shift::Weaker => 2,
         };
-        [n0, n1, n2, n3, u32::from_le_bytes([self.dial.get(), heat, shift, 0]), 0]
+        let adapted = u32::from_le_bytes([self.dial.get(), heat, shift, self.roast.to_byte()]);
+        [n0, n1, n2, n3, adapted, self.cup.map_or(0, Cup::value)]
     }
 }
 
@@ -311,7 +458,7 @@ pub enum Setting {
     AutoOff(AutoOff),
     /// Beans at a place.
     Beans(Place, Beans),
-    /// Active profile and beans, and the brightness.
+    /// Active profile and beans, and what the user wants of the display.
     Choices(Choices),
     /// Water hardness.
     Hardness(Hardness),
@@ -397,12 +544,16 @@ mod tests {
         Brightness,
         CHOICES,
         Choices,
+        Comfort,
+        Cup,
         Dial,
         END,
         Favourites,
+        Language,
         Level,
         Place,
         Radio,
+        Roast,
         SWITCHES,
         Setting,
         Switches,
@@ -415,6 +566,7 @@ mod tests {
         recipe::{Profile, Shift},
     };
     use alloc::vec::Vec;
+    use core::num::NonZeroU16;
 
     /// Get a level.
     const fn level<const MOST: u8>(number: u8) -> Level<MOST> { Level::known(number) }
@@ -422,8 +574,10 @@ mod tests {
     /// Get beans with all values.
     fn beans() -> Beans {
         Beans {
+            cup:         NonZeroU16::new(281).map(|time| Cup { thickness: 44, time }),
             dial:        level(7),
             name:        Name::new("R\u{f6}stung").unwrap_or_default(),
+            roast:       Roast::Dark,
             shift:       Shift::Weaker,
             temperature: Some(level(2)),
         }
@@ -435,11 +589,17 @@ mod tests {
         let favourites = Favourites::default().toggled(last).toggled(Drink::known(1));
         let user = User { favourites, name: Name::new("Anna").unwrap_or_default() };
         let profile = Profile::known(3);
+        let language = Language::English;
+        let comfort = Comfort { dark: level(3), dim: level(7), is_quick: true, is_soft: true, language };
         for (setting, first, count) in [
             (Setting::AutoOff(level(3)), 17, 1),
             (Setting::Beans(level(3), beans()), 9_090, 6),
             (Setting::Beans(level(0), Beans::default()), BEANS, 6),
-            (Setting::Choices(Choices { beans: Some(level(3)), brightness: Brightness::LEAST, profile }), CHOICES, 1),
+            (
+                Setting::Choices(Choices { beans: Some(level(3)), brightness: Brightness::LEAST, comfort, profile }),
+                CHOICES,
+                1,
+            ),
             (Setting::Choices(Choices::default()), CHOICES, 1),
             (Setting::Hardness(level(2)), 5, 1),
             (Setting::Radio(Radio::Remote), 27, 1),
@@ -473,6 +633,31 @@ mod tests {
     }
 
     #[test]
+    fn the_bytes_are_those_of_the_documentation() {
+        let (_, [_, _, _, _, adapted, cup], _) = Setting::Beans(level(0), beans()).values();
+        assert_eq!((adapted, cup), (0x0302_0307, 0x002C_0119), "roast and the good cup");
+        for (byte, comfort) in [
+            (0x01, Comfort { language: Language::English, ..Comfort::default() }),
+            (0x02, Comfort { is_soft: true, ..Comfort::default() }),
+            (0x04, Comfort { is_quick: true, ..Comfort::default() }),
+            (0x18, Comfort { dark: level(3), ..Comfort::default() }),
+            (0xE0, Comfort { dim: level(7), ..Comfort::default() }),
+        ] {
+            let (_, [value, ..], _) = Setting::Choices(Choices { comfort, ..Choices::default() }).values();
+            assert_eq!(value, u32::from_le_bytes([0, 0, 100, byte]), "{comfort:?}");
+        }
+    }
+
+    #[test]
+    fn the_standby_is_never_brighter_than_the_day() {
+        let day = Brightness::new(50).unwrap_or_default();
+        for (step, percent) in [(0, 50), (1, 10), (5, 40), (7, 50)] {
+            let comfort = Comfort { dim: level(step), ..Comfort::default() };
+            assert_eq!(comfort.standby(day).get(), percent, "step {step}");
+        }
+    }
+
+    #[test]
     fn invalid_values_are_refused() {
         for (first, values) in [
             (5, &[4][..]),
@@ -494,7 +679,9 @@ mod tests {
             (BEANS, &[0, 0, 0, 0, 8, 0]),
             (BEANS, &[0, 0, 0, 0, 0x0400, 0]),
             (BEANS, &[0, 0, 0, 0, 0x0003_0000, 0]),
-            (BEANS, &[0, 0, 0, 0, 0, 1]),
+            (BEANS, &[0, 0, 0, 0, 0x0400_0000, 0]),
+            (BEANS, &[0, 0, 0, 0, 0, 0x0001_0000]),
+            (BEANS, &[0, 0, 0, 0, 0, 0x0100_0001]),
             (END, &[0; 6]),
         ] {
             assert_eq!(Setting::from_values(first, values), None, "{first}: {values:X?}");

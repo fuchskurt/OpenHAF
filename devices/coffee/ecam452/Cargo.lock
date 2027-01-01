@@ -219,6 +219,13 @@ name = "ecam-model"
 version = "0.1.0"
 
 [[package]]
+name = "ecam-pictures"
+version = "0.1.0"
+dependencies = [
+ "ecam-model",
+]
+
+[[package]]
 name = "ecam-protocol"
 version = "0.1.0"
 dependencies = [
@@ -265,6 +272,14 @@ dependencies = [
  "ecam-model",
  "ecam-session",
  "ecam-settings",
+]
+
+[[package]]
+name = "ecam-talk"
+version = "0.1.0"
+dependencies = [
+ "ecam-display",
+ "ecam-pictures",
 ]
 
 [[package]]

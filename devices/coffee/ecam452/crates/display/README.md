@@ -9,6 +9,7 @@ What the display board, its loader and the power board share, see [docs/display-
 | `firmware`   | What a firmware owes to its loader: answers and a restart         |
 | `loader`     | Loader, which starts the firmware and takes a new one             |
 | `seal`       | Room for the firmware in the flash of the processor, and its seal |
+| `trial`      | Which program runs after a reset, and its mark                    |
 | `update`     | Messages of an update                                             |
 
 Its constants are the layout of the flash for the loader, the firmware and `tools/image`. Both `memory.x` repeat it, and a test compares

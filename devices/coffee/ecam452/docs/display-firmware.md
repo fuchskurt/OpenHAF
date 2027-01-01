@@ -1,23 +1,125 @@
 # Firmware of the display board
 
 It shows the state of the power board and sends it the wishes of the user. It keeps no recipe, no profile and no setting of its own: after
-each start it says Hello and gets everything. [Protocol](protocol.md) has the messages, [Display board](display.md) the pins and
-[Link and updates](display-update.md) the blocks.
+each start it says Hello and gets everything. [Protocol](protocol.md) has the messages, [Display board](display.md) the pins,
+[Link and updates](display-update.md) the blocks, [Pictures](display-pictures.md) the external flash and
+[Radio module and display](display-module.md) the tiles, updates and pictures.
+
+## Programs
+
+There are two programs from the same crates. The loader only knows the first one:
+
+| Program  | Place                                                  | Shows                                             |
+| -------- | ------------------------------------------------------ | ------------------------------------------------- |
+| Firmware | Flash of the processor, at most 98288 bytes            | All pages in both languages with plain areas and small fonts |
+| Surface  | [Part](display-pictures.md) of the external flash, at most 256 KB. It runs in the AXI SRAM | The same pages with pictures, films and large fonts, tiles of Home Assistant and the test of the beans |
+
+Both have the link, the answers to an update, the touch panel, the watchdog and the installation of the pictures. So an update of either is
+possible while either runs. Both tell the version that is in the seal of the firmware.
+
+### Start
+
+1. The loader starts the firmware with 64 MHz and a running watchdog, as [always](display-update.md#start).
+2. Before anything else the firmware reads the mark of the last start and takes the program from `Trial::begin`.
+3. For the surface it turns the external flash on, checks the index, copies the program to `240C0000`, checks its CRC-32, writes the new
+   mark, resets the external interface and its pins and jumps. Without a whole surface it goes on itself.
+4. The surface raises the clock only if the mark says so.
+
+The mark has 8 bytes at `240BFFE0`, which no program, buffer or loader uses. It outlasts each reset and is gone without the supply.
+
+| Last start                                               | This start                                          |
+| -------------------------------------------------------- | --------------------------------------------------- |
+| None, or a wanted restart, which erases the mark         | Surface with 280 MHz                                |
+| The power board did not answer for 10 s without a break  | The next simpler: surface with 64 MHz, then firmware |
+| It did, and then a fault or the watchdog came            | The same program, and the next simpler one at the third time |
+| Firmware                                                 | Firmware, until a wanted restart or the plug        |
+
+An update, new pictures and the key for it on the page of the information are wanted restarts.
+
+### What keeps the loader reachable
+
+- No program writes to the option bytes, the keys of their register or the flash of the processor.
+- A program never jumps to the loader. Each way back is a reset of the system. It resets the clocks (HSI, 64 MHz), `FLASH_ACR` (3 wait
+  states), `PWR_SRDCR` (scale 3) and all peripherals. `PWR_CR3` stays and has the supply that the loader runs with.
+- Nothing stops the watchdog that the loader has started. Each wait of the start that has no limit, such as those of Embassy for the
+  supply and the PLL, ends by it after 4 s.
+- The `supervisor` feeds it only while `link` and `screen` go on. Erasing and writing the external flash takes none of their time.
+- Each reset goes through the loader, which listens for 500 ms after the first valid block.
+
+## Clocks and supply
+
+Values from RM0455 revision 13, DS13196 revision 7 and ES0478 revision 12:
+
+| What                     | Firmware, and surface with 64 MHz | Surface with 280 MHz                                         |
+| ------------------------ | --------------------------------- | ------------------------------------------------------------ |
+| Source                   | HSI 64 MHz                        | PLL1: HSI / 8 = 8 MHz, × 70 = 560 MHz, / 2. Limits: input 2 to 16 MHz, VCO 128 to 560 MHz |
+| Processor, AXI, AHB      | 64 MHz                            | 280 MHz                                                      |
+| APB1 to APB4             | 32 MHz                            | 140 MHz                                                      |
+| Voltage                  | Scale 1, up to 225 MHz            | Scale 0, up to 280 MHz and 105 °C in the chip                |
+| Flash of the processor   | 1 wait state, `WRHIGHFREQ` 0      | 6 wait states, `WRHIGHFREQ` 3                                |
+| External flash           | 64 MHz                            | 280 / 4 = 70 MHz. Limit of the W25Q128FV: 104 MHz            |
+| SPI2                     | HSI / 32 = 2 MHz                  | The same                                                     |
+
+- **`PWR_CR3`:** the chip in the LQFP100 has no step-down converter. Its only supply without an external one is the LDO: `LDOEN` 1, `SMPSEN` 0
+  and `BYPASS` 0, the value 2. Both programs write it. The register takes one write until the supply is lost, and locks itself also if the
+  combination is not valid.
+- **After version 0.3.0:** it writes the value 6, which is not valid and locks the register. So 280 MHz need `PWR_CR3` to read as 2 in its
+  lowest byte. Otherwise the surface stays at 64 MHz, tells it to the radio module and shows that the plug has to be pulled once.
+- **Order:** supply, `ACTVOSRDY`, scale, `VOSRDY`, wait states, PLL, then the clock. A wait that does not end leads to the watchdog, and the next
+  start has 64 MHz.
+- **Heat:** the LDO turns 3.3 V × 196 mA, the most at 105 °C with all peripherals, into 0.65 W. With 47.4 °C/W that is 31 °C above the air
+  around the chip. The sensor in the chip is read each 10 s. From 95 °C on the surface restarts with 64 MHz as soon as no program runs.
+- **Standby:** the core sleeps between two interrupts. The clock stays, as all timers depend on it.
+
+### Display
+
+PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
+
+| Display          | Points with pauses | 11 MHz: × 88, / 16 | 60 Hz                                    |
+| ---------------- | ------------------ | ------------------ | ---------------------------------------- |
+| Short pauses     | 433 × 496          | 51.2 Hz            | × 129, / 20 = 12.90 MHz, 60.07 Hz        |
+| Long pauses      | 458 × 496          | 48.4 Hz            | × 150, / 22 = 13.64 MHz, 60.03 Hz        |
+
+- The ST7796S wants at least 66 ns for a clock, which are 15.1 MHz, and 30 ns for each level.
+- Each start has 11 MHz. 60 Hz come only when the setting has come from the power board.
+- **Change by the user:** the display goes to 60 Hz and asks whether the picture is good. Only a touch of this key within 15 s stores the
+  setting. Without it, and after each reset, it has 11 MHz again. So a display that cannot show 60 Hz comes back by itself.
+- For a change the LTDC is off, then PLL3. Both waits have a limit of 1 ms, and a failed one leads to 11 MHz.
+
+## Memory
+
+| Place                    | Size    | Firmware                                | Surface                                     | Cache                 |
+| ------------------------ | ------- | --------------------------------------- | ------------------------------------------- | --------------------- |
+| `08008000` to `0801FFEF` | 98288   | Program with the small fonts            | Not used                                    | Instructions          |
+| `24000000`               | 307200  | First picture, 480 x 320 of RGB565      | The same                                    | None                  |
+| `2404B000`               | 307200  | Second picture                          | The same                                    | None                  |
+| `24096000`               | 61440   | Blocks, fonts, sectors on their way     | Strip: 480 x 32 points of ARGB8888          | Written back, surface |
+| `240A5000`               | 110560  | Free                                    | Blocks, sectors on their way, tones         | None                  |
+| `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
+| `240C0000` to `240FFFFF` | 262144  | Copy of the surface before its start    | Program with its constants, never written   | Both                  |
+| `90000000`               | 16 MB   | No access but for the check of the index | Pictures, only read                        | Data, without writing |
+| DTCM                     | 131072  | Stack and variables                     | The same                                    | Not needed            |
+
+- The DTCM cannot be reached by the DMA, except by the MDMA, so each buffer of a transfer is in the AXI SRAM.
+- The MPU of the surface makes these areas. While the external flash is written, and before it is set up, its area forbids each access. The
+  processor reads ahead there otherwise, and would wait for a bus that is not there.
+- No area is written through: the Cortex-M7 and its DMA see one content either without a cache or after a clean or an invalidation.
 
 ## Tasks
 
-The firmware runs on Embassy with one executor. Each peripheral belongs to one task, and every wait for hardware has a timeout. Pages,
+The programs run on Embassy with one executor. Each peripheral belongs to one task, and every wait for hardware has a timeout. Pages,
 words, touches and the talk with the power board are in [`crates/screen`](../crates/screen/README.md), which knows no chip, and
 `boards/display` has the tasks and drivers.
 
 | Task         | Waits for                                       | Does                                                                     |
 | ------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
-| `link`       | Time of the next block, end of the DMA of SPI2  | Exchanges blocks, says Hello, repeats the request of the user until its answer comes, acknowledges changed values, answers the messages of an update |
+| `link`       | Time of the next block, end of the DMA of SPI2  | Exchanges blocks, says Hello, repeats the request of the user until its answer comes, acknowledges changed values, answers the 07 of the radio module. While sectors come, the next block follows after 4 ms instead of 10 ms |
 | `touch`      | Low level of PE1, 10 s without a message        | Reads the message of the touch controller at I2C3, and makes a touch or a key of it. Asks a controller without a message whether it still answers |
-| `screen`     | Touch, news of the power board, 0.5 s           | Makes the list of the shapes of the page. If it differs from the last one, the DMA2D draws it into the hidden picture, and the next frame shows it |
+| `screen`     | Touch, news of the power board, 0.5 s, in a film each picture | Makes the layers of the page, draws what differs, and shows it from the next picture on |
+| `store`      | Packed sector, end of the external flash        | Checks, erases and writes one sector after the other                     |
 | `light`      | Order of `screen`                               | Brightness of the display, lights of the keys                            |
-| `sound`      | Order of `screen`                               | Tones of the buzzer with TIM2, if the setting allows them                |
-| `supervisor` | Time                                            | Feeds the watchdog while `link` and `screen` go on                       |
+| `sound`      | Order of `screen`                               | [Tones](#tones)                                                          |
+| `supervisor` | Time                                            | Feeds the watchdog while `link` and `screen` go on, writes the proof into the mark, reads the temperature of the chip |
 
 - A press of Stop acts at once and replaces all requests that wait. A change is repeated while it is touched, and all others act at the
   end of the touch.
@@ -30,43 +132,67 @@ words, touches and the talk with the power board are in [`crates/screen`](../cra
   tells it after 3 s.
 - A fault of the processor resets the chip, and the loader starts the firmware again.
 
-## Clocks and supply
+## Drawing
 
-The processor has the HSI with 64 MHz as after a reset, and the buses of the peripherals have 32 MHz. PLL3 makes 11 MHz for the points of the
-display. The crystal is not used. The supply of the core (`PWR_CR3`) keeps the value of a reset: the register takes one write until the supply
-is lost, and a wrong one stops the chip. The voltage of the core has the scale 1, as Embassy stops with the scales 2 and 3 of this chip.
+The LTDC reads one picture while the other one is drawn. Its address changes at the reload in the vertical blanking. The picture is scanned
+column by column from the right, see [Parts](display.md#parts), and all pictures are [turned](display-pictures.md#formats) accordingly.
 
-## Memory
+The firmware fills areas and blends small fonts and symbols by the DMA2D, as a page without pictures needs no more.
 
-| Place                    | Size    | Use                                                                      |
-| ------------------------ | ------- | ------------------------------------------------------------------------ |
-| 0x08008000 to 0x0801FFEF | 98288   | Firmware with the packed fonts and symbols                               |
-| 0x24000000               | 307200  | First picture, 480 x 320 points of RGB565                                |
-| 0x2404B000               | 307200  | Second picture                                                           |
-| 0x24096000               | 434176  | Blocks of the link, unpacked fonts and symbols, else free                |
-| DTCM                     | 131072  | Stack and variables                                                      |
+The surface makes a page as a list of layers, from the lowest one up: [glow](../crates/pictures/src/layer.rs), pictures, surfaces of a liquid,
+masks with a colour, areas.
 
-The external flash stays unused. The DTCM cannot be reached by the DMA, except by the MDMA, so each buffer of a transfer is in the AXI SRAM.
+1. **What changed:** the layers that differ from those of this half, which was drawn two pictures ago, give up to 8 boxes. Boxes that
+   overlap become one.
+2. **Strip:** the processor writes the glow of a box into the strip, from a table of the rows, one of the columns and 256 colours.
+3. **Blending:** the DMA2D blends each layer in the box into the strip. It reads pictures from the external flash and never scales them.
+4. **Surfaces and depth:** the processor draws the surface of a liquid, which is scaled, and the parts with a depth, which have to be
+   compared point by point.
+5. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of
+   RGB565 stay as they are.
 
-- The LTDC reads one picture while the other one is drawn. Its address changes at the reload in the vertical blanking.
-- The DMA2D fills areas and blends characters and symbols with a colour. The processor draws no points.
-- The picture is scanned column by column from the right, see [Parts](display.md#parts). The build turns characters and symbols accordingly.
+The cache is cleaned between 2 and 3, and the strip is invalidated between 3 and 4.
+
+- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 5 is measured
+  by the cycle counter. If more than one of 100 pictures needs over 14 ms, this page has every second picture until it is left, so
+  that it runs evenly. The page of the information shows the longest time and the pictures for a second.
+- **Without pictures:** a layer whose part is not there, or whose CRC-32 is wrong, is drawn as a plain shape of the same size, and a font that
+  is not there as the next smaller one of the firmware. A part is checked when a page uses it for the first time.
+
+## Films
+
+The level of a drink follows the bytes 33 to 38 of the [state](protocol.md#state), not the time: the share of coffee, milk and water
+that has flowed of the recipe gives the height from the table of the vessel. Between two states it goes on with the last speed, and never
+beyond the recipe. Stream and level begin and end together: the level starts when the front of the stream lands, and ends with its tail.
+
+| Step or question                                 | Film                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------ |
+| Step 1                                           | Empty vessel. Steam rises with the measured temperature                  |
+| Step 2                                           | Grinder                                                                  |
+| Steps 3 and 4                                    | Vessel without a stream, then single drops                               |
+| Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
+| Step 8                                           | Water into a bowl                                                        |
+| Step 9                                           | Limescale that vanishes with the progress of the program                 |
+| Step 13, and the end                             | Full vessel, last drops, then the keys `Fertig` and plus                 |
+| Questions 2 and 3, 6 with the alarm water low, 9 without a tank | Water tank out, filled and in                             |
+| Question 6 with the alarm grounds container full, 9 without one | Tray and grounds container                                |
+| Question 7, alarm 20 and others                  | Beans, and ground coffee                                                 |
+| Question 8 and the function 79                   | Brew unit                                                                |
+| Question 9 with another accessory                | Milk container, or water spout                                           |
+| Question 4, and 5 backwards                      | Cup                                                                      |
+| Before the functions 6E, 6F, 71 and 74           | Clean the milk container, descaler, water filter, empty the circuit      |
+
+Coffee or milk comes first as in the [table of the drinks](protocol.md#drinks). The film of a pot fills the vessel in as many parts as there
+are brewings.
 
 ## Fonts and symbols
 
-The build of `crates/screen` draws them with 4 bits of coverage for each point, the format A4 of the DMA2D, and packs runs of empty and full
-points: 38530 bytes take 20881 bytes of the flash. They are unpacked at the start.
+The firmware has the font DejaVu Sans with 20 and 27 points and the symbols of the lines, with 4 bits of coverage for each point, the format A4
+of the DMA2D. The build packs runs of empty and full points, and they are unpacked at the start. The surface has the font Inter in the sizes
+of `crates/pictures/src/names.rs`, digits only above 30 points. Both have ASCII, Ä Ö Ü ä ö ü ß é ° – … · × and −. Other characters of Home
+Assistant are shown as `?`.
 
-| Use                  | Height of a line | Characters                                            |
-| -------------------- | ---------------- | ----------------------------------------------------- |
-| Small text           | 20               | ASCII, Ä Ö Ü ä ö ü ß é ° – … · × −                    |
-| Text                 | 27               | The same                                              |
-| Amounts              | 52               | Digits, comma, minus                                  |
-| Symbols of tiles     | 48               | 22 symbols, such as cups, glasses, tank and gear      |
-| Symbols of lines     | 24               | 12 symbols, such as arrows, star, plus and pencil     |
-
-The font is DejaVu Sans, whose licence allows its use in a program under the GPL-3.0. Its licence is beside its file. The symbols belong to this
-repository. Characters without a mask are shown as `?`.
+The licence of each font is beside its file. The symbols and pictures belong to this repository.
 
 ## Backlight
 
@@ -75,51 +201,98 @@ PB5 is the channel 2 of TIM3 with 1 kHz. A change takes 0.3 s, and the timer mak
 | State                                                     | Light                                                 |
 | --------------------------------------------------------- | ----------------------------------------------------- |
 | Machine on                                                | Brightness of the settings                            |
-| Standby, for 30 s after the last touch or change of the function | Brightness of the settings                     |
+| Standby, until the [time](protocol.md#settings) after the last touch or change of the function is over | Brightness of the standby |
 | Standby afterwards                                        | Off, also the lights of the keys                      |
 | No valid block of the power board for 500 ms, also during its update | 100 %                                     |
+| Update of a board or of the pictures                      | Brightness of the settings                            |
 
 The first touch of a dark display only turns it on. A new function of the machine turns it on, too. The loader of the display board keeps
 the light off, so the display is dark during its own update.
 
+## Tones
+
+The buzzer is at the channel 1 of TIM2. Two tables in the RAM, moved by the DMA with the clock of a second timer, give the period and the
+width of the pulse each ms, so that a tone begins and ends softly without the processor. The volume is the largest width of the pulse:
+50 % of the period for normal, 8 % for soft. An alarm has the normal one also with soft tones. Without tones nothing sounds.
+
+| Event                               | Tones in Hz, each with its time in ms                 |
+| ----------------------------------- | ----------------------------------------------------- |
+| Key                                 | 2600 for 12                                           |
+| Switched on, switched off           | 1760 for 90 and 2640 for 140, and the other way       |
+| Ready                               | 2093 for 160                                          |
+| Tank, grounds container, accessory or door taken out, put in | 2349 for 60 and 1760 for 90, and the other way |
+| Drink finished                      | 2093, 2637 and 3136 for 110 each, the last one 260    |
+| Question                            | 2637 for 120, twice, with 80 between                  |
+| Alarm                               | 3520 for 180, three times, with 120 between           |
+| Update finished                     | 1760 and 2637 for 120 each                            |
+
+The page of the tones plays each of them.
+
+## Beans
+
+Each of the four places has a name, a roast and what it changes of the recipes. The roast only sets the start, when the user chooses it: light
+beans the temperature high, medium ones medium, dark ones low. It never changes the strength. The advice for the dial is `finer` or `coarser`,
+without a number.
+
+**Test espresso:** a Brew with the recipe of 40 ml for these beans. The display measures the time of step 5, without the first water of step 4, and
+reads the thickness of the coffee from the state. Then the user tells the taste. The advice changes one thing at a time, the first
+one that is possible:
+
+| Taste  | Coffee flowed for less than 20 s | 20 to 30 s                        | More than 30 s                    |
+| ------ | -------------------------------- | --------------------------------- | --------------------------------- |
+| Sour   | Finer                            | Hotter, then finer                | Hotter, then more coffee          |
+| Bitter | Cooler, then coarser             | Cooler, then coarser              | Coarser                           |
+| Thin   | Finer                            | Stronger, then finer              | Stronger                          |
+| Strong | Weaker                           | Weaker                            | Coarser, then weaker              |
+| Fits   | Kept as the good cup             | Kept as the good cup              | Kept as the good cup              |
+
+The limits are the usual ones for an espresso, not measured at this machine. While the alarm 4 tells that the coffee is ground too fine the
+advice is `coarser` in each case. The good cup is time and thickness. If the last three espressos with 40 ml of these beans flowed
+faster or slower than it by more than a quarter, the page of the beans tells it. A single one never counts.
+
 ## Pages
 
-The pages have a dark background and tiles of 149 x 120 points, six on a page. A head of 40 points has the name of the page, the
-profile and the way to the menu or back, and a swipe or an arrow shows the next six tiles. Each text is German. A drink whose accessory is
-not in place has a grey symbol.
+Each page is in German and in English. The keys beside the display choose which drinks are shown. The light of the chosen key is on, and the page
+has its name and its tint. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in place is
+dimmed.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
-| Off             | Standby                       | Large tile to switch on                                                       |
-| Drinks          | Keys hot, cold and to go      | Tiles with symbol and name, drinks 1–18, 19–32 and 33–50. The light of the key is on |
+| Standby         | Standby, first touch          | Date, time, up to six [tiles](display-module.md#tiles) of Home Assistant and a large key to turn the machine on. Without tiles the key and the time are larger |
+| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a key changes between both. Drinks 1–18, 19–32 and 33–50 |
+| All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
-| Recipe          | Touch of a drink              | Size, strength, amounts and tea temperature with minus and plus, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware. A pot shows the number of its cups with the amount of one |
-| Running         | Function other than 67 and 69 | Name, step in words, progress, amounts, large stop if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows a tile for more of the same |
-| Question        | Question other than 0         | What the user has to do, and a tile to confirm if the [table](protocol.md#questions) has one |
+| Recipe          | Touch of a drink              | Size, strength, sliders for the amounts, tea temperature, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware. A pot shows the number of its cups with the amount of one |
+| Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount, progress, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
+| Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each only offers to switch on. The page of the filter has a key for one that was taken out |
-| Settings        | Menu                          | Coffee temperature, switching off, water hardness, energy saving, tones, remote control, brightness, settings of the factory |
+| Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
-| Beans           | Menu                          | None and four beans: choose, change name, dial, temperature and strength, delete. New beans get their name first and are then active |
-| Information     | Menu                          | Versions of both boards, counters, shares for the care, last fault, damaged blocks and packets |
+| Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete. New beans get their name first and are then active |
+| Information     | Menu                          | Versions of both boards, the radio module and the pictures, each with an update that waits, program that runs, time of a picture, temperature of the chip, counters, shares for the care, last fault, damaged blocks and packets |
+| Update          | [News](display-module.md#news) of a running or announced update | Which board gets a new firmware, its progress as a ring, and that the plug has to stay in. Afterwards whether it has worked |
 | Notes           | Line with an alarm            | All alarms with what the user has to do. In the ready machine a fault has a key to acknowledge it, and few beans one for a full hopper |
-| No connection   | No valid block for 500 ms     | That the power board does not answer                                          |
+| No connection   | No valid block for 500 ms     | That the power board does not answer, or that it gets its new firmware if this was announced |
 | No touch panel  | Touch controller silent for 3 s | That the display does not react, and that the plug has to be pulled    |
 | Other version   | Answer to Hello               | Both versions, and that the power board or the display needs its update       |
 
+- Tiles, films, the standby with its time and the test of the beans need the surface. The firmware shows all others plainly.
+- The page of the update is never above a running program, a question or a fault. Before the update of the display itself it tells that
+  the display stays dark for about a minute.
 - The pages of the running program and of its question come by themselves and hide all others. After a drink its page of drinks comes back.
-  The drinks stay at the part where they were left. A key beside the display shows the first one.
+  The drinks stay at the part where they were left.
 - After 60 s without a touch a menu goes back to the drinks.
-- Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the tile to keep it changes the
+- Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the key to keep it changes the
   EEPROM. The changes stay on the page until the power board has them.
 - An outcome other than 0 is shown in words for 5 s at most. The next touch only closes it, except for Stop.
 - A new machine shows its first filling by itself, as the power board starts it.
-- In the standby the menu and its pages stay open, and instead of the drinks there is the tile to switch on.
+- In the standby the menu and its pages stay open.
 
 ## Words
 
 The line at the bottom of the drinks and of the standby shows each alarm for 3 s. A touch of it shows all of them with the second text. They
-are in `crates/screen/src/words.rs` in this order, the most important one first:
+are in `crates/screen/src/words.rs` in this order, the most important one first. The tables have the German words:
 
 | Alarm                            | Line                      | What the user has to do                                  |
 | -------------------------------- | ------------------------- | -------------------------------------------------------- |

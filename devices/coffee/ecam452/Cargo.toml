@@ -18,6 +18,7 @@ ecam-display = { path = "crates/display" }
 ecam-loader = { path = "crates/loader" }
 ecam-messages = { path = "crates/messages" }
 ecam-model = { path = "crates/model" }
+ecam-pictures = { path = "crates/pictures" }
 ecam-protocol = { path = "crates/protocol" }
 ecam-screen = { path = "crates/screen" }
 ecam-session = { path = "crates/session" }

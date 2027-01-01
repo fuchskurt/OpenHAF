@@ -9,7 +9,7 @@ use ecam_messages::{
     name::Name,
     recipe::{Key as Recipe, Order, Profile, Shift},
     request::{ANSWER, Greeting, Outcome, STATE, VALUES, VERSION},
-    setting::{Beans, Choices, Favourites, Level, Radio, Setting, Switches as Flags, User},
+    setting::{Beans, Choices, Favourites, Level, Radio, Roast, Setting, Switches as Flags, User},
     state::{Display, Function, Measures, State, Step, Switches},
     values::Values,
 };
@@ -420,8 +420,10 @@ fn send_values(player: &mut Player) {
     let [first, second, third, fourth] = [0, 1, 2, 3].map(|number| Profile::new(number).unwrap_or_default());
     let places = [0, 1, 2, 3].map(|number| Level::new(number).unwrap_or_default());
     let roast = Beans {
+        cup:         None,
         dial:        Level::new(4).unwrap_or_default(),
         name:        name("Röstung Nr. 7"),
+        roast:       Roast::Medium,
         shift:       Shift::Stronger,
         temperature: Level::new(2),
     };

@@ -38,7 +38,7 @@ defaults until its first pages are written, so that a new version can add groups
 | 32–34  | 4000 to 5005 | 16 bits | Further counters                                                  |
 | 35–41  | 7000 to 7509 | 32 bits | Values since the last care                                        |
 | 42     | 8000 to 8005 | 32 bits | Energy, coffee, time, starts, rinse water, cold brews             |
-| 43–50  | 9000 to 9047 | 32 bits | 9000: active profile, active beans and brightness. Then 47 [changed recipes](../../docs/protocol.md#recipes), one value each |
+| 43–50  | 9000 to 9047 | 32 bits | 9000: active profile, active beans, brightness and display. Then 47 [changed recipes](../../docs/protocol.md#recipes), one value each |
 | 51–54  | 9048 to 9071 | 32 bits | Four profiles, one in each group: name of 16 bytes, 50 favourites |
 | 55–58  | 9072 to 9095 | 32 bits | Four beans, one in each group: name of 16 bytes, what they change |
 

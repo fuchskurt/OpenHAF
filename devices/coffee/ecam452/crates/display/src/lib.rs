@@ -13,4 +13,5 @@ pub mod exchange;
 pub mod firmware;
 pub mod loader;
 pub mod seal;
+pub mod trial;
 pub mod update;

@@ -10,6 +10,8 @@
 | `crates/protocol`  | Link of the power board to the display board and the radio module            |
 | `crates/control`   | Filters, actuators, boiler control and the guard                             |
 | `crates/display`   | Blocks between both boards, and the loader and the updates of the display    |
+| `crates/pictures`  | Index, formats and arrival of the pictures in the external flash of the display |
+| `crates/talk`      | Messages between the radio module and the firmware of the display            |
 | `crates/screen`    | Pages of the display, and its talk with the power board                      |
 | `crates/session`   | Programs of the machine                                                      |
 | `crates/loader`    | Checks the firmware at the start and takes a new one                         |
@@ -25,7 +27,7 @@ The crate in `crates/model` is `ecam-model`, and so on. The library crates do no
 
 - The display board, also called control board, asks for a beverage. This board builds the program and runs it.
 - The power board is the centre: recipes, profiles, beans and settings are in its EEPROM, and display board and radio module are two clients
-  with the same requests. `Link` in `crates/protocol` knows what each may do, and passes only updates of the display board on.
+  with the same requests. `Link` in `crates/protocol` knows what each may do, and passes the talk between radio module and display board on.
 - A changed value marks its group of the EEPROM for the writer and for both clients. Each client gets the marked groups until it has
   acknowledged them.
 - `Session` alone decides what the machine does. It writes a `Demand` and reads a `Report`.

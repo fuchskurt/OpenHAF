@@ -1,0 +1,17 @@
+[package]
+name = "ecam-talk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Messages between the radio module and the firmware of the display board"
+
+[dependencies]
+ecam-display.workspace = true
+ecam-pictures.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true

@@ -13,7 +13,7 @@ from this board and the boot program of its factory.
 | Part | Type |
 | --- | --- |
 | Processor | STM32H7B0VBT6, LQFP100, 128 KB flash, 1 MB AXI SRAM, 16 MHz crystal at PH0 and PH1 |
-| External flash | 16 MB, 3.3 V, SOIC-8 with 208 mil. The factory has an S25FL128L. A W25Q128FV works, but the boot program of the factory cannot start from it |
+| External flash | 16 MB, 3.3 V, SOIC-8 with 208 mil. The factory has an S25FL128L. A W25Q128FV works, but the boot program of the factory cannot start from it. Only the W25Q128FV takes the [pictures](display-pictures.md) |
 | Display | 480 x 320 in landscape, RGB565, scanned as 320 x 480 by the LTDC. The point x, y is at the place (479 - x) * 320 + y of the picture. The controller takes the commands of an ST7796S |
 | Touch | maXTouch with the family A6 and the variant 06, I2C address 0x4A |
 

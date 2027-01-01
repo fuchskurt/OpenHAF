@@ -1,0 +1,16 @@
+[package]
+name = "ecam-pictures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pictures of the display in its external flash"
+
+[dependencies]
+ecam-model.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true

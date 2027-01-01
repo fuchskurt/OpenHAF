@@ -5,7 +5,8 @@ module are two clients with the same requests, answers and messages. `crates/mes
 
 - A client sends **requests**, and the power board answers each one.
 - The power board sends the **state** and **changed values** by itself. No client reads anything again and again.
-- The power board passes only the updates of the display board on, the kinds 07 and 87.
+- The power board passes the kinds 07 and 87 on without a look: updates of the display board, and its [talk](display-module.md) with the
+  radio module.
 
 ## Display board
 
@@ -94,7 +95,8 @@ An answer has the tag of its request and the kind plus 80. Numbers are little en
 - **Brew:** the first outcome that applies is 4, 6, 7, 8 or 9. Water and grounds count as in
   [the check](../crates/protocol/src/check.rs). A recipe that needs more than a full tank starts and asks for water. An unfinished
   descaling goes on instead of a drink.
-- **Display:** its content is an [update of the display board](display-update.md#messages-of-an-update), one request at a time.
+- **Display:** its content is an [update of the display board](display-update.md#messages-of-an-update) or a
+  [request to its firmware](display-module.md), one at a time.
 
 ## State
 
@@ -236,9 +238,9 @@ A Set has all values of one row. Another number, count or value has the outcome 
 | 17                | Time until the machine turns itself off: 0 for 15 min, 1 for 30 min, 2 for 1 h, 3 for 3 h         |
 | 18                | Switches: bit 2 tones, bit 4 saves energy, bit 7 a water filter in the tank. A Set has only these bits, and the others stay. The program for a new filter sets bit 7, and a client clears it for a filter that was taken out |
 | 27                | Radio module: 0 off, 1 on, 3 on with remote control                                               |
-| 9000              | Byte 0: active profile, 0 to 3. Byte 1: active beans, 1 to 4, or 0 for none. Byte 2: brightness of the display, 10 to 100 %, or 0 for 100 %. Byte 3: 0 |
+| 9000              | Byte 0: active profile, 0 to 3. Byte 1: active beans, 1 to 4, or 0 for none. Byte 2: brightness of the display, 10 to 100 %, or 0 for 100 %. Byte 3: [display](#settings) |
 | 9048 + 6 × profile | Name (4 values), favourites (2 values). One profile after the other, each in six values           |
-| 9072 + 6 × place  | Name (4 values), what the beans change, 0. Four places for beans, each in six values              |
+| 9072 + 6 × place  | Name (4 values), what the beans change, good cup. Four places for beans, each in six values              |
 
 - A **name** has up to 16 bytes of UTF-8 without control characters, zeros behind them. The first byte is the lowest one of the first value. A
   profile without a name shows its number, and beans without a name are a free place, which
@@ -246,7 +248,20 @@ A Set has all values of one row. Another number, count or value has the outcome 
 - The **favourites** have a bit for each drink, drink 1 in bit 0 of the first value and drink 33 in bit 0 of the second one.
 - **Beans change:** byte 0 is the dial of the grinder, 1 to 7, or 0 for none. Nothing but the user turns this dial. Byte 1 is the
   temperature of the coffee plus 1, or 0 for that of the settings. Byte 2 is the change of the strength: 0 none, 1 one step stronger, 2 one step
-  weaker. Byte 3 is 0.
+  weaker. Byte 3 is the roast, which changes no recipe: 0 not known, 1 light, 2 medium, 3 dark.
+- The **good cup** is the last test espresso that the user has liked: time in which its 40 ml flowed in 0.1 s without the first water (2), thickness
+  of the pressed coffee as in the state (1), 0. All four are 0 without one.
+- **Display**, byte 3 of the value 9000:
+
+| Bits | Content                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------ |
+| 0    | 1 for English, 0 for German                                                                                        |
+| 1    | Soft tones. The bit 2 of the value 18 turns all tones off                                                          |
+| 2    | 60 pictures per second. Only the display sets it, after the user has [seen](display-firmware.md#display) them        |
+| 3, 4 | Time until the display is dark in the standby: 0 for 30 s, 1 for 1 min, 2 for 5 min, 3 for 30 min                  |
+| 5–7  | Brightness in the standby: 0 as by day, 1 to 7 for 10, 15, 20, 30, 40, 60 and 80 %, but never above that of the day |
+
+A client keeps all bits and bytes that it does not change. In a machine that has never stored them roast, good cup and byte 3 are 0.
 
 The values 9001 to 9047 are the [changed recipes](#recipes) in no order, 0 for a free place. Only Keep writes them. After a change a client asks
 for the recipe that it shows.
