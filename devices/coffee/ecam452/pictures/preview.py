@@ -31,7 +31,15 @@ def film(folder, into):
     first.save(into, save_all=True, append_images=rest, duration=50, loop=0, quality=88, method=4)
 
 
+def small(folder, into):
+    """A small film for a table, with every second picture."""
+    size = (WIDTH // 2, HEIGHT // 2)
+    first, *rest = [Image.open(path).convert('RGB').resize(size) for path in sorted(folder.glob('*.png'))[::2]]
+    first.save(into, save_all=True, append_images=rest, duration=100, loop=0, quality=75, method=4)
+
+
 work = Path(sys.argv[1])
 for language in ('de', 'en'):
     sheet(work / 'pages' / language, INTO / f'{language}.png')
     film(work / 'film' / language, INTO / f'demo-{language}.webp')
+small(work / 'film' / 'en', INTO / 'small.webp')
