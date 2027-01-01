@@ -1,7 +1,7 @@
 //! What a page is made of, from the lowest layer up. The pages make these
 //! layers, and the painter of the board draws them.
 
-use crate::part::Part;
+use crate::{canvas::HEIGHT, part::Part};
 
 /// Faint glow of the background, `base + (peak - base) * gx[x] * gy[y]`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -224,8 +224,9 @@ impl Lens {
     /// Distances from the left between which a film begins and between which it
     /// ends.
     const SIDES: [[i32; 2]; 2] = [[200, 260], [480, 440]];
-    /// Height in 1/16 of a point in which something ends softly.
-    const SOFT: i32 = 128;
+    /// Heights in 1/16 of a point in which something ends softly at the upper
+    /// and at the lower edge of its film.
+    const SOFT: [i32; 2] = [128, 96];
     /// Lines in which something can end softly.
     pub(crate) const SOFT_LINES: usize = 10;
 
@@ -240,6 +241,23 @@ impl Lens {
         let columns = room.checked_div(lines).unwrap_or_default().saturating_sub(4);
         let scaled_back = columns.saturating_mul(self.size.into()).checked_div(full);
         scaled_back.unwrap_or_default().max(1).saturating_cast()
+    }
+
+    /// Get how much of the line `y` of the display is drawn, 255 for all. What
+    /// goes on above or below the display ends softly if its end is seen.
+    pub(crate) fn ends(&self, y: i32) -> u8 {
+        let [_, top] = self.place;
+        let height = i32::from(HEIGHT).saturating_mul(16);
+        let scaled = height.saturating_mul(self.size.into()).checked_div(Scaled::FULL.into()).unwrap_or_default();
+        let bottom = top.saturating_add(scaled);
+        let line = y.saturating_mul(16).saturating_add(8);
+        let [above, below] = Self::SOFT;
+        let all = [
+            (top.clamp(0_i32, above), line.saturating_sub(top)),
+            (height.saturating_sub(bottom).clamp(0_i32, below), bottom.saturating_sub(line)),
+        ];
+        let covers = all.map(|(length, way)| way.max(0_i32).saturating_mul(255).checked_div(length).unwrap_or(255_i32));
+        covers.into_iter().fold(255_i32, Ord::min).saturating_cast()
     }
 
     /// Get place and size on the display.
@@ -290,18 +308,6 @@ impl Lens {
         let from = self.place.get(axis).copied().unwrap_or_default();
         let way = place.saturating_mul(16).saturating_add(8).saturating_mul(self.size.into());
         from.saturating_add(way.checked_div(Scaled::FULL.into()).unwrap_or_default()).wrapping_shr(4)
-    }
-
-    /// Get how much of the line `y` of the display is drawn, 255 for all. What
-    /// comes from above the display ends softly if its end is seen.
-    pub(crate) fn top(&self, y: i32) -> u8 {
-        let [_, edge] = self.place;
-        let length = edge.clamp(0_i32, Self::SOFT);
-        let below = y.saturating_mul(16).saturating_add(8).saturating_sub(edge);
-        if length == 0_i32 || below >= length {
-            return u8::MAX;
-        }
-        below.max(0_i32).saturating_mul(255).checked_div(length).unwrap_or_default().saturating_cast()
     }
 
     /// Get the part of the group that a `window` of the display needs, `None`
@@ -482,11 +488,11 @@ mod tests {
             [0, 255, 255, 255, 0],
             "its sides"
         );
-        assert_eq!([0_i32, 319_i32].map(|y| own.top(y)), [255; 2], "no end is seen");
+        assert_eq!([0_i32, 319_i32].map(|y| own.ends(y)), [255; 2], "no end is seen");
         assert_eq!(
-            [9_i32, 10_i32, 30_i32].map(|y| lens([0_i32, 160_i32], 3_000).top(y)),
-            [0, 15, 255],
-            "the end is soft"
+            [9_i32, 10_i32, 30_i32, 240_i32, 243_i32, 244_i32].map(|y| lens([0_i32, 160_i32], 3_000).ends(y)),
+            [0, 15, 255, 164, 37, 0],
+            "both ends are soft"
         );
     }
 }

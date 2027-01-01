@@ -309,7 +309,7 @@ impl<'memory> Strip<'memory> {
         let mut rows = [(0_u16, 0_u8, 0_u8); HEIGHT.saturating_cast()];
         for (into, y) in rows.iter_mut().zip(i32::from(first)..) {
             let (line, share) = group.row(own, y.saturating_mul(16).saturating_add(8));
-            *into = (line, share.saturating_cast(), own.top(y));
+            *into = (line, share.saturating_cast(), own.ends(y));
         }
         // Mixtures of two columns, with empty rows around them.
         let mut mixed = [[0_u32; 2]; HEIGHT.strict_add(3).saturating_cast()];
@@ -340,8 +340,10 @@ impl<'memory> Strip<'memory> {
         // Both rows of the group for each one of the display. The one above the
         // group has the largest number.
         let mut rows = [[0_u16; 2]; HEIGHT.saturating_cast()];
-        for (into, y) in rows.iter_mut().zip(first..) {
+        let mut ends = [0_u8; HEIGHT.saturating_cast()];
+        for ((into, end), y) in rows.iter_mut().zip(&mut ends).zip(first..) {
             let (line, share) = group.row(own, y.saturating_mul(16).saturating_add(8));
+            *end = own.ends(y);
             *into = [12, 4].map(|limit| line.saturating_add((share > limit).into()).wrapping_sub(1));
         }
         let mut mixed = [[0_u8; 4]; HEIGHT.saturating_cast()];
@@ -362,14 +364,17 @@ impl<'memory> Strip<'memory> {
                 into
             };
             let (above, below) = column.dots.split_at_mut(column.dots.len().min(Lens::SOFT_LINES));
+            let (between, last) = below.split_at_mut(below.len().saturating_sub(Lens::SOFT_LINES));
             let (soft, plain) = rows.split_at(Lens::SOFT_LINES);
-            for ((dot, &row), y) in above.iter_mut().zip(soft).zip(first..) {
-                lay(dot, mean(dots, row), scale(cover, own.top(y)));
+            let begin = above.len().saturating_add(between.len());
+            let lower = last.iter_mut().zip(rows.iter().zip(&ends).skip(begin));
+            for (dot, (&row, &end)) in above.iter_mut().zip(soft.iter().zip(&ends)).chain(lower) {
+                lay(dot, mean(dots, row), scale(cover, end));
             }
             if cover == u8::MAX {
-                seen(below, plain, dots);
+                seen(between, plain, dots);
             } else {
-                hinted(below, plain, dots, cover);
+                hinted(between, plain, dots, cover);
             }
         });
     }

@@ -237,6 +237,7 @@ front of the machine and stops before what works inside. The way out is the same
 - **No movement:** the first film of a program, which another one replaces within 0.1 s, questions, and the films of the descaling and of the
   milk container. The film after a question or after one of these films is also a first one.
 - **Far away:** streams, rings and steam are only drawn near the vessel, as a film has them only up to the upper edge of the display.
+- **Shadow of the vessel:** it ends softly on the drip tray, as a film has it only down to the lower edge of the display.
 - **Front:** the parts of the machine from the hand movements at the outlet.
 
 ### Brew unit
