@@ -68,7 +68,7 @@ impl Port for Front {
 
     fn now(&mut self) -> Millis { self.clock.now() }
 
-    fn show(&mut self, light: Light) { show([light; 4]); }
+    fn show(&mut self, lights: [Light; 4]) { show(lights); }
 }
 
 /// Sectors of the firmware. No other sector changes.

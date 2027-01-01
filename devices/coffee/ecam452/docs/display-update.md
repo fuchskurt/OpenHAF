@@ -81,8 +81,9 @@ After the supply comes on, the first valid block comes only after the 4 s of the
 its EEPROM. No firmware of the power board may need more than 15 s for it, or a firmware of the display board that does not answer
 can no longer be replaced.
 
-The lights of all four keys blink together as long as there is no whole firmware, also while an update is written. They stay off at
-a usual start. Nothing else shows the state of the loader. Backlight, buzzer and display are off.
+The lights of all four keys blink together as long as there is no whole firmware. While one is written, each light stands for a
+quarter of it, from left to right: it blinks while this quarter comes in, and is on afterwards. Without a request for 10 s all blink
+again. They stay off at a usual start. Nothing else shows the state of the loader. Backlight, buzzer and display are off.
 
 The firmware starts with the clocks of a reset (HSI, 64 MHz), all used peripherals reset, interrupts allowed, caches and MPU off, and a
 running watchdog. The loader writes nothing to the supply of the core (`PWR_CR3`) and leaves the cause of the reset in `RCC_RSR`.

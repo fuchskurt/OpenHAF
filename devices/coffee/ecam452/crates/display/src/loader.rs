@@ -10,6 +10,7 @@ use crate::{
     seal::{ERASED, Label, SEAL, SECTOR, SECTORS, WORD, Word, is_startable},
     update::{ANSWER, Answer, Outcome, Part, REQUEST, Request},
 };
+use core::cmp::Ordering;
 use ecam_model::time::Millis;
 
 /// Time in ms after the first block of the power board in which a request holds
@@ -29,6 +30,9 @@ const FAREWELL: u32 = 50;
 /// Half a period in ms of the lights that blink, a power of two.
 const BLINK: u64 = 512;
 
+/// Number of the lights.
+const LIGHTS: u32 = 4;
+
 /// Light of a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Light {
@@ -47,8 +51,8 @@ pub trait Port {
     /// Get the time since the start.
     fn now(&mut self) -> Millis;
 
-    /// Turn the lights of all keys on or off.
-    fn show(&mut self, light: Light);
+    /// Turn the lights of the keys on or off, from left to right.
+    fn show(&mut self, lights: [Light; 4]);
 }
 
 /// Room for the firmware in the flash.
@@ -116,6 +120,8 @@ pub struct Loader<P, R, C> {
     update:   Option<(Label, Phase)>,
     /// Whole firmware.
     whole:    Option<Label>,
+    /// End of the last part that was written.
+    written:  u32,
 }
 
 impl<P, R, C> Loader<P, R, C>
@@ -150,6 +156,7 @@ where
             Some(_) | None => {
                 self.whole = None;
                 self.update = Some((label, Phase::Erase(SECTORS)));
+                self.written = 0;
                 Outcome::Busy
             },
         }
@@ -214,6 +221,22 @@ where
         sum == label.checksum()
     }
 
+    /// Get the lights. All blink without a firmware. While one comes in, each
+    /// stands for a quarter of it: lit if it is there, and the next one blinks.
+    fn lights(&self, now: Millis) -> [Light; 4] {
+        if self.whole.is_some() {
+            return [Light::Dark; 4];
+        }
+        let blinking = if now.get() & BLINK == 0 { Light::Lit } else { Light::Dark };
+        let Some((label, _)) = self.update.filter(|_| self.stay == Stay::Held) else { return [blinking; 4] };
+        let quarters = self.written.saturating_mul(LIGHTS).checked_div(label.length()).unwrap_or(0);
+        [0, 1, 2, 3].map(|place: u32| match place.cmp(&quarters) {
+            Ordering::Equal => blinking,
+            Ordering::Greater => Light::Dark,
+            Ordering::Less => Light::Lit,
+        })
+    }
+
     /// Look at the firmware, and begin to wait for a request.
     #[inline]
     pub fn new(mut port: P, room: R, checksum: C) -> Self {
@@ -228,6 +251,7 @@ where
             until: now.after(SILENCE),
             update: None,
             whole: None,
+            written: 0,
         };
         loader.whole = loader.find();
         loader
@@ -242,12 +266,13 @@ where
             if self.whole.is_some() {
                 return Next::Firmware;
             }
+            if self.stay == Stay::Held {
+                self.stay = Stay::Linked;
+            }
             self.until = now.after(PATIENCE);
         }
         if self.pace.is_due(now) {
-            // The lights blink as long as there is no whole firmware.
-            let is_lit = self.whole.is_none() && now.get() & BLINK == 0;
-            self.port.show(if is_lit { Light::Lit } else { Light::Dark });
+            self.port.show(self.lights(now));
             self.talk(now);
             self.erase();
         }
@@ -297,7 +322,8 @@ where
             Phase::Failed => return self.give_up(),
             Phase::Write => {},
         }
-        if offset.saturating_add(data.len().saturating_cast()) > label.length() {
+        let end = offset.saturating_add(data.len().saturating_cast());
+        if end > label.length() {
             return Outcome::Refused;
         }
         for (place, &word) in (offset..label.length()).step_by(WORD).zip(data.as_chunks::<WORD>().0) {
@@ -314,6 +340,7 @@ where
                 return self.give_up();
             }
         }
+        self.written = end;
         Outcome::Done
     }
 }
