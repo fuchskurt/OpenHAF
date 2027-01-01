@@ -96,7 +96,7 @@ pub type AutoOff = Level<3>;
 pub type Dial = Level<7>;
 /// Place of beans, 0 to 3.
 pub type Place = Level<3>;
-/// Time until the display is dark in the standby: 30 s, 1, 5 and 30 minutes.
+/// Time until the display is dark in the standby: 15 s, 30 s, 1 and 5 minutes.
 pub type Dark = Level<3>;
 /// Step of the brightness in the standby, 0 for that of the day.
 pub type Dim = Level<7>;

@@ -139,10 +139,10 @@ impl Topic {
             Self::AutoOff => Level::new(number).map(words::auto_off),
             Self::Brightness => return percent(number.saturating_add(1).saturating_mul(STEP)),
             Self::Dark => Some(match number {
-                0 => Words("30 s", "30 s"),
-                1 => Words("1 min", "1 min"),
-                2 => Words("5 min", "5 min"),
-                _ => Words("30 min", "30 min"),
+                0 => Words("15 s", "15 s"),
+                1 => Words("30 s", "30 s"),
+                2 => Words("1 min", "1 min"),
+                _ => Words("5 min", "5 min"),
             }),
             Self::Dim if number == 0 => Some(Words("wie am Tag", "as by day")),
             Self::Dim => {

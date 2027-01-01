@@ -6,7 +6,7 @@ use ecam_model::time::Millis;
 
 /// Times in ms until the light goes out in the standby, which the user
 /// chooses.
-const STAYS: [u32; 4] = [30_000, 60_000, 300_000, 1_800_000];
+const STAYS: [u32; 4] = [15_000, 30_000, 60_000, 300_000];
 
 /// Light of the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -259,7 +259,7 @@ A Set has all values of one row. Another number, count or value has the outcome 
 | 0    | 1 for English, 0 for German                                                                                        |
 | 1    | Soft tones. The bit 2 of the value 18 turns all tones off                                                          |
 | 2    | 60 pictures per second. Only the display sets it, after the user has [seen](display-firmware.md#display) them        |
-| 3, 4 | Time until the display is dark in the standby: 0 for 30 s, 1 for 1 min, 2 for 5 min, 3 for 30 min                  |
+| 3, 4 | Time until the display is dark in the standby: 0 for 15 s, 1 for 30 s, 2 for 1 min, 3 for 5 min                   |
 | 5–7  | Brightness in the standby: 0 as by day, 1 to 7 for 10, 15, 20, 30, 40, 60 and 80 %, but never above that of the day |
 
 A client keeps all bits and bytes that it does not change. In a machine that has never stored them roast, good cup and byte 3 are 0.

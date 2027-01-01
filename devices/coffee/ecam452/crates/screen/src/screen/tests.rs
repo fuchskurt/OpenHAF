@@ -607,7 +607,7 @@ fn the_display_goes_dark_in_the_standby() {
     bench.run(40_000);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 100, "the machine is on");
     bench.state.function = Function::Standby;
-    bench.run(29_000);
+    bench.run(14_000);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 100, "for a while");
     bench.run(1_100);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 0, "dark");
@@ -623,13 +623,13 @@ fn the_display_goes_dark_in_the_standby() {
     bench.run(700);
     bench.tap(Action::Go(Page::Menu));
     assert_eq!(bench.screen.look.page, Page::Menu, "the next one does");
-    bench.run(31_000);
+    bench.run(16_000);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 0, "dark again");
     bench.state.function = Function::SwitchOn;
     bench.run(20);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 100, "a program wakes it");
     bench.state.function = Function::Standby;
-    bench.run(31_000);
+    bench.run(16_000);
     bench.now = bench.now.after(600);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 100, "bright without a link");
 }
