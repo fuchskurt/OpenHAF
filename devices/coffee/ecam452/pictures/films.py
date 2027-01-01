@@ -488,6 +488,10 @@ def water(rinse=False):
     yt = int(V.ell(V.lv[-1])[1])
     p, t = V.bake(v + '_full', (box[0], yt, box[2], box[3]))
     B = full(p, t)
+    if rinse:  # little water leaves the wall beside it as it is
+        yl = int(V.ell(V.lv[4])[1])
+        p, t = V.bake('bowl_low', (box[0], yl, box[2], box[3]))
+        B0 = full(p, t)
     K = len(V.lv)
     L = Level(V, [f'{v}_s{k}' for k in range(K)], above=(14 if rinse else 24), below=(22 if rinse else 30), feather=14.0)
     SX = (-1.1, 1.1) if rinse else (0,)
@@ -516,7 +520,12 @@ def water(rinse=False):
         y = V.cam.project(0, Y0, z)[1]
         if q > 0:
             fa = ease((t - T0 - 0.36) / 0.4) * (ease((z - z0 - 0.1) / 0.85) if rinse else 1)
-            blend(out, B, under(V.ell(z), 8.0, dy=16) * fa)
+            if rinse:
+                more = ease((z - V.lv[2]) / (V.lv[4] - V.lv[2]))
+                blend(out, B0, under(V.ell(z), 8.0, dy=16) * fa)
+                blend(out, B, under(V.ell(z), 8.0, dy=16) * fa * more)
+            else:
+                blend(out, B, under(V.ell(z), 8.0, dy=16) * fa)
             E = L.draw(out, z, np.full((320, 480), fa, 'f4'))
             calm = on + 0.5 * max(0, 1 - abs(t - T1 - 0.9) / 1.0) * (t > T1 + 0.3) * 0
             for u, ph, sz, sp, wob, dp in BU:  # bubbles rise, the larger ones faster, and burst at the surface
@@ -550,7 +559,7 @@ def water(rinse=False):
                     )
             drops(dr, out, t, x, y, (T1 + 0.6 + 0.15 * i, T1 + 1.05 + 0.25 * i), sc=1.0)
         S.draw(
-            out, V.cam.cx - 2, V.ell(max(z, V.lv[1]))[1] + 4, t, (0.34 if rinse else 0.62) * ease((t - 1.3) / 2.5), w=2.0 if rinse else 2.1
+            out, V.cam.cx - 2, V.ell(max(z, V.lv[3 if rinse else 1]))[1] + 4, t, (0.34 if rinse else 0.62) * ease((t - 1.3) / 2.5), w=2.0 if rinse else 2.1
         )
         V_ = 250 if rinse else 200
         film.add(

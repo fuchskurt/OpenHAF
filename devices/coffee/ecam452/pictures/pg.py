@@ -450,8 +450,10 @@ def jug(i):
 def cartridge(i):
     i.rr(-5.5, -7, 5.5, 4, 1.8)
     i.rr(-2.6, -10.5, 2.6, -7, 0.8)
-    i.line((0, -3.4), (0, 0.4))
-    [i.line((x, 8), (x, 10)) for x in (-3, 0, 3)]
+    [i.line((x, -3.6), (x, 0.6)) for x in (-1.8, 1.8)]
+    i.line((0, 6.4), (-1.9, 9.0))
+    i.line((0, 6.4), (1.9, 9.0))
+    i.arc(0, 9.4, 2.0, -12, 192)
 
 
 def brewer(i):
@@ -464,7 +466,14 @@ def brewer(i):
 
 def lime(i):
     drop_(i)
-    i.circ(0, 2.6, 1.9, True)
+    i.line(*[(3.3 * math.sin(a), 2.6 + 3.3 * math.cos(a)) for a in np.linspace(0, 2 * math.pi, 7)])
+
+
+def drawer(i):
+    "Grounds container with a puck above it"
+    i.line((-9.4, -1.4), (9.4, -1.4))
+    i.line((-7.8, -1.4), (-6.6, 6.6), (-4.8, 8.6), (4.8, 8.6), (6.6, 6.6), (7.8, -1.4))
+    i.line(*[(4.0 * math.cos(a), -6.6 + 1.9 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 41)])
 
 
 def globe(i):
@@ -501,6 +510,7 @@ ICON = dict(
     image=image,
     jug=jug,
     cartridge=cartridge,
+    drawer=drawer,
     brewer=brewer,
     lime=lime,
     globe=globe,

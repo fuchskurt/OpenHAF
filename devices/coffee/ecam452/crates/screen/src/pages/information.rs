@@ -17,10 +17,11 @@ use crate::{
 };
 use ecam_display::trial::Program;
 use ecam_messages::{
-    setting::Language,
+    recipe::Profile,
+    setting::{Language, TANK},
     state::{Function, State},
 };
-use ecam_model::{time::Millis, view::Alarm};
+use ecam_model::{settings::Contents, time::Millis, view::Alarm};
 use ecam_talk::news::{Item, Stage};
 #[cfg(feature = "surface")]
 use {
@@ -41,8 +42,8 @@ const VIEW: Area = Area::ALL.narrowed(18).lines(52, 292);
 /// Part of the display with the rings, which are wider.
 const GAUGES: Area = Area::ALL.narrowed(12).lines(52, 292);
 
-/// Water in ml between both levels of a tank.
-const TANK: u32 = 860;
+/// Value of a part that is missing.
+const MISSING: Words = Words("fehlt", "missing");
 
 /// View of the page.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,8 +90,9 @@ struct Gauge {
     name:   Words,
     /// What the value means.
     note:   Line,
-    /// Share of 1000 of its ring.
-    share:  u32,
+    /// Share of 1000 that is left, which its ring shows. `None` if nobody knows
+    /// it.
+    share:  Option<u32>,
     /// Symbol.
     symbol: Disc,
     /// Value.
@@ -149,26 +151,26 @@ fn care(filled: u32, client: &Client, state: &State, scene: &mut Scene) {
         lime(client, state, language),
         filter(client, state, language),
         grounds(client, state, language),
-        tank(state, language),
+        tank(client, state, language),
     ]) {
         // nonzero: a constant.
         let cell = GAUGES.row(number.wrapping_div(2), 2, 0).column(number.wrapping_rem(2), 2, 0);
         let usual = if gauge.is_due { Colour::AMBER } else { Colour::TEXT };
         let colour = scene.touch(cell, Action::Go(gauge.goal), usual);
-        let share = gauge.share.min(1_000).saturating_mul(filled).wrapping_div(1_000);
+        let share = gauge.share.map(|own| own.min(1_000).saturating_mul(filled).wrapping_div(1_000));
         let has_ring = scene.gauge(cell.left(110), gauge.symbol, share, colour != usual);
         let text = if has_ring { cell.without(118).left(105) } else { cell.narrowed(6) };
         scene.text(text.lines(12, 46), Style::new(Type::Name).with(colour), gauge.value.as_str());
         scene.text(text.lines(46, 68), Style::new(Type::Tile), gauge.name.tell(language));
         if !has_ring {
-            scene.bar(text.lines(70, 76), share, Colour::AMBER);
+            scene.bar(text.lines(70, 76), share.unwrap_or_default(), Colour::AMBER);
         }
         let note = Style::new(Type::Fine).with(if gauge.is_due { Colour::AMBER } else { Colour::FAINT });
         scene.paragraph(text.lines(if has_ring { 68 } else { 80 }, 118), note, Flow::Top, gauge.note.as_str());
     }
 }
 
-/// Get the limescale.
+/// Get the water until the next descaling.
 fn lime(client: &Client, state: &State, language: Language) -> Gauge {
     let drinks = client.store().get(1_007).unwrap_or_default();
     let is_due = state.alarms.contains(Alarm::Descale);
@@ -178,15 +180,15 @@ fn lime(client: &Client, state: &State, language: Language) -> Gauge {
             .number(drinks)
             .text(if drinks == 1 { Words(" Getränk", " drink") } else { Words(" Getränken", " drinks") }.tell(language))
     } else {
-        Line::new().text(
-            if is_due { Words("jetzt fällig", "due now") } else { Words("nicht fällig", "not due") }.tell(language),
-        )
+        let text =
+            if is_due { Words("jetzt fällig", "due now") } else { Words("bis zur nächsten", "until the next one") };
+        Line::new().text(text.tell(language))
     };
-    let (value, share) = percent(client.store().get(22));
+    let (value, share) = left(client.store().get(22));
     Gauge {
         goal: Page::Ask(Function::Descaling),
         is_due,
-        name: Words("Kalk", "Limescale"),
+        name: Words("Entkalkung", "Descaling"),
         note,
         share,
         symbol: Disc::Descale,
@@ -197,14 +199,12 @@ fn lime(client: &Client, state: &State, language: Language) -> Gauge {
 /// Get the water filter.
 fn filter(client: &Client, state: &State, language: Language) -> Gauge {
     let is_due = state.alarms.contains(Alarm::Filter);
-    let note = if is_due {
-        Words("jetzt wechseln", "change it now")
-    } else if client.has_filter() {
-        Words("verbraucht", "used")
+    let (note, (value, share)) = if client.has_filter() {
+        let note = if is_due { Words("jetzt wechseln", "change it now") } else { Words("übrig", "left") };
+        (note, left(client.store().get(30)))
     } else {
-        Words("keiner eingesetzt", "none in use")
+        (Words("keiner eingesetzt", "none in use"), (none(), Some(0)))
     };
-    let (value, share) = percent(client.store().get(30));
     Gauge {
         goal: Page::Ask(Function::Filter),
         is_due,
@@ -218,20 +218,23 @@ fn filter(client: &Client, state: &State, language: Language) -> Gauge {
 
 /// Get the grounds container.
 fn grounds(client: &Client, state: &State, language: Language) -> Gauge {
-    let is_due = state.alarms.contains(Alarm::GroundsFull);
+    let is_missing = !state.switches.has_container;
+    let is_full = state.alarms.contains(Alarm::GroundsFull);
     let note = match client.store().get(21) {
-        _ if is_due => Line::new().text(Words("jetzt leeren", "empty it now").tell(language)),
-        Some(1) => Line::new().text(Words("noch 1 Portion", "1 more portion").tell(language)),
+        _ if is_missing => Line::new().text(Words("Behälter einsetzen", "insert the container").tell(language)),
+        _ if is_full => Line::new().text(Words("jetzt leeren", "empty it now").tell(language)),
+        Some(1) => Line::new().text(Words("Platz für 1 Portion", "room for 1 portion").tell(language)),
         Some(rest) => Line::new()
-            .text(Words("noch ", "").tell(language))
+            .text(Words("Platz für ", "room for ").tell(language))
             .number(rest)
-            .text(Words(" Portionen", " more portions").tell(language)),
+            .text(Words(" Portionen", " portions").tell(language)),
         None => Line::new(),
     };
-    let (value, share) = percent(client.store().get(20));
+    let (value, share) =
+        if is_missing { (Line::new().text(MISSING.tell(language)), Some(0)) } else { left(client.store().get(20)) };
     Gauge {
         goal: Page::Chore(Chore::Grounds),
-        is_due,
+        is_due: is_missing || is_full,
         name: Words("Satzbehälter", "Grounds"),
         note,
         share,
@@ -242,38 +245,40 @@ fn grounds(client: &Client, state: &State, language: Language) -> Gauge {
 
 /// Get the water tank. Between its two levels the water is only known after the
 /// tank was full.
-fn tank(state: &State, language: Language) -> Gauge {
+fn tank(client: &Client, state: &State, language: Language) -> Gauge {
     let switches = state.switches;
-    let left = u32::from(state.measures.left);
-    let is_due = !switches.has_tank || switches.is_water_low;
+    let text = |words: Words| Line::new().text(words.tell(language));
     let (value, note, share) = if !switches.has_tank {
-        (Words("fehlt", "missing"), Words("Tank einsetzen", "insert the tank"), 0)
+        (text(MISSING), Words("Tank einsetzen", "insert the tank"), Some(0))
     } else if switches.is_water_low {
-        (Words("niedrig", "low"), Words("jetzt füllen", "fill it now"), 0)
+        (text(Words("niedrig", "low")), Words("jetzt füllen", "fill it now"), Some(0))
     } else if switches.is_tank_full {
-        (Words("voll", "full"), Words::NONE, 1_000)
-    } else if left > 0 {
-        // nonzero: a constant.
-        let part = left.saturating_mul(1_000).wrapping_div(TANK);
-        (Words::NONE, Words("bis zum Nachfüllen", "until the refill"), part)
+        (text(Words("voll", "full")), Words::NONE, Some(1_000))
+    } else if state.measures.left > 0 {
+        let learned = client.store().get(TANK).map(|own| Contents::from_parameter(own.saturating_cast()));
+        let usable = |own: u16| u32::from(own.saturating_sub(Contents::RESERVE.get()));
+        let (rest, whole) = (usable(state.measures.left), usable(learned.unwrap_or_default().mean().get()));
+        let share = rest.saturating_mul(1_000).checked_div(whole);
+        let amount = Line::new().tenths(rest.wrapping_div(100), language).text(" l");
+        (amount, Words("bis zum Nachfüllen", "until the refill"), share)
     } else {
-        (Words("genug", "enough"), Words("Wasser im Tank", "water in the tank"), 0)
+        (text(Words("genug", "enough")), Words("Menge nach dem Füllen", "amount after a refill"), None)
     };
-    let amount = Line::new().tenths(left.wrapping_div(100), language).text(" l");
     Gauge {
         goal: Page::Chore(Chore::Tank),
-        is_due,
+        is_due: !switches.has_tank || switches.is_water_low,
         name: Words("Wassertank", "Water tank"),
-        note: Line::new().text(note.tell(language)),
+        note: text(note),
         share,
         symbol: Disc::Tank,
-        value: if value == Words::NONE { amount } else { Line::new().text(value.tell(language)) },
+        value,
     }
 }
 
-/// Get a value in percent with its share of 1000.
-fn percent(value: Option<u32>) -> (Line, u32) {
-    value.map_or_else(|| (none(), 0), |own| (Line::new().number(own).text(" %"), own.saturating_mul(10)))
+/// Get what a `used` value in percent leaves, with its share of 1000.
+fn left(used: Option<u32>) -> (Line, Option<u32>) {
+    let rest = used.map(|own| 100_u32.saturating_sub(own));
+    (rest.map_or_else(none, |own| Line::new().number(own).text(" %")), rest.map(|own| own.saturating_mul(10)))
 }
 
 /// Draw the cups that were made.
@@ -298,10 +303,11 @@ fn cups(client: &Client, scene: &mut Scene) {
         scene.text(area.lines(top.saturating_add(34), top.saturating_add(58)), small, name.tell(language));
     }
     rule(VIEW.lines(182, 183), scene);
+    let first = drinks::name(client, Profile::default(), scene);
     let names = [
         Words("auf Eis", "iced").tell(language),
         Words("kalt gebrüht", "cold brewed").tell(language),
-        Words("Profil 1", "Profile 1").tell(language),
+        first.as_str(),
         Words("andere", "others").tell(language),
     ];
     for (number, (name, counter)) in (0_u16..).zip(names.into_iter().zip([4_000, 8_005, 4_002, 4_003])) {

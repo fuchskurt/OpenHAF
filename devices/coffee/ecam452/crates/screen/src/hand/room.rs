@@ -297,6 +297,23 @@ const GROUNDS: Reel = Reel {
     view:   WHOLE,
 };
 
+/// Grounds container and drip tray on their way in.
+const DRAWER: &[Key] =
+    &[(0, [0, -130, 0], 0, 0), (500, [0, -130, 0], SEEN, 0), (1_000, [0, -130, 0], SEEN, 0), (2_000, [0; 3], SEEN, 0)];
+
+/// Insert the empty grounds container.
+const GROUNDS_IN: Reel = Reel {
+    pieces: &[
+        piece(parts!("m_machine"), REST),
+        piece(parts!("m_tankfull"), REST),
+        piece(parts!("m_flap"), REST),
+        piece(parts!("m_tray"), DRAWER),
+        piece(parts!("m_bin0"), DRAWER),
+    ],
+    time: 4_400,
+    ..GROUNDS
+};
+
 /// Take the brew unit out, rinse it and put it in.
 const BREW_UNIT: Reel = Reel {
     pieces: &[
@@ -563,6 +580,7 @@ pub fn draw(hand: Hand, time: u32, scene: &mut Scene) -> bool {
         Hand::Descaler => &DESCALER,
         Hand::Filter => &FILTER,
         Hand::Grounds => &GROUNDS,
+        Hand::GroundsIn => &GROUNDS_IN,
         Hand::MilkIn => &MILK_IN,
         Hand::Powder => &POWDER,
         Hand::SpoutIn => &SPOUT_IN,

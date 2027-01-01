@@ -106,7 +106,8 @@ pub struct Measures {
     pub frequency: u8,
     /// Power of the boiler in percent.
     pub heater:    u8,
-    /// Water above the low level in ml.
+    /// Water in the tank in ml with the 160 ml below the low level, 0 if it is
+    /// not known.
     pub left:      u16,
     /// Damaged blocks of the display board and damaged packets of the radio
     /// module since the start, both wrapping.

@@ -37,7 +37,7 @@ const LEFT: i32 = 20;
 
 /// Positions in edges between which the floor of the chamber lifts the coffee
 /// to the rim.
-const LIFT: [i32; 2] = [150, 45];
+const LIFT: [i32; 2] = [160, 50];
 
 /// Height of the rim above the floor in 0.01 mm.
 const RIM: i32 = 4_000;
@@ -58,7 +58,7 @@ const DOWN: i32 = -2_900;
 
 /// Times in ms from the rim on: the coffee is pushed, falls, and lies still.
 /// The arm and the floor go back until the last one.
-const THROW: [u32; 4] = [0, 320, 720, 1_200];
+const THROW: [u32; 4] = [0, 290, 610, 820];
 
 /// Pictures of the coffee that tips, and the one in which it lies still.
 const TIPS: [i32; 2] = [5, 1];
@@ -146,7 +146,9 @@ impl Unit {
         if height > 0_i32 {
             // Its lower part is behind the front of the chamber.
             let place = [0_i32, up.saturating_add(height).saturating_sub(loose)];
-            frame(part!("b_bed"), 0, place, wet, scene);
+            // It is loose until it was pressed.
+            let top = i32::from(self.bed != Bed::Ground);
+            frame(part!("b_bed"), top, place, wet, scene);
         }
         add(part!("b_skirt"), [0_i32, up], scene);
         add(part!("b_bin"), [0_i32, 0_i32], scene);
@@ -298,10 +300,10 @@ mod tests {
     use ecam_model::time::Millis;
 
     /// Move a `unit` between two positions with 110 edges in a second, and get
-    /// each of its poses.
+    /// each of its poses until the program ends 0.45 s later.
     fn travel(unit: &mut Unit, now: &mut Millis, state: State, [from, to]: [u16; 2]) -> Vec<Pose> {
         let way = from.abs_diff(to);
-        let whole = u32::from(way).strict_mul(1_000).strict_div(110).strict_add(1_500);
+        let whole = u32::from(way).strict_mul(1_000).strict_div(110).strict_add(450);
         let poses = (0..whole).step_by(20).map(|time| {
             let passed = time.strict_mul(110).strict_div(1_000).min(way.into()).saturating_cast::<u16>();
             let position = if from > to { from.strict_sub(passed) } else { from.strict_add(passed) };

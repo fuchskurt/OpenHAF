@@ -232,6 +232,8 @@ pub(crate) enum Icon {
     Energy,
     /// Water filter.
     Filter,
+    /// Grounds container.
+    Grounds,
     /// Language.
     Language,
     /// Milk container.
@@ -277,6 +279,7 @@ impl Icon {
             Self::Display => sign!("display"),
             Self::Energy => sign!("energy"),
             Self::Filter => sign!("filter"),
+            Self::Grounds => sign!("grounds"),
             Self::Language => sign!("language"),
             Self::Milk => sign!("milk"),
             Self::Module => sign!("module"),

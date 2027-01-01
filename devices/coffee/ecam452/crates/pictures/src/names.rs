@@ -47,7 +47,7 @@ pub const DRINKS: [&str; 41] = [
 ];
 
 /// Parts of the films, with the film in front if another one has such a part.
-pub const FILMS: [&str; 277] = [
+pub const FILMS: [&str; 280] = [
     "esp_empty",
     "esp_s0",
     "esp_s1",
@@ -325,6 +325,9 @@ pub const FILMS: [&str; 277] = [
     "b_puck",
     "b_head",
     "b_front",
+    "bowl_s6",
+    "bowl_s7",
+    "bowl_low",
 ];
 
 /// Fonts: weight and height in points.
@@ -368,7 +371,7 @@ pub const KEYS: [&str; 21] = [
 ];
 
 /// Small symbols as masks. From `light` to `other` they are those of the tiles.
-pub const SIGNS: [&str; 46] = [
+pub const SIGNS: [&str; 47] = [
     "back",
     "menu",
     "overview",
@@ -415,6 +418,7 @@ pub const SIGNS: [&str; 46] = [
     "descale",
     "language",
     "brightness",
+    "grounds",
 ];
 
 /// Discs of metal with a line of light.

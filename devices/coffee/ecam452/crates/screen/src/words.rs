@@ -580,6 +580,9 @@ pub const fn step(state: &State) -> Words {
         Step::Empty => Words("Wasser wird ausgeblasen", "Water is blown out"),
         Step::Finish => Words("Gleich fertig", "Nearly done"),
         Step::Grind => Words("Bohnen werden gemahlen", "Grinding the beans"),
+        Step::Heat if matches!(state.function, Function::Rinse | Function::SwitchOff) => {
+            Words("Wasser für die Spülung wird heiß", "Heating the water for the rinse")
+        },
         Step::Heat => Words("Maschine heizt auf", "Heating up"),
         Step::Infuse => Words("Kaffee quillt vor", "Coffee is soaking"),
         Step::Milk => Words("Milch fließt", "Milk is flowing"),

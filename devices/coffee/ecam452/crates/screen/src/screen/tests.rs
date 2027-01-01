@@ -87,7 +87,7 @@ impl Bench {
     /// Check that all of the page can be seen and touched.
     fn check(&self, name: &str) {
         let shapes = self.scene.shapes();
-        assert!(shapes.len() < 600, "{name} has {} shapes", shapes.len());
+        assert!(shapes.len() < 600 && !self.scene.is_full(), "{name} has {} shapes", shapes.len());
         for shape in shapes {
             let area = match *shape {
                 Shape::Fill(area, _) => area,
@@ -308,12 +308,16 @@ fn each_view_of_the_information_fits() {
         usual,
         State { measures: Measures { heater: 100, left: 860, losses: [u16::MAX; 2], ..usual.measures }, ..usual },
         State { switches: Fittings { has_tank: false, ..fittings }, ..usual },
+        State { switches: Fittings { has_container: false, ..fittings }, ..usual },
+        State { measures: Measures { left: 300, ..usual.measures }, ..usual },
         State { switches: Fittings { is_water_low: true, ..fittings }, ..usual },
         State { switches: Fittings { is_tank_full: true, ..fittings }, ..usual },
     ];
     for language in [Language::German, Language::English] {
         let mut bench = Bench::new();
         bench.speak(language);
+        // A long name gets an ellipsis.
+        bench.take(&Setting::User(Profile::default(), User::default()));
         bench.go(Page::Information);
         for (number, state) in states.into_iter().enumerate() {
             if number == 1 {
@@ -333,7 +337,13 @@ fn each_view_of_the_information_fits() {
             for part in 0_i32..6_i32 {
                 assert_eq!(bench.screen.look.at, part.strict_mul(480), "a swipe shows the next view");
                 bench.check(&format!("{language:?}, state {number}, view {part}"));
-                bench.swipe([300, 150], [150, 150]);
+                // Two views are seen while the page moves.
+                for event in [Event::Finger([300, 150]), Event::Finger([150, 150]), Event::Gone] {
+                    bench.screen.touch(bench.now, event, &bench.scene, &mut bench.client);
+                    bench.run(20);
+                    assert!(!bench.scene.is_full(), "{language:?}, state {number}, behind view {part}");
+                }
+                bench.run(1_500);
             }
             assert_eq!(bench.screen.look.at, 2_400_i32, "it stays at the last one");
             for _ in 0..5_u8 {
@@ -341,6 +351,23 @@ fn each_view_of_the_information_fits() {
             }
         }
     }
+}
+
+#[test]
+fn a_drink_that_is_ready_stays_ready() {
+    let mut bench = Bench::new();
+    let making = State { drink: Drink::new(1), function: Function::Drink, step: Step::Brew, ..ready() };
+    bench.show(making);
+    assert!(!bench.screen.look.is_served && bench.scene.action_at([60, 280]).is_some(), "it can be stopped");
+    bench.show(State { step: Step::Finish, ..making });
+    assert!(!bench.screen.look.is_served, "the milk can still follow");
+    bench.show(State { step: Step::More, ..making });
+    assert!(bench.screen.look.is_served && bench.scene.action_at([60, 280]).is_some(), "it can be closed");
+    bench.show(State { step: Step::Finish, ..making });
+    assert!(bench.screen.look.is_served && bench.scene.action_at([60, 280]).is_none(), "nothing can be stopped");
+    bench.show(State { step: Step::More, ..making });
+    bench.show(making);
+    assert!(!bench.screen.look.is_served, "more of it flows");
 }
 
 #[test]
@@ -362,6 +389,15 @@ fn the_rings_lead_to_their_care_and_back() {
         assert_eq!(bench.screen.look.page, Page::Menu, "{goal:?}");
     }
     let mut bench = Bench::new();
+    let usual = ready();
+    let missing = Fittings { has_container: false, has_tank: false, ..usual.switches };
+    bench.show(State { switches: missing, ..usual });
+    for chore in [Chore::Grounds, Chore::Tank] {
+        bench.go(Page::Chore(chore));
+        bench.run(1_000);
+        bench.check("what has to be inserted");
+    }
+    bench.show(usual);
     bench.go(Page::Care);
     bench.run(1_000);
     bench.tap(Action::Go(Page::Ask(Function::Descaling)));

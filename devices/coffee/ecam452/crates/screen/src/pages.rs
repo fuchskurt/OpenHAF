@@ -256,7 +256,7 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         Page::Blend(place) => beans::blend(look, place, client, scene),
         Page::Care => care::programs(client, scene),
         Page::Changes => changes::draw(look, client, scene),
-        Page::Chore(chore) => care::chore(look, now, chore, scene),
+        Page::Chore(chore) => care::chore(look, now, chore, client, scene),
         Page::Discard(place) => beans::discard(place, client, scene),
         Page::Drinks => drinks::draw(look, now, client, scene),
         Page::Information => information::draw(look, now, client, scene),

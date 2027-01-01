@@ -122,7 +122,7 @@ fn asked(question: Question, text: Words, state: &State) -> Option<Hand> {
         Question::PlaceCup => Hand::Cup,
         Question::TakeCup => Hand::CupAway,
         Question::Refit | Question::Refresh if !state.switches.has_tank => Hand::TankIn,
-        Question::Refit | Question::Refresh if !state.switches.has_container => Hand::Grounds,
+        Question::Refit | Question::Refresh if !state.switches.has_container => Hand::GroundsIn,
         Question::Refit if text == words::SPOUT => Hand::SpoutIn,
         Question::Refit => Hand::MilkIn,
         Question::Refresh if state.switches.is_water_low || !state.alarms.contains(Alarm::GroundsFull) => Hand::Tank,
@@ -197,8 +197,7 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let below = title(state, area, scene);
     let colour = accent(state);
     let style = Style::new(Type::State).with(colour);
-    let is_done = state.step == Step::More;
-    let text = if is_done { Words("Ist fertig", "Is ready") } else { words::step(state) };
+    let text = if look.is_served { Words("Ist fertig", "Is ready") } else { words::step(state) };
     scene.paragraph(
         area.lines(below, 124.max(below.saturating_add(28))),
         style,
@@ -208,8 +207,10 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     if let Some(share) = amounts(look, state, scene) {
         scene.bar(COLUMN.left(KEY).lines(226, 234), share, colour);
     }
-    let Some((metal, words, action)) = leave(state) else { return };
-    if is_done {
+    let is_offered = state.step == Step::More;
+    // The machine only finishes, and nothing can be stopped.
+    let Some((metal, words, action)) = leave(state).filter(|_| is_offered || !look.is_served) else { return };
+    if is_offered {
         key(KEYS.left(104), Metal::Main, Words("Fertig", "Done"), action, scene);
         round([130, KEYS.y], Sign::Plus, Action::Act(Act::More), scene);
     } else {
@@ -255,8 +256,13 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     let faint = Style::new(Type::Unit).with(Colour::FAINT);
     scene.text(COLUMN.lines(148, 184).without(width.saturating_add(8)).left(60), faint, unit);
     let small = Style::new(Type::Side).with(Colour::FAINT);
-    if state.step == Step::More {
-        scene.text(COLUMN.lines(196, 220), small, Words("Guten Genuss", "Enjoy").tell(language));
+    if look.is_served {
+        let text = if state.step == Step::More || !drink.is_some_and(Drink::has_coffee) {
+            Words("Guten Genuss", "Enjoy")
+        } else {
+            Words("Kaffeesatz wird ausgeworfen", "Throwing out the grounds")
+        };
+        scene.paragraph(COLUMN.lines(196, 250), small, Flow::Top, text.tell(language));
         return None;
     }
     // A program of the care has only its share.

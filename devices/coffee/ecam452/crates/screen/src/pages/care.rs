@@ -119,9 +119,12 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
 }
 
 /// Draw what the user does at the machine without a program.
-pub fn chore(look: &Look, now: Millis, chore: Chore, scene: &mut Scene) {
+pub fn chore(look: &Look, now: Millis, chore: Chore, client: &Client, scene: &mut Scene) {
+    let Some(state) = client.state() else { return };
     let (alarm, hand) = match chore {
+        Chore::Grounds if !state.switches.has_container => (Alarm::DrawerMissing, Hand::GroundsIn),
         Chore::Grounds => (Alarm::GroundsFull, Hand::Grounds),
+        Chore::Tank if !state.switches.has_tank => (Alarm::TankMissing, Hand::TankIn),
         Chore::Tank => (Alarm::WaterLow, Hand::Tank),
     };
     let Some((name, text)) = words::alarm(alarm) else { return };
@@ -163,15 +166,11 @@ const fn icon(alarm: Alarm) -> Option<Icon> {
         Alarm::BrewUnit | Alarm::BrewUnitMissing => Some(Icon::Unit),
         Alarm::Descale => Some(Icon::Descale),
         Alarm::Filter => Some(Icon::Filter),
+        Alarm::DrawerMissing | Alarm::GroundsFull => Some(Icon::Grounds),
         Alarm::MilkDirty => Some(Icon::Milk),
         Alarm::Module => Some(Icon::Module),
         Alarm::TankMissing | Alarm::WaterCircuit | Alarm::WaterLow => Some(Icon::Water),
-        Alarm::BoilerSensor
-        | Alarm::DrawerMissing
-        | Alarm::GroundsFull
-        | Alarm::Service
-        | Alarm::Storage
-        | Alarm::Usual => None,
+        Alarm::BoilerSensor | Alarm::Service | Alarm::Storage | Alarm::Usual => None,
     }
 }
 

@@ -232,10 +232,29 @@ def arm():
     box(-0.55, 0.55, R + 0.2, 9.0, 0.35, 0.85, CARRIER, 0.1, 0.06)
 
 
-def bed():
-    "Loose coffee. Its lower part is behind the front of the chamber"
-    g = lathe('bd', [(0, -0.4), (R - 0.02, -0.4), (R - 0.02, 1.72), (R * 0.86, 1.80), (R * 0.5, 1.93), (0, 2.0)], COFFEE, 160)
-    return g
+def bed(k):
+    "Coffee in the chamber: loose with an uneven top, and pressed. Its lower part is behind the front of the chamber"
+
+    def f():
+        if k == 1:
+            lathe('bd', [(0, -0.4), (R - 0.01, -0.4), (R - 0.01, BED - 0.05), (R - 0.06, BED), (0, BED)], COFFEE, 160)
+            return
+        g = np.random.default_rng(5)
+        wave = [(g.uniform(0.5, 3.4), g.uniform(0, 2 * pi), g.uniform(0, 2 * pi)) for _ in range(40)]
+        v, q = [], []
+        n, rows = 160, 46
+        for j in range(rows + 1):
+            r = (R - 0.01) * j / rows
+            for i in range(n):
+                x, y = r * math.cos(2 * pi * i / n), r * math.sin(2 * pi * i / n)
+                z = sum(math.sin(m * (x * math.cos(a) + y * math.sin(a)) * 1.6 + b) / (0.7 + m) for m, a, b in wave) * 0.045
+                v.append((x, y, BED - 0.20 * (r / R) ** 2 - 0.06 + z))
+        v += [(x, y, -0.4) for x, y, _ in v[-n:]]
+        for j in range(rows + 1):
+            q += [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for i in range(n)]
+        mesh('bd', v, q, COFFEE)
+
+    return f
 
 
 def fall(k):
@@ -253,12 +272,14 @@ NAMES = {
     'b_skirt': (skirt, 1, FLOOR_),
     'b_floor': (ground, 1, FLOOR_),
     'b_arm': (arm, 1, FLOOR_ + RIM_),
-    'b_bed': (bed, 1, FLOOR_),
+    'b_bed': (bed, 2, FLOOR_),
     'b_spindle': (spindle, TURNS, 0),
     'b_puck': (fall, FALL, FLOOR_),
 }
 # what throws its shadow on a part without being in its picture
-SHADE = {'b_shell': [(head, HEAD)], 'b_bed': [(chamber, FLOOR_)], 'b_floor': [(chamber, FLOOR_)], 'b_skirt': [], 'b_front': [], 'b_bin': [(front, 0)]}
+SHADE = {'b_shell': [(head, HEAD)], 'b_floor': [(chamber, FLOOR_)], 'b_skirt': [], 'b_front': [], 'b_bin': [(front, 0)]}
+# what covers a part without being in its picture
+COVER = {'b_bed': [(chamber, FLOOR_)]}
 
 
 def main(names):
@@ -267,11 +288,12 @@ def main(names):
     for n in names:
         fn, count, z = NAMES[n]
         others = []
-        for f, h in SHADE.get(n, []):
+        for f, h in SHADE.get(n, []) + COVER.get(n, []):
             b = set(sc.objects)
             up(h, f)()
             for o in set(sc.objects) - b:
-                o.visible_camera = False
+                o.visible_camera = n in COVER
+                o.is_holdout = n in COVER
                 others.append(o)
         for k in range(count):
             shotpart('b', n[2:] + (str(k) if count > 1 else ''), up(z, fn if count == 1 else fn(k)), cm)

@@ -134,7 +134,7 @@ class Ves:
         "crop: box on the display that is stored"
         x0, y0, x1, y1 = s.box
         c, a = rd(n)
-        if n[:6] in ('water_', 'bowl_f', 'bowl_s') and 'empty' not in n:
+        if n[:6] in ('water_', 'bowl_f', 'bowl_l', 'bowl_s') and 'empty' not in n:
             c = np.clip(
                 c * 1.18 + np.array((0.026, 0.050, 0.066), 'f4') * blur(np.clip(c.max(2) * 16 - 1.2, 0, 1), 1.2)[..., None], 0, 1
             )  # clear water, a little lighter and cooler than the empty glass

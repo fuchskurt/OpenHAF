@@ -11,7 +11,7 @@ use ecam_messages::{
     drink::Drink,
     recipe::{Key, Order, Profile, Size},
     request::{Act, Brew, Greeting, Outcome, Request, VERSION},
-    setting::{HARDNESS, Level, RECIPES, Setting},
+    setting::{HARDNESS, Level, RECIPES, Setting, TANK},
     state::{Function, State},
     values::Values,
 };
@@ -20,6 +20,7 @@ use ecam_model::{
     demand::Demand,
     observation::{Accessory, Inputs, Observation},
     report::{Report, Tank},
+    settings::Contents,
     time::Millis,
     units::Millilitres,
     view::View,
@@ -224,6 +225,7 @@ fn it_talks_with_the_link_of_the_power_board() {
     assert!(client.state().is_some_and(|own| own.function == Function::Ready), "the state");
     let store = client.store();
     assert!(store.hardness().is_some() && store.choices().is_some() && store.get(8_005).is_some(), "all values");
+    assert_eq!(store.get(TANK), Some(Contents::default().parameter().into()), "the content of the tank");
     assert_eq!(client.recipe(key), None, "a recipe is asked");
     client.ask(Request::Set(Setting::Hardness(Level::new(2).unwrap_or_default())));
     assert_eq!(talk(&mut client, &mut link, &mut parameters, 1_010..=1_500), [], "two requests");

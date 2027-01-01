@@ -165,6 +165,8 @@ pub(crate) struct Look {
     pub filter:    Filter,
     /// Whether the user has changed the recipe.
     pub is_edited: bool,
+    /// Whether the drink is ready, and the machine only finishes.
+    pub is_served: bool,
     /// Whether one large drink is shown, and not six small ones.
     #[cfg(feature = "surface")]
     pub is_single: bool,
@@ -570,6 +572,23 @@ impl Screen {
     /// Follow what the machine does.
     fn follow(&mut self, now: Millis, state: &State) {
         let own = Past::of(state);
+        self.look.is_served = own.function == Function::Drink
+            && match own.step {
+                Step::More => true,
+                Step::Finish | Step::Move => self.look.is_served,
+                Step::Brew
+                | Step::Descale
+                | Step::Empty
+                | Step::Grind
+                | Step::Heat
+                | Step::Infuse
+                | Step::Milk
+                | Step::None
+                | Step::Rinse
+                | Step::Store
+                | Step::Wait
+                | Step::Water => false,
+            };
         let Some(was) = self.past.replace(own) else {
             self.look.begun = now;
             return;
@@ -777,6 +796,7 @@ impl Screen {
             film: Film::NONE,
             filter: Filter::Deck(Deck::Hot),
             is_edited: false,
+            is_served: false,
             caps: Caps::Large,
             #[cfg(feature = "surface")]
             is_single: false,

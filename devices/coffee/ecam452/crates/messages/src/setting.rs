@@ -17,6 +17,8 @@ pub const TEMPERATURE: u16 = 16;
 pub const AUTO_OFF: u16 = 17;
 /// Number of the switches, which has other bits, too.
 pub const SWITCHES: u16 = 18;
+/// Number of the learned content of the tank.
+pub const TANK: u16 = 19;
 /// Number of the permission for the radio module.
 pub const RADIO: u16 = 27;
 /// Number of the active profile and beans, and of what the user wants of the

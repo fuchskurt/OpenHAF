@@ -24,6 +24,8 @@ pub enum Hand {
     Filter,
     /// Empty the grounds container.
     Grounds,
+    /// Insert the empty grounds container.
+    GroundsIn,
     /// Insert the milk container.
     MilkIn,
     /// Fill in ground coffee.

@@ -46,6 +46,12 @@ const FULL: u32 = 1_024;
 /// Time in ms in which the steam comes.
 const WARMING: u32 = 3_000;
 
+/// Stored surface of the bowl up to which its wall looks as with little water.
+const LITTLE: usize = 2;
+
+/// Stored surface of the bowl from which on its wall looks as with much water.
+const MUCH: usize = 4;
+
 /// Bytes of a vessel in the table.
 const ENTRY: usize = 430;
 
@@ -243,6 +249,8 @@ const BOWL: Vessel = Vessel {
         part!("bowl_s3"),
         part!("bowl_s4"),
         part!("bowl_s5"),
+        part!("bowl_s6"),
+        part!("bowl_s7"),
     ],
 };
 
@@ -529,6 +537,12 @@ impl Shaped {
         self.vessel.has_rim.then_some(Ellipse { axes: [width.unsigned_abs(), height.unsigned_abs()], middle: [x, y] })
     }
 
+    /// Get the share of 1024 of a stored surface.
+    fn share(&self, number: usize) -> u32 {
+        let [.., first] = PLACES;
+        self.number(number.saturating_mul(2).saturating_add(first)).unsigned_abs().into()
+    }
+
     /// Get the place where a stream lands from the middle of the surface, in
     /// points.
     fn spot(&self, number: usize) -> [i32; 2] {
@@ -650,6 +664,8 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
             let since = film.water.since.map_or(0, |begin| now.since(begin));
             room::clean(since, state.progress, scene)
         },
+        // The boiler heats for a rinse, not for a cup.
+        (Function::Rinse | Function::SwitchOff, Step::Heat) => rinse(film, 0, now, scene),
         (_, Step::Rinse) => {
             let share = if is_short(state.function) {
                 // nonzero: constants.
@@ -657,25 +673,28 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
             } else {
                 u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100)
             };
-            let Some(bowl) = Shaped::new(&BOWL, scene).filter(|own| scene.has_part(own.vessel.empty)) else {
-                return false;
-            };
-            scene.still(BOWL.empty, 0, Paint::Own(u8::MAX), u8::MAX);
-            fill(&bowl, share, Inside::Rinse, scene);
-            pour(&bowl, &RINSE, &film.water, share, now, scene);
-            steam(&bowl, share, now, 70, scene);
-            true
+            rinse(film, share, now, scene)
         },
         (Function::Descaling, Step::Descale | Step::Wait) => {
             // The solution is used up at half of the program.
             scale(state.progress.saturating_mul(2), now, scene)
         },
-        // The boiler heats for a rinse, not for a cup.
-        (Function::SwitchOff, Step::Heat) => scale(100, now, scene),
         (Function::Rinse | Function::SwitchOn, Step::Finish) | (Function::SwitchOff, _) => film.unit.draw(now, scene),
         (Function::SwitchOn, _) | (_, Step::Heat) => heat(state, now, scene),
         _ => false,
     }
+}
+
+/// Draw the bowl with a `share` of 1024 of the water of a rinse. Returns
+/// whether it is there.
+fn rinse(film: &Film, share: u32, now: Millis, scene: &mut Scene) -> bool {
+    let is_there = scene.has_part(BOWL.empty) && BOWL.surfaces.iter().all(|&part| scene.has_part(part));
+    let Some(bowl) = Shaped::new(&BOWL, scene).filter(|_| is_there) else { return false };
+    scene.still(BOWL.empty, 0, Paint::Own(u8::MAX), u8::MAX);
+    fill(&bowl, share, Inside::Rinse, scene);
+    pour(&bowl, &RINSE, &film.water, share, now, scene);
+    steam(&bowl, share, now, 70, scene);
+    true
 }
 
 /// Whether a program has one rinse, whose bowl shows its water in ml.
@@ -767,18 +786,26 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
                 body(at(stage.saturating_add(1)), Body { alpha: mixed, edge: below, feather: 4, ..plain });
             }
         },
-        Inside::Rinse | Inside::Water => {
+        Inside::Rinse => {
             let [x, y] = edge.middle;
-            let middle = [x, y.saturating_add(128)];
             let [width, height] = edge.axes;
             // The thick wall of the bowl shows the water beside its surface,
-            // too.
-            let (lower, part) = if inside == Inside::Water {
-                (Ellipse { middle, ..edge }, part!("water_full"))
-            } else {
-                (Ellipse { axes: [width.saturating_mul(2), height], middle }, part!("bowl_full"))
-            };
-            body(part, Body { edge: lower, feather: 16, ..plain });
+            // too, but only with more of it.
+            let lower = Ellipse { axes: [width.saturating_mul(2), height], middle: [x, y.saturating_add(128)] };
+            let [first, last] = [LITTLE, MUCH].map(|number| vessel.share(number));
+            let part = level.saturating_sub(first).saturating_mul(255).checked_div(last.saturating_sub(first));
+            let full = part.unwrap_or(255).min(alpha.into()).saturating_cast::<u8>();
+            if full < u8::MAX {
+                body(part!("bowl_low"), Body { edge: lower, feather: 16, ..plain });
+            }
+            if full > 0 {
+                body(part!("bowl_full"), Body { alpha: full, edge: lower, feather: 16, ..plain });
+            }
+        },
+        Inside::Water => {
+            let [x, y] = edge.middle;
+            let lower = Ellipse { middle: [x, y.saturating_add(128)], ..edge };
+            body(part!("water_full"), Body { edge: lower, feather: 16, ..plain });
         },
     }
     vessel.surface(level, alpha, veil, scene);

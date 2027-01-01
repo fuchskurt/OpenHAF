@@ -188,7 +188,7 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 | Step or question                                 | Film                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
 | Steps 3 and 11 while the brew unit moves         | [Brew unit](#brew-unit) at work                                          |
-| Step 1                                           | Empty vessel. Steam rises with the measured temperature                  |
+| Step 1                                           | Empty vessel. Steam rises with the measured temperature. Before a rinse the empty bowl |
 | Step 2                                           | Grinder                                                                  |
 | Step 4                                           | Vessel without a stream, then single drops                               |
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
@@ -198,7 +198,8 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 | Question 2, 6 with the alarm water low           | Water tank out, filled and in                                            |
 | Question 3                                       | Full water tank out, and in without water                                |
 | 6 and 9 without a tank, alarm water circuit      | Water tank in                                                            |
-| Question 6 with the alarm grounds container full, 9 without one | Tray and grounds container                                |
+| Question 6 with the alarm grounds container full | Tray and grounds container out, emptied and in                           |
+| 6 and 9 without a grounds container              | Tray and grounds container in                                            |
 | Question 7, alarm 20 and others                  | Beans, and ground coffee                                                 |
 | Question 8, and the question of the function 79  | Brew unit out, rinsed and in                                             |
 | Question 9 with another accessory                | Milk container, or water spout                                           |
@@ -217,21 +218,22 @@ is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges 
 | Function            | Step | What the state tells                     | Film                                               |
 | ------------------- | ---- | ---------------------------------------- | -------------------------------------------------- |
 | `6B` Switches off   | 3    | From where it is home, then up to the end | Brew unit, empty                                  |
-|                     | 1    | Only with a cold boiler, at most 60 s    | Coil of the boiler with bubbles                    |
+|                     | 1    | Only with a cold boiler, at most 60 s    | Empty bowl                                         |
 |                     | 8    | 25 ml, only after a coffee               | Water into a bowl                                  |
 |                     | 11   | Down to 143 edges, where it can be taken out | Brew unit, empty                               |
 | `6A` Switches on    | 3    | Home, then up to the end                 | Brew unit, empty                                   |
 |                     | 1, 8 | Boiler, then 71 ml, or 100 ml after the first filling | Cup that gets warm, water into a bowl      |
 |                     | 11   | Home                                     | Brew unit, empty                                   |
 | `01` Makes a drink  | 3    | Up after the grinder                     | Loose coffee that is pressed                       |
-|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel |
+|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel. After step 13 the page still tells that the drink is ready, and has no key |
 | `6D` Rinse          | 3, 11 | Home and up, then home                  | Brew unit, empty                                   |
+|                     | 1, 8 | Boiler, then the water                   | Empty bowl, water into it                          |
 | `79` Removal        | 3    | Home, up, and down to 143 edges          | Brew unit, empty                                   |
 
 - **Coffee:** the state does not tell whether coffee is in the chamber. The display concludes it: step 2 puts it in, and it is pressed above
   345 edges. Its height is the distance of both sieves, at most 9.5 mm once it was pressed.
-- **Way home:** between 150 and 45 edges the floor of the chamber lifts the coffee to the rim. Below 45 edges the arm pushes it out in 0.32 s, and it
-  falls for 0.4 s. It lies in the container until the machine is ready or the next coffee is ground.
+- **Way home:** between 160 and 50 edges the floor of the chamber lifts the coffee to the rim. Below 50 edges the arm pushes it out in 0.29 s, and it
+  falls for 0.32 s. All is at rest after 0.82 s. It lies in the container until the machine is ready or the next coffee is ground.
 
 ## Fonts and symbols
 
@@ -318,7 +320,7 @@ large one is what to insert.
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, a key with the tea that opens the page of its eight kinds, each with the temperature of its water, star for the favourites, large start. A pencil leads to the page with a slider for each amount. The dose goes along with the coffee in the same ratio, within the strengths 1 to 5. A key keeps a changed recipe. A pot shows the number of its cups with the amount of one |
-| Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount of the liquid that flows with a bar for its share, or the progress of a program for the care, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
+| Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount of the liquid that flows with a bar for its share, or the progress of a program for the care, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same. In the step 11 after it the drink stays ready without a key, and the page tells that the grounds are thrown out |
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Quick settings                | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
@@ -367,17 +369,18 @@ large one is what to insert.
 
 | View         | Content                                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------------------- |
-| Care         | Limescale, water filter, grounds container and water tank, each as a ring with its value. What is due is amber    |
-| Drinks       | Drinks without and with milk, hot water and milk alone with a picture. Below them iced and cold brewed ones, and the cups of the first profile and of the others |
+| Care         | What is left until the descaling, of the water filter, in the grounds container and in the water tank, each as a ring with its value. What is due or missing is amber |
+| Drinks       | Drinks without and with milk, hot water and milk alone with a picture. Below them iced and cold brewed ones, and the cups of the first profile with its name and of the others |
 | Consumption  | Water with the share for cleaning, energy of the heater with its present power, ground coffee, operating time, times switched on |
 | Cleanings    | Rinses, descalings, cleanings of the milk container, new filters, cleanings of the brew unit, brews since the last one of them |
 | Boards       | Versions of both boards, the radio module and the pictures, each with one that waits. Damaged blocks and packets, program that runs, longest time of a picture and pictures for a second. The key for new pictures |
 | Measurements | Temperature of the heater, mains, flow, thickness of the last coffee, time until switching off, temperature of the chip, last fault |
 
 - Limescale and water filter lead to the question before their program, and back from there. Grounds container and tank lead to a page with
-  the film of what the user does.
-- The ring of the tank is the water above the low level, and is full at 860 ml. After a start between both levels this water is not known. Then
-  the ring is empty, and the tank has enough.
+  the film of what the user does. Without the container or the tank the film inserts it.
+- A full ring is good, and an empty one is due or missing.
+- The ring of the tank is the water above the low level, of the learned content from the full level to the low one. After a start between both
+  levels this water is not known. Then all of the ring shines faintly, and the tank has enough.
 - The rings fill in 0.9 s when the page comes. Without pictures each is a bar.
 
 ## Words

@@ -44,7 +44,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Brew unit that moves | —                                                    | An open view of it that follows its measured position          |
 | Display in standby  | —                                                     | Time and up to 18 tiles of Home Assistant, dark after 15 s to 5 min   |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
-| Care                | —                                                     | Rings show limescale, filter, grounds and water before they are due |
+| Care                | —                                                     | Rings show what is left of filter, grounds container and water, and until the descaling |
 | Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
 | Settings            | Damage of the second copy is not noticed              | Each value is stored twice and repaired at the next start      |

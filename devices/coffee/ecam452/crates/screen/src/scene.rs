@@ -27,6 +27,9 @@ const ZONES: usize = 48;
 /// Most points between a page and its place with which its water is drawn.
 #[cfg(feature = "surface")]
 const FIXED: u16 = 36;
+/// Opacity of a ring whose share is not known.
+#[cfg(feature = "surface")]
+const FAINT: u8 = 70;
 /// Radius of a rounded corner.
 const RADIUS: u16 = 10;
 
@@ -499,7 +502,7 @@ impl Scene {
     /// Draw a line of light with its order around the middle of an area, up to
     /// a `share` of 1000. Returns whether it is there.
     #[cfg(feature = "surface")]
-    fn dial(&mut self, area: Area, parts: [Option<Part>; 2], share: u32) -> bool {
+    fn dial(&mut self, area: Area, parts: [Option<Part>; 2], share: u32, alpha: u8) -> bool {
         let [Some(part), Some(order)] = parts else { return false };
         let Some(picture) = self.album().and_then(|album| album.find(part)) else { return false };
         if !self.has(order) {
@@ -507,7 +510,7 @@ impl Scene {
         }
         let limit = share.min(1_000).wrapping_shr(2).saturating_cast();
         if limit > 0 {
-            self.add(Shape::Dial(Dial { alpha: u8::MAX, limit, order, part, place: around(area, &picture) }));
+            self.add(Shape::Dial(Dial { alpha, limit, order, part, place: around(area, &picture) }));
         }
         true
     }
@@ -556,7 +559,7 @@ impl Scene {
     /// Draw a symbol with a ring of light around it up to a `share` of 1000, in
     /// the middle of an area. Returns whether it is there.
     #[cfg(feature = "surface")]
-    pub(crate) fn gauge(&mut self, area: Area, disc: Disc, share: u32, is_pressed: bool) -> bool {
+    pub(crate) fn gauge(&mut self, area: Area, disc: Disc, share: Option<u32>, is_pressed: bool) -> bool {
         let own = const { Part::named(Family::Key, "gauge") };
         let Some(part) = own else { return false };
         let Some(picture) = self.album().and_then(|album| album.find(part)) else { return false };
@@ -564,14 +567,16 @@ impl Scene {
         let place = around(area, &picture);
         self.picture(Layer { alpha: u8::MAX, frame: 0, paint, part, place, window: None });
         let parts = const { [Part::named(Family::Key, "gauge-light"), Part::named(Family::Key, "gauge-order")] };
-        self.dial(area, parts, share);
+        // All of it shines faintly if nobody knows the share.
+        let (light, alpha) = share.map_or((1_000, FAINT), |known| (known, u8::MAX));
+        self.dial(area, parts, light, alpha);
         self.disc(area, disc, is_pressed)
     }
 
     /// Plain pages have no ring.
     #[cfg(not(feature = "surface"))]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
-    pub(crate) const fn gauge(&mut self, _area: Area, _disc: Disc, _share: u32, _is_pressed: bool) -> bool { false }
+    pub(crate) const fn gauge(&mut self, _: Area, _: Disc, _: Option<u32>, _: bool) -> bool { false }
 
     /// Whether a part is there.
     #[cfg(feature = "surface")]
@@ -592,6 +597,11 @@ impl Scene {
     #[cfg(not(feature = "surface"))]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
     pub(crate) const fn icon(&mut self, _area: Area, _icon: Icon, _colour: Colour) -> bool { false }
+
+    /// Whether there is no room for another shape, so that some can be missing.
+    #[inline]
+    #[must_use = "the number is only compared"]
+    pub const fn is_full(&self) -> bool { self.count >= SHAPES }
 
     /// Whether something is touched.
     fn is_pressed(&self, action: Action) -> bool { self.frame.pressed == Some(action) }
@@ -734,7 +744,7 @@ impl Scene {
     #[cfg(feature = "surface")]
     pub(crate) fn ring(&mut self, area: Area, percent: u8) -> bool {
         let parts = const { [Part::named(Family::Key, "ring"), Part::named(Family::Key, "ring-order")] };
-        self.dial(area, parts, u32::from(percent).saturating_mul(10))
+        self.dial(area, parts, u32::from(percent).saturating_mul(10), u8::MAX)
     }
 
     /// Plain pages have no ring.

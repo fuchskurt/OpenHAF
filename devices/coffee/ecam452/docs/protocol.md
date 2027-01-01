@@ -119,7 +119,7 @@ that gets the tag 0 says Hello. The power board forgets the Hello of a display b
 | 13    | Display board: 0 silent, 1 its loader answers, 2 its firmware answers                         |
 | 14–18 | Power of the boiler in percent, frequency of the mains in Hz, flow in 0.1 ml/s while the boiler heats it, last and expected thickness of the coffee |
 | 19–22 | Temperature and target of the boiler in 0.1 °C                                                |
-| 23–32 | Mains voltage in V, position of the brew unit, water of the pump job, water above the low level in ml, seconds until the machine turns itself off |
+| 23–32 | Mains voltage in V, position of the brew unit, water of the pump job, water in the tank in ml with the 160 ml below the low level, 0 if it is not known, seconds until the machine turns itself off |
 | 33–38 | Coffee in ml, milk in 0.1 s and water in ml of this drink. They stay until the next one starts |
 | 39–42 | Damaged blocks of the display board and damaged packets of the radio module since the start, both wrapping |
 | 43    | How often the hopper was filled up at the display since the start, wrapping                  |
@@ -274,6 +274,7 @@ These values can only be read. A pulse of the flow meter is 8/17 ml of water, an
 
 | Number     | Content                                                                                                  |
 | ---------- | -------------------------------------------------------------------------------------------------------- |
+| 19         | Learned content of the tank in ml from the full level on, with the 160 ml below the low level: number of the values in the bits 12 to 15, their sum below |
 | 20, 21     | Grounds container: content in percent, portions that still fit                                           |
 | 22, 30     | Limescale and water filter in percent                                                                    |
 | 60         | Last fault                                                                                               |

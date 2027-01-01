@@ -114,8 +114,8 @@ impl Strokes {
     }
 }
 
-/// Learned content of the tank between the full and the low level, parameter
-/// 0x13.
+/// Learned content of the tank from the full level on with its reserve,
+/// parameter 0x13.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Contents {
     /// Number of the values in the sum.
@@ -125,6 +125,9 @@ pub struct Contents {
 }
 
 impl Contents {
+    /// Water below the low level that the learned content includes.
+    pub const RESERVE: Millilitres = Millilitres::new(160);
+
     /// Create from the value of the parameter: the number in the upper four
     /// bits, the sum below.
     #[inline]

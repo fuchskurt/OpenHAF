@@ -103,18 +103,21 @@ if which == 'bowl':
     I = prof([p for p in i if p[0] > 2])
     z = 0.62
     M = 4.9
-    K = 6
-    LV = [1.6 + (M - 1.6) * k / (K - 1) for k in range(K)]
+    LV = [0.85, 1.2] + [1.6 + (M - 1.6) * k / 5 for k in range(6)]  # the floor is steep, so the first ones are closer
+    K = len(LV)
     dump(LV, I, z, [R - t, h])
     shot('bowl_empty')
     w = lit((0.80, 0.93, 1), 0.03, 0.075, (z + 3, z), keep=0.75, edge=0.55, ec=(0.55, 0.82, 1), part=0.6)
     _, ob = news(lambda: fill(I, z, M + 0.8, w))
     shot('bowl_full')
     rm(ob)
-    for k in [2, 5] if test else range(K):
+    _, ob = news(lambda: fill(I, z, LV[2], w))
+    shot('bowl_low')
+    rm(ob)
+    for k in [2, 7] if test else range(K):
         _, ob = news(lambda: fill(I, z, LV[k], w))
         shot(f'bowl_s{k}')
-        (rm(ob) if k < 5 else 0)
+        (rm(ob) if k < 7 else 0)
 if which == 'cold':
     from mathutils.bvhtree import BVHTree
 

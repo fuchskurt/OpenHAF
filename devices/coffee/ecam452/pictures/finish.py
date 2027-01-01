@@ -47,6 +47,7 @@ SIGN = dict(
     descale='lime',
     language='globe',
     brightness='sun',
+    grounds='drawer',
 )
 SIGN |= {'star-chosen': 'starf', 'bean-empty': 'bean', 'star-small': 'starf', 'jug-small': 'jug_', 'spout-small': 'tap'}
 ALL = ''.join(map(chr, range(32, 127))) + 'ÄÖÜäöüßé°–…·×−'

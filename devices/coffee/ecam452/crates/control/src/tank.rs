@@ -3,8 +3,6 @@
 use crate::rhythm::Rhythm;
 use ecam_model::{observation::Inputs, report, settings::Contents, time::Millis, units::Millilitres};
 
-/// Water below the low level that the learned content includes.
-const RESERVE: Millilitres = Millilitres::new(160);
 /// Time in milliseconds after which a missing tank counts as empty.
 const MISSING: u32 = 5_000;
 /// Time in milliseconds after a job in which its pulses still count.
@@ -42,13 +40,13 @@ impl Used {
 /// Estimate of the water.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Tank {
-    /// Learned content between both levels.
+    /// Learned content with its reserve.
     contents: Contents,
     /// Water since the level became low, `None` above it.
     drained:  Option<Used>,
     /// Rhythm of the last run and its end, while pulses still come.
     late:     Option<(Rhythm, Millis)>,
-    /// Water until the level is low.
+    /// Water with the reserve below the low level, 0 if it is not known.
     left:     Millilitres,
     /// Last moment with the tank in place.
     present:  Millis,
@@ -95,7 +93,7 @@ impl Tank {
     fn learn(&mut self) {
         if self.left > Millilitres::ZERO {
             let used = self.contents.mean().saturating_sub(self.left);
-            self.contents = self.contents.learned(used.saturating_add(RESERVE));
+            self.contents = self.contents.learned(used.saturating_add(Contents::RESERVE));
         }
         self.left = Millilitres::ZERO;
     }

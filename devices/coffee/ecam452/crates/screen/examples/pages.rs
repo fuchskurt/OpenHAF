@@ -25,7 +25,7 @@ use ecam_screen::{
     action::Key,
     client::{Client, Vitals},
     face::{POINTS, unpack},
-    scene::{Colour, HEIGHT, Scene, WIDTH},
+    scene::{Colour, HEIGHT, Scene, Shape, WIDTH},
     screen::Screen,
     touch::Event,
 };
@@ -35,6 +35,10 @@ use std::{
     io::BufWriter,
     path::PathBuf,
 };
+
+/// Touches from any page to the information.
+const INFORMATION: [Touch; 4] =
+    [Touch::Key(Key::Hot), Touch::Swipe([240, 4], [240, 150], 750), Touch::Tap(120, 280), Touch::Tap(240, 240)];
 
 /// Touches beginning with the hot drinks, each with the name of its page.
 const TOUR: [(Touch, &str); 95] = [
@@ -215,6 +219,21 @@ impl Player {
         message(request.kind() | ANSWER, request.tag(), &content)
     }
 
+    /// Whether a text from a font of the flash ends with an ellipsis.
+    fn is_cut(&self) -> bool {
+        self.scene.shapes().iter().any(|shape| {
+            let Shape::Letter(letter) = *shape else { return false };
+            let Some(font) = self.album.and_then(|album| album.find(letter.font)) else { return false };
+            let Some((&[low, high, _, _], rest)) = font.bytes.split_first_chunk::<4>() else { return false };
+            let count = u16::from_le_bytes([low, high]);
+            let begin = u32::from(count).saturating_mul(12).saturating_add(4);
+            rest.as_chunks::<12>().0.iter().take(count.into()).any(|&[first, second, _, _, _, _, _, _, place @ ..]| {
+                let offset = begin.saturating_add(u32::from_le_bytes(place));
+                u16::from_le_bytes([first, second]) == 0x2026 && offset == letter.offset
+            })
+        })
+    }
+
     /// Let the time pass with blocks of the power board.
     fn run(&mut self, millis: u32) {
         for time in (0..millis).step_by(10) {
@@ -235,7 +254,15 @@ impl Player {
     }
 
     /// Write the display into a file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the page has too many shapes or a text without room,
+    /// or if the file cannot be written.
     fn save(&self, name: &str) -> Result<(), Box<dyn Error>> {
+        if self.scene.is_full() || self.is_cut() {
+            return Err(format!("{name} has too many shapes or a text without room").into());
+        }
         let points = paint(&self.scene, self.album);
         let file = BufWriter::new(File::create(self.folder.join(name).with_extension("png"))?);
         let mut encoder = png::Encoder::new(file, WIDTH.into(), HEIGHT.into());
@@ -402,7 +429,7 @@ fn draw_demo(player: &mut Player, ready: State, language: Language) {
 }
 
 /// Show the alarms.
-fn draw_alarms(player: &mut Player, ready: State) -> Done {
+fn draw_alarms(player: &mut Player, ready: State, language: Language) -> Done {
     player.show("50-alarm", State { alarms: alarms(&[Alarm::GroundsFull]), ..ready })?;
     player.show("51-alarm-long", State { alarms: alarms(&[Alarm::Module]), ..ready })?;
     player.state = State { alarms: alarms(&ALARMS), fault: 0x29, ..ready };
@@ -412,12 +439,28 @@ fn draw_alarms(player: &mut Player, ready: State) -> Done {
         player.save(name)?;
         player.touch(Touch::Swipe([240, 280], [240, 120], 2_500));
     }
-    for touch in [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(240, 240)] {
+    for touch in INFORMATION {
         player.touch(touch);
     }
     player.state.switches.is_water_low = true;
+    for (number, values) in [(20, &[100, 0, 100][..]), (30, &[100]), (1_007, &[4])] {
+        player.send(number, values);
+    }
     player.run(1_000);
     player.save("58-information-due")?;
+    send_values(player, language);
+    let fittings = ready.switches;
+    let out = Switches { has_container: false, has_tank: false, ..fittings };
+    player.show("59-information-missing", State { switches: out, ..ready })?;
+    for (place, name) in [(Touch::Tap(80, 230), "59-chore-grounds-in"), (Touch::Tap(400, 230), "59-chore-tank-in")] {
+        player.touch(place);
+        player.run(800);
+        player.save(name)?;
+        player.touch(Touch::Tap(20, 20));
+        player.run(1_000);
+    }
+    let unknown = Measures { left: 0, ..ready.measures };
+    player.show("59-information-unknown", State { measures: unknown, ..ready })?;
     player.touch(Touch::Key(Key::Hot));
     Ok(())
 }
@@ -572,7 +615,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
     draw_films(&mut player, ready)?;
     draw_hands(&mut player, ready)?;
     draw_unit(&mut player, ready)?;
-    draw_alarms(&mut player, ready)?;
+    draw_alarms(&mut player, ready, language)?;
     draw_programs(&mut player, ready)?;
     draw_updates(&mut player, ready, language)?;
     draw_others(&mut player)
@@ -694,7 +737,7 @@ fn draw_unit(player: &mut Player, ready: State) -> Done {
         ("on-4-home", on, Step::Finish, [475, 0]),
         ("coffee-1-grind", coffee, Step::Grind, [0, 0]),
         ("coffee-2-press", coffee, Step::Move, [0, 444]),
-        ("coffee-3-drip", coffee, Step::Finish, [444, 444]),
+        ("coffee-3-more", coffee, Step::More, [444, 444]),
         ("coffee-4-home", coffee, Step::Finish, [444, 0]),
         ("removal-1-press", removal, Step::Move, [0, 475]),
         ("removal-2-park", removal, Step::Move, [475, 143]),
@@ -703,13 +746,14 @@ fn draw_unit(player: &mut Player, ready: State) -> Done {
             player.show("", ready)?;
         }
         let way = i32::from(to).saturating_sub(from.into());
-        // At least 2 s, and a little longer than the unit moves.
-        let whole = way.unsigned_abs().saturating_mul(1_000).wrapping_div(110).saturating_add(1_200).max(2_000);
+        // At least 2 s, and 0.45 s longer than the unit moves, as the program
+        // does.
+        let whole = way.unsigned_abs().saturating_mul(1_000).wrapping_div(110).saturating_add(450).max(2_000);
         for (number, time) in (0..whole).step_by(50).enumerate() {
             let passed = time.saturating_mul(110).wrapping_div(1_000).min(way.unsigned_abs()).saturating_cast();
             let position = if way < 0_i32 { from.saturating_sub(passed) } else { from.saturating_add(passed) };
             let pumped = if step == Step::Rinse { time.wrapping_div(80).saturating_cast() } else { 0 };
-            let amount = if step == Step::Finish { 40 } else { 0 };
+            let amount = if matches!(step, Step::Finish | Step::More) { 40 } else { 0 };
             let ordered = [40, 0, 0];
             let measures = Measures { coffee: amount, ordered, position, pumped, ..state.measures };
             player.state = State { measures, step, ..state };
@@ -742,9 +786,7 @@ fn draw_updates(player: &mut Player, ready: State, language: Language) -> Done {
     let waiting = [0_u8, 1, 2, 3].map(|number| if number == 1 { entry(1, 0) } else { [0; 8] });
     player.talk(&[[0xF6, 3].as_slice(), waiting.as_flattened()].concat());
     player.talk(&[0xF6, 7]);
-    for touch in
-        [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(240, 240)].into_iter().chain([(); 4].map(|()| turn))
-    {
+    for touch in INFORMATION.into_iter().chain([(); 4].map(|()| turn)) {
         player.touch(touch);
     }
     player.save("98-information-waiting")?;
@@ -843,7 +885,7 @@ fn send_values(player: &mut Player, language: Language) {
             comfort: Comfort { language, ..Comfort::default() },
             ..Choices::default()
         }),
-        Setting::User(first, User { favourites, ..User::default() }),
+        Setting::User(first, User { favourites, name: name("Anna") }),
         Setting::User(second, User { favourites, name: name("Großmütterchen") }),
         Setting::User(third, User::default()),
         Setting::User(fourth, User::default()),
@@ -860,7 +902,7 @@ fn send_values(player: &mut Player, language: Language) {
         (20, &[34, 9, 61][..]),
         (30, &[88]),
         (60, &[0x15]),
-        (1_002, &[12, 3_512_345, 9, 0, 0, 4]),
+        (1_002, &[12, 3_512_345, 9, 0, 0, 0]),
         (1_010, &[310, 0, 0, 2_204, 41]),
         (2_000, &[1_834, 2_411, 96, 33, 0]),
         (4_000, &[77, 0, 1_204, 513]),
