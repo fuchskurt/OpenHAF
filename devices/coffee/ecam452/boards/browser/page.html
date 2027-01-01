@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<!--
+ECAM452 of OpenHAF, free firmware for home appliances, under the GNU General Public License, version 3 only.
+The source is in the folder devices/coffee/ecam452 of the repository of OpenHAF.
+The font is Inter, Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter), under the
+SIL Open Font License, version 1.1: https://openfontlicense.org
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ECAM452</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink: #ece7df; --soft: #9b958c; --faint: #8d867c; --line: #ffffff14; --key: #ffffff0a; --warm: #e0a45c;
+  /* Width of the glass: the height of the window decides, but no picture is smaller than the real one. */
+  --glass: max(480px + 2.2rem, min((100vh - 13rem) * 1.5, 66rem)); --front: calc(var(--glass) + 13.7rem);
+  font: 15px/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--ink);
+  background: #0c0b0a radial-gradient(90rem 50rem at 50% -12rem, #262019, #0c0b0a 70%) no-repeat;
+  display: flex; flex-direction: column; align-items: center; gap: 1.25rem;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+}
+header { width: 100%; max-width: var(--front); display: flex; justify-content: space-between; align-items: center; }
+h1 { margin: 0; font-size: 1rem; font-weight: 500; letter-spacing: .22em; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+svg { width: 1.6em; height: 1.6em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+/* Front of the machine: display, touch keys and power key. */
+#front {
+  width: 100%; max-width: var(--front); display: grid; align-items: center; justify-items: center;
+  grid: "a glass c" 1fr "b glass d" 1fr ". power ." auto / 6rem minmax(0, 1fr) 6rem;
+  padding: 1.5rem .75rem 1rem; border-radius: 1.75rem; border: 1px solid var(--line);
+  background: linear-gradient(#1b1917, #121110 60%); box-shadow: 0 2rem 5rem -2rem #000, inset 0 1px #ffffff0d;
+}
+#glass {
+  grid-area: glass; position: relative; width: 100%; padding: 1.1rem; border-radius: 1.2rem; background: #05070b;
+  box-shadow: inset 0 0 0 1px #ffffff12; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+/* A swipe can begin a little beside the glass. */
+#glass::before { content: ""; position: absolute; inset: -1.1rem; touch-action: none; }
+.touch, #power { position: relative; }
+canvas { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 3px; transition: opacity .3s linear; pointer-events: none; }
+#message { display: grid; place-content: center; text-align: center; aspect-ratio: 3 / 2; padding: 10%; color: var(--soft); }
+#message[hidden], canvas[hidden] { display: none; }
+.touch { display: grid; justify-items: center; gap: .5rem; padding: 1rem .5rem; width: 100%; color: var(--faint); font-size: .8rem; transition: color .3s; touch-action: none; }
+.touch svg { width: 2.1rem; height: 2.1rem; }
+.touch:active { color: var(--soft); }
+.touch.lit { color: #fff; }
+.touch.lit svg { filter: drop-shadow(0 0 .5rem #ffffff80); }
+#power { grid-area: power; margin-top: .9rem; width: 3rem; height: 3rem; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--key); color: var(--soft); transition: color .3s, box-shadow .3s; }
+#power.on { color: var(--warm); box-shadow: 0 0 1.2rem -.3rem var(--warm); }
+#power.new { animation: call 2.4s ease-in-out infinite; }
+@keyframes call { 50% { color: #fff; box-shadow: 0 0 1.4rem -.2rem #ffffff90; } }
+@media (prefers-reduced-motion: reduce) { #power.new { animation: none; color: #fff; } }
+
+/* What somebody does at the machine. */
+#hands { width: 100%; max-width: var(--front); display: grid; gap: .75rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+section { grid-column: span 4; padding: .9rem 1rem 1rem; border-radius: 1.1rem; border: 1px solid var(--line); background: #151412; display: flex; flex-direction: column; gap: .7rem; }
+section.wide { grid-column: span 6; }
+section.wide ~ section { grid-column: span 3; }
+h2 { margin: 0; font-size: .8rem; font-weight: 500; color: var(--soft); display: flex; justify-content: space-between; }
+h2 output { font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: .4rem; margin-top: auto; }
+.row button { flex: 1 1 auto; min-height: 2.6rem; padding: .35rem; border-radius: .7rem; background: var(--key); color: var(--soft); transition: background .2s, color .2s; font-size: .88rem; }
+.row button:hover { color: var(--ink); }
+.row button[aria-pressed=true], .row button.chosen { background: #ffffff1f; color: var(--ink); }
+.row button.out { background: #e0a45c26; color: var(--warm); }
+.row button:disabled { opacity: .35; cursor: default; }
+#accessories { display: grid; grid-template-columns: repeat(4, 1fr); }
+#accessories button { display: grid; justify-items: center; gap: .2rem; padding: .55rem .25rem; font-size: .78rem; }
+#page { display: flex; align-items: center; gap: .25rem; font-size: .8rem; }
+#page button { min-width: 2.4rem; min-height: 2.4rem; display: grid; place-items: center; color: var(--faint); transition: color .2s; }
+#page button[aria-pressed=true], #page #reset { color: var(--ink); }
+#page button:hover { color: #fff; }
+
+@media (max-width: 60rem) { section.wide { grid-column: span 12; } section.wide ~ section { grid-column: span 6; } }
+@media (min-width: 67rem) {
+  body { display: grid; grid: "head head" auto "front hands" 1fr / minmax(0, var(--front)) 21rem; justify-content: center; align-items: start; justify-items: stretch; }
+  header { grid-area: head; max-width: none; }
+  #hands { align-content: start; }
+  section { grid-column: span 6; }
+  section.full, section.wide, section.wide ~ section { grid-column: span 12; }
+  #accessories { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 44rem) {
+  body { padding-inline: .6rem; gap: .75rem; }
+  header { padding-inline: .4rem; }
+  #front { grid: "glass glass glass glass" auto "a b c d" auto "power power power power" auto / 1fr 1fr 1fr 1fr; padding: .6rem .6rem .9rem; border-radius: 1.4rem; }
+  #glass { padding: .7rem; border-radius: .95rem; }
+  .touch { padding: .9rem .1rem .6rem; }
+  #power { margin-top: .4rem; }
+  section { grid-column: span 6; padding: .75rem .8rem .8rem; }
+  section.full { grid-column: span 12; }
+}
+@media (max-width: 24rem) {
+  section.wide ~ section { grid-column: span 12; }
+  #accessories { grid-template-columns: 1fr 1fr; }
+  .row { gap: .3rem; }
+  .row button { padding-inline: .15rem; font-size: .78rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>ECAM452</h1>
+  <div id="page">
+    <button id="sound" data-label="sound"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg></button>
+    <button id="reset" data-label="reset"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-4.9L5 9M5 4.5V9h4.5"/></svg></button>
+    <button data-language="en">EN</button><button data-language="de">DE</button>
+  </div>
+</header>
+<main id="front">
+  <div id="glass"><div id="message"></div><canvas hidden></canvas></div>
+  <button class="touch" data-key="0" style="grid-area: a"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1.3 12.5H7.3zM5 8l1-3h12l1 3M6.6 13h10.8"/></svg><span data-text="toGo"></span></button>
+  <button class="touch" data-key="1" style="grid-area: b"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.500M4 11l3.4-.9L6.5 6.700M20 13l-3.4.9.9 3.400M4 13l3.4.9-.9 3.400M20 11l-3.4-.9.9-3.4"/></svg><span data-text="cold"></span></button>
+  <button class="touch" data-key="2" style="grid-area: c"><svg viewBox="0 0 24 24"><path d="M4 11h13v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 12h1.500a2.5 2.5 0 0 1 0 5H16.600M8 8c-1.2-1.5 1.2-2.5 0-4.500M12.5 8c-1.2-1.5 1.2-2.5 0-4.5"/></svg><span data-text="hot"></span></button>
+  <button class="touch" data-key="3" style="grid-area: d"><svg viewBox="0 0 24 24"><path d="M12 20S4 15.3 4 9.500A4.3 4.3 0 0 1 12 7.300a4.3 4.3 0 0 1 8 2.200C20 15.3 12 20 12 20z"/></svg><span data-text="favourites"></span></button>
+  <button id="power" class="new" data-label="power"><svg viewBox="0 0 24 24"><path d="M12 4v8M7.5 6.800a7 7 0 1 0 9 0"/></svg></button>
+</main>
+<div id="hands">
+  <section class="full">
+    <h2><span data-text="tank"></span><output id="water"></output></h2>
+    <div class="row"><button id="tank"></button><button id="fill" data-text="fill"></button><button id="drain" data-text="empty"></button></div>
+  </section>
+  <section>
+    <h2 data-text="grounds"></h2>
+    <div class="row"><button id="grounds"></button></div>
+  </section>
+  <section>
+    <h2 data-text="beans"></h2>
+    <div class="row"><button id="beans"></button></div>
+  </section>
+  <section class="wide">
+    <h2 data-text="accessory"></h2>
+    <div class="row" id="accessories">
+      <button data-accessory="0"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg><span data-text="none"></span></button>
+      <button data-accessory="1"><svg viewBox="0 0 24 24"><path d="M5 5h9a4 4 0 0 1 4 4v3h-4V9.500H5zM16 15.500v1M16 19v1.5"/></svg><span data-text="spout"></span></button>
+      <button data-accessory="2"><svg viewBox="0 0 24 24"><path d="M6 9h12v11H6zM8 9V6h8v3M6 13.500c2-1.5 4 1.5 6 0s4 1.5 6 0M10.5 3.500v-1M13.5 3.500v-1"/></svg><span data-text="hotMilk"></span></button>
+      <button data-accessory="3"><svg viewBox="0 0 24 24"><path d="M6 9h12v11H6zM8 9V6h8v3M6 13.500c2-1.5 4 1.5 6 0s4 1.5 6 0M12 2v2.500M10.9 2.600l2.2 1.300M13.1 2.600l-2.2 1.3"/></svg><span data-text="coldMilk"></span></button>
+    </div>
+  </section>
+  <section>
+    <h2 data-text="container"></h2>
+    <div class="row" id="positions"><button data-position="0" data-text="milk"></button><button data-position="1" data-text="clean"></button></div>
+  </section>
+  <section>
+    <h2 data-text="time"></h2>
+    <div class="row" id="paces"><button data-pace="1">1×</button><button data-pace="5">5×</button><button data-pace="20">20×</button></div>
+  </section>
+</div>
+<script type="text/plain" id="program">{{program}}</script>
+<script type="text/plain" id="pictures">{{pictures}}</script>
+<script>
+"use strict";
+const $ = (name) => document.getElementById(name);
+const all = (selector) => [...document.querySelectorAll(selector)];
+
+/* Texts of the page: English and German. */
+const TEXTS = {
+  toGo: ["To go", "To go"], cold: ["Cold", "Kalt"], hot: ["Hot", "Heiß"], favourites: ["Favourites", "Favoriten"],
+  power: ["Power", "Ein und aus"], tank: ["Water tank", "Wassertank"], fill: ["Fill", "Füllen"],
+  grounds: ["Grounds container", "Satzbehälter"], beans: ["Beans", "Bohnen"], accessory: ["Accessory", "Zubehör"],
+  none: ["None", "Keines"], spout: ["Hot water", "Heißwasser"], hotMilk: ["Hot milk", "Heiße Milch"], coldMilk: ["Cold milk", "Kalte Milch"],
+  container: ["Milk container", "Milchbehälter"], milk: ["Milk", "Milch"], clean: ["Clean", "Reinigen"],
+  time: ["Time", "Zeit"], sound: ["Sound", "Ton"], reset: ["Restart", "Neu starten"],
+  stopped: ["The simulation has stopped. Restart loads the page again.", "Die Simulation ist stehen geblieben. Neu starten lädt die Seite noch einmal."],
+  takeOut: ["Take out", "Herausnehmen"], putIn: ["Put in", "Einsetzen"], empty: ["Empty", "Leeren"],
+};
+/* Numbers of `act` in exports.rs. */
+const ACT = { power: 0, takeTank: 1, putTank: 2, fillTank: 3, takeGrounds: 4, putGrounds: 5, emptyBeans: 6, fillBeans: 7, accessory: 8, cleaning: 12, drainTank: 14 };
+const [WIDTH, HEIGHT] = [480, 320];
+
+const keep = {
+  get(name) { try { return localStorage.getItem("ecam452." + name); } catch { return null; } },
+  set(name, value) { try { localStorage.setItem("ecam452." + name, value); } catch { /* The choice lasts as long as the page. */ } },
+};
+
+const fresh = () => ({ accessory: 2, cleaning: false, hasBeans: true, hasGrounds: true, hasTank: true });
+let machine = fresh();
+let language = keep.get("language") ?? ((navigator.language ?? "").startsWith("de") ? "de" : "en");
+let hasSound = keep.get("sound") !== "off";
+let pace = 1;
+let wasm = null;
+let hasFailed = false;
+
+const say = (name) => TEXTS[name][language === "de" ? 1 : 0];
+
+/* Show what is chosen. */
+function show() {
+  document.documentElement.lang = language;
+  for (const own of all("[data-text]")) own.textContent = say(own.dataset.text);
+  for (const own of all("[data-label]")) own.ariaLabel = say(own.dataset.label);
+  const mark = (selector, is) => { for (const own of all(selector)) own.setAttribute("aria-pressed", is(own.dataset)); };
+  mark("[data-language]", (own) => own.language === language);
+  mark("[data-pace]", (own) => Number(own.pace) === pace);
+  mark("[data-accessory]", (own) => Number(own.accessory) === machine.accessory);
+  const hasMilk = machine.accessory >= 2;
+  mark("[data-position]", (own) => hasMilk && Boolean(Number(own.position)) === machine.cleaning);
+  for (const own of all("[data-position]")) own.disabled = !hasMilk;
+  $("sound").setAttribute("aria-pressed", hasSound);
+  for (const [name, isIn, out] of [["tank", machine.hasTank, "takeOut"], ["grounds", machine.hasGrounds, "takeOut"], ["beans", machine.hasBeans, "empty"]]) {
+    $(name).textContent = say(isIn ? out : name === "beans" ? "fill" : "putIn");
+    $(name).classList.toggle("out", !isIn);
+  }
+}
+
+/* Change something at the machine. */
+function change(part, number) {
+  Object.assign(machine, part);
+  wasm?.act(number);
+  show();
+}
+const fit = (accessory, cleaning) =>
+  change({ accessory, cleaning }, cleaning ? ACT.cleaning + accessory - 2 : ACT.accessory + accessory);
+
+$("tank").onclick = () => change({ hasTank: !machine.hasTank }, machine.hasTank ? ACT.takeTank : ACT.putTank);
+$("fill").onclick = () => change({}, ACT.fillTank);
+$("drain").onclick = () => change({}, ACT.drainTank);
+$("grounds").onclick = () => change({ hasGrounds: !machine.hasGrounds }, machine.hasGrounds ? ACT.takeGrounds : ACT.putGrounds);
+$("beans").onclick = () => change({ hasBeans: !machine.hasBeans }, machine.hasBeans ? ACT.emptyBeans : ACT.fillBeans);
+$("power").onclick = () => { $("power").classList.remove("new"); change({}, ACT.power); };
+$("sound").onclick = () => { hasSound = !hasSound; keep.set("sound", hasSound ? "on" : "off"); show(); };
+$("reset").onclick = () => { if (hasFailed) location.reload(); else if (wasm) { start(); show(); } };
+for (const own of all("[data-accessory]")) own.onclick = () => fit(Number(own.dataset.accessory), false);
+for (const own of all("[data-position]")) own.onclick = () => fit(machine.accessory, own.dataset.position === "1");
+for (const own of all("[data-pace]")) own.onclick = () => { pace = Number(own.dataset.pace); show(); };
+for (const own of all("[data-language]")) own.onclick = () => { language = own.dataset.language; keep.set("language", language); show(); };
+for (const own of all("[data-key]")) {
+  own.onpointerdown = () => wasm?.key(Number(own.dataset.key));
+  own.onkeydown = (event) => { if (!event.repeat && (event.key === "Enter" || event.key === " ")) wasm?.key(Number(own.dataset.key)); };
+}
+
+/* The first finger on the glass. One beside the display is at its edge, so that a swipe can begin there. */
+const canvas = document.querySelector("canvas");
+const glass = $("glass");
+let finger = null;
+function touch(event) {
+  const area = canvas.getBoundingClientRect();
+  const place = (at, from, size, most) => Math.min(most - 1, Math.max(0, Math.floor((at - from) / size * most)));
+  wasm.finger(place(event.clientX, area.left, area.width, WIDTH), place(event.clientY, area.top, area.height, HEIGHT));
+}
+glass.onpointerdown = (event) => {
+  if (!wasm || finger !== null || event.button !== 0) return;
+  event.preventDefault();
+  finger = event.pointerId;
+  glass.setPointerCapture(finger);
+  touch(event);
+};
+glass.onpointermove = (event) => { if (event.pointerId === finger) touch(event); };
+glass.onpointerup = (event) => { if (event.pointerId === finger) { touch(event); finger = null; wasm.release(); } };
+glass.onpointercancel = glass.onlostpointercapture = (event) => { if (event.pointerId === finger) { finger = null; wasm.lose(); } };
+glass.oncontextmenu = (event) => event.preventDefault();
+
+/* Tones as the buzzer makes them, which begin and end softly. */
+let audio = null;
+function wake() { audio ??= window.AudioContext ? new AudioContext() : null; audio?.resume(); }
+// A finger counts as a wish of the user only at its end.
+for (const name of ["pointerdown", "pointerup", "keydown"]) addEventListener(name, wake, true);
+function play(count) {
+  if (!hasSound || audio?.state !== "running") return;
+  const level = wasm.is_soft() ? 0.012 : 0.05;
+  let at = audio.currentTime + 0.005;
+  for (let number = 0; number < count; number += 1) {
+    const note = wasm.note(number);
+    const [hertz, time] = [note >>> 16, (note & 0xFFFF) / 1000];
+    if (hertz > 0) {
+      const tone = new OscillatorNode(audio, { type: "square", frequency: hertz });
+      const gain = new GainNode(audio, { gain: 0 });
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(level, at + Math.min(0.006, time / 2));
+      gain.gain.setValueAtTime(level, at + Math.max(time / 2, time - 0.04));
+      gain.gain.linearRampToValueAtTime(0, at + time);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + time);
+    }
+    at += time;
+  }
+}
+
+/* Pictures of the display, in the size of the glass. */
+const small = document.createElement("canvas");
+[small.width, small.height] = [WIDTH, HEIGHT];
+const points = small.getContext("2d");
+const view = canvas.getContext("2d");
+function paint() {
+  view.imageSmoothingEnabled = true;
+  view.imageSmoothingQuality = "high";
+  view.drawImage(small, 0, 0, canvas.width, canvas.height);
+}
+new ResizeObserver(() => {
+  const ratio = window.devicePixelRatio || 1;
+  const size = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
+  if (size[0] > 0 && (canvas.width !== size[0] || canvas.height !== size[1])) {
+    [canvas.width, canvas.height] = size;
+    paint();
+  }
+}).observe(canvas);
+
+const clock = (now = new Date()) =>
+  [now.getHours() * 60 + now.getMinutes(), (now.getDay() + 6) % 7, now.getDate(), now.getMonth() + 1];
+
+let [last, rest, second] = [0, 0, 0];
+const shown = {};
+/* Do something only for another value. */
+function follow(name, value, work) { if (shown[name] !== value) { shown[name] = value; work(value); } }
+
+/* Let the time since the last picture pass. Nothing calls it while the page is hidden. */
+function step(now) {
+  if (hasFailed) return;
+  requestAnimationFrame(step);
+  const passed = now - last;
+  // Most displays have 60 to 144 pictures a second, and every second one of 120 is enough.
+  if (passed < 10) return;
+  last = now;
+  rest += Math.min(passed, 100);
+  const millis = Math.floor(rest);
+  rest -= millis;
+  if (now - second >= 1000) { second = now; wasm.set_clock(...clock()); }
+  wasm.run(millis, pace);
+  if (wasm.draw()) {
+    const bytes = new Uint8ClampedArray(wasm.memory.buffer, wasm.points(), WIDTH * HEIGHT * 4);
+    points.putImageData(new ImageData(bytes, WIDTH, HEIGHT), 0, 0);
+    paint();
+  }
+  const count = wasm.listen();
+  if (count > 0) play(count);
+  // The eye sees half of the light as three quarters of it.
+  follow("light", wasm.light(), (light) => { canvas.style.opacity = (light / 100) ** 0.45; });
+  follow("lit", wasm.lit(), (lit) => { for (const own of all("[data-key]")) own.classList.toggle("lit", Number(own.dataset.key) === lit); });
+  follow("on", wasm.is_on(), (isOn) => $("power").classList.toggle("on", Boolean(isOn)));
+  follow("water", Math.round(wasm.water() / 10) * 10, (water) => { $("water").textContent = water + " ml"; });
+}
+
+/* Start display and machine with the language of the page. */
+function start() {
+  machine = fresh();
+  wasm.start(language === "de" ? 0 : 1, ...clock());
+  wasm.act(ACT.accessory + machine.accessory);
+}
+
+/* Get the bytes of an element with base64, which is not needed any more. */
+function unpack(name) {
+  const text = atob($(name).textContent);
+  $(name).remove();
+  const bytes = new Uint8Array(text.length);
+  for (let place = 0; place < text.length; place += 1) bytes[place] = text.charCodeAt(place);
+  return bytes;
+}
+
+/* Call the program until it fails once, and tell it then. */
+const guarded = (work) => (...values) => {
+  if (hasFailed) return 0;
+  try { return work(...values); } catch (error) {
+    hasFailed = true;
+    console.error(error);
+    canvas.hidden = true;
+    $("message").hidden = false;
+    $("message").textContent = say("stopped");
+    return 0;
+  }
+};
+
+async function load() {
+  const program = await WebAssembly.instantiate(unpack("program"));
+  const own = program.instance.exports;
+  const pictures = unpack("pictures");
+  // The room can move the memory, so the place comes first.
+  const place = own.room(pictures.length);
+  new Uint8Array(own.memory.buffer, place, pictures.length).set(pictures);
+  if (!own.open()) throw new Error("The pictures in this file are damaged.");
+  wasm = { memory: own.memory };
+  for (const [name, work] of Object.entries(own)) if (typeof work === "function") wasm[name] = guarded(work);
+  start();
+  if (hasFailed) return;
+  $("message").hidden = true;
+  canvas.hidden = false;
+  requestAnimationFrame(step);
+}
+
+show();
+// The page is there before the program.
+setTimeout(() => load().catch((error) => {
+  console.error(error);
+  $("message").textContent = !window.WebAssembly || error instanceof WebAssembly.CompileError
+    ? "The firmware runs as WebAssembly, which is not allowed here. Save this file and open it in a browser."
+    : String(error.message ?? error);
+}), 30);
+</script>
+</body>
+</html>

@@ -373,7 +373,7 @@ pub const KEYS: [&str; 21] = [
 ];
 
 /// Small symbols as masks. From `light` to `other` they are those of the tiles.
-pub const SIGNS: [&str; 47] = [
+pub const SIGNS: [&str; 53] = [
     "back",
     "menu",
     "overview",
@@ -421,6 +421,12 @@ pub const SIGNS: [&str; 47] = [
     "language",
     "brightness",
     "grounds",
+    "weather-partly",
+    "weather-cloud",
+    "weather-rain",
+    "weather-snow",
+    "weather-fog",
+    "weather-storm",
 ];
 
 /// Discs of metal with a line of light.

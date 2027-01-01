@@ -7,6 +7,7 @@ page is a list of areas and masks, which the DMA2D of the display board draws.
 | -------- | ------------------------------------------------------------------------------------------------ |
 | `action` | Keys beside the display, pages and what a touch does                                             |
 | `advice` | Advice for beans from the time and the taste of a test espresso, feature `surface`               |
+| `boxes`  | Parts of a picture that differ from the one before, feature `surface`                            |
 | `brew`   | Brew unit that follows its measured position, feature `surface`                                  |
 | `camera` | Movement from one film to the next one through the machine, feature `surface`                     |
 | `client` | Talk with the power board and the radio module: Hello, requests, state, changed values, tiles and news |

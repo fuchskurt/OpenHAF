@@ -15,6 +15,10 @@ display-image = ["build", "--release", "--config=profile.release.panic='immediat
 display-firmware = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=optimize_for_size,compiler-builtins-mem", "--package=ecam452-display", "--bin=ecam452-firmware", "--target=thumbv7em-none-eabi"]
 display-surface = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "--config=profile.release.package.ecam-pictures.opt-level=3", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-display", "--bin=ecam452-surface", "--features=surface", "--target=thumbv7em-none-eabi"]
 display-install = ["build", "--release", "--config=profile.release.opt-level='s'", "--package=ecam452-display-install", "--target=thumbv7em-none-eabi"]
+# `cargo browser` builds the program for the page in a browser, which has no
+# `immediate-abort`, as the standard library comes as it is. The page is public,
+# so that the program has no folders of the computer that builds it.
+browser = ["build", "--release", "--config=profile.release.trim-paths='all'", "--config=profile.release.strip=true", "--config=profile.release.panic='abort'", "--config=profile.release.opt-level=3", "--package=ecam452-browser", "--target=wasm32-unknown-unknown"]
 # `cargo binary <flash.bin> <firmware.update>` builds loader and firmware, and
 # writes the content of the flash and the file for an update.
 binary = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--"]
@@ -23,6 +27,9 @@ binary = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml"
 # <installer.elf>` its loader and the program that installs it.
 display-binary = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--display"]
 display-installer = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--display-install"]
+# `cargo display-page <display.html> <pictures.update>` builds the program for
+# a browser, and writes the page with it and the pictures.
+display-page = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--browser"]
 # `cargo original <original-flash.bin>` checks a dump of the original firmware.
 original = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--original"]
 

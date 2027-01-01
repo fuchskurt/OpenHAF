@@ -31,6 +31,7 @@ use ecam_model::{
     units::{Level, Volts},
     view::View,
 };
+use ecam_protocol::machine;
 use ecam_session::{Events, Session};
 use ecam_settings::writer::Access;
 
@@ -48,6 +49,8 @@ const SETTLING: u32 = 120;
 const COMMANDS: usize = 4;
 /// Most changes that wait for the EEPROM.
 const RECORDS: usize = 16;
+/// Cause of the reset after the supply came, in the register CSR2.
+const POWER: u32 = 0x0800_0000;
 
 /// What the control asks of the loads.
 #[derive(Clone, Copy, Debug, Default)]
@@ -80,9 +83,13 @@ struct Measured {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Snapshot {
     /// What the program asks of the actuators.
-    pub demand: Demand,
+    pub demand:      Demand,
+    /// Measurements.
+    pub observation: Observation,
+    /// What the actuators report.
+    pub report:      Report,
     /// State for the other boards.
-    pub view:   View,
+    pub view:        View,
 }
 
 /// First steps of the tasks in ms.
@@ -106,7 +113,7 @@ struct Power {
     /// Judge of the zero crossings.
     half_waves: HalfWaves,
     /// Time of the last edge in µs.
-    last:       u32,
+    last:       u64,
     /// Loads that are on.
     switched:   Switched,
     /// Patterns of the triacs.
@@ -219,7 +226,7 @@ impl Board {
         let (outputs, report) = self.machinery.step(now, &observation, &demand, wires.fault);
         self.report = report;
         wires.asked = Fresh::new(now, Asked { heat: demand.heat, outputs });
-        wires.snapshot = Snapshot { demand, view };
+        wires.snapshot = Snapshot { demand, observation, report, view };
         self.keep();
     }
 
@@ -240,10 +247,10 @@ impl Board {
     }
 
     /// Handle a zero crossing in µs since the start.
-    pub fn cross(&mut self, at: u32, is_high: bool) {
+    pub fn cross(&mut self, at: u64, is_high: bool) {
         let interval = at.saturating_sub(self.power.last).saturating_cast();
         self.power.last = at;
-        let now = Millis::new(at.wrapping_div(1_000).into());
+        let now = Millis::new(at.wrapping_div(1_000));
         if self.power.half_waves.judge(now, Edge { interval, is_high }).is_none() {
             return;
         }
@@ -290,7 +297,7 @@ impl Board {
     pub fn is_converting(&self, now: Millis) -> bool { is_due(now, self.phases.converter, PACE) }
 
     /// Whether the auxiliary supply is steady.
-    pub fn is_supplied(&self, now: Millis) -> bool { self.wires.supplied.is_steady(now) }
+    pub const fn is_supplied(&self, now: Millis) -> bool { self.wires.supplied.is_steady(now) }
 
     /// Hand the changes of the program and of the mechanics over to the EEPROM.
     fn keep(&mut self) {
@@ -309,6 +316,23 @@ impl Board {
 
     /// Get the levels of the pins.
     pub const fn loads(&self) -> &Loads { &self.loads }
+
+    /// Get the state for the messages.
+    pub fn machine(&self) -> machine::Machine<'_> {
+        let wires = &self.wires;
+        machine::Machine {
+            board:       machine::Board {
+                boiler:      wires.boiler.map_or(0, |sample| sample.reading.get()),
+                is_supplied: wires.supplied != Auxiliary::Off,
+                reset:       POWER,
+                valves:      wires.switched.valves,
+            },
+            demand:      &wires.snapshot.demand,
+            observation: &wires.snapshot.observation,
+            report:      &wires.snapshot.report,
+            view:        &wires.snapshot.view,
+        }
+    }
 
     /// Whether the guard and the control allow a pulse of the heater.
     pub fn may_heat(&self, now: Millis) -> bool {

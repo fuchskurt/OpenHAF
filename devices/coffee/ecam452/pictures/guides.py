@@ -12,6 +12,9 @@ lerp = lambda a, b, q: tuple(x + (y - x) * q for x, y in zip(a, b))
 mv = lambda t, a, b: ease((t - a) / (b - a))
 
 
+depth = lambda Z: np.where(Z > 900, 255, np.floor(np.clip((Z + 38) * 3.0, 0, 254)))  # as stored: one byte
+
+
 class Part:
     def __init__(s, f, v, n, z=True):
         d = np.load(f'care/{v}_{n}.npz')
@@ -33,12 +36,22 @@ class Part:
             k = np.where(s.Z > 900, ss(479, 436, X), k)
             c = c * k[..., None]
             a = np.where(s.Z > 900, a * k, np.maximum(a * ss(0, 0.5, k), c.max(2)))
+        if (v, n) == ('z', 'unit'):  # the machine hides a part of it in all films, so it needs no depth over the machine
+            m = Part(f, v, 'machine')
+            X, Y = s.x + np.arange(a.shape[1]) - m.x, s.y + np.arange(a.shape[0]) - m.y
+            near = np.full(a.shape, 255.0)
+            y, x = ((q >= 0) & (q < l) for q, l in zip((Y, X), m.a.shape))
+            k = np.ix_(Y[y], X[x])
+            near[np.ix_(y, x)] = np.where(m.a[k] > 127 / 255, depth(m.Z)[k], 255)
+            own = depth(s.Z)
+            a = a * ((own <= near + 2) | (own == near))
+            c = c * (a > 0)[..., None]
         q = l8(f, f'{v}_{n}', np.dstack([c, a]), (s.x, s.y))
         s.c = q[..., :3] * 255
         s.a = q[..., 3]
         s.Z = np.where(s.Z > 900, s.Z, np.round((np.clip(s.Z, -38, 46) + 38) * 3.0) / 3.0 - 38)  # as stored: one byte
         if z:
-            put(f, f'{v}_{n}_tiefe', 'depth', np.where(s.Z > 900, 255, np.clip((s.Z + 38) * 3.0, 0, 254)).astype('u1'), (s.x, s.y))
+            put(f, f'{v}_{n}_tiefe', 'depth', depth(s.Z).astype('u1'), (s.x, s.y))
 
 
 EW = ss(479, 440, np.arange(480) + 0.5).astype('f4')  # no part reaches the edge of the display

@@ -107,7 +107,7 @@ impl Machine {
     pub const fn boiler(&self) -> Temperature { self.boiler.body() }
 
     /// Start a half wave of the mains with the `loads` that are on.
-    pub fn cross(&mut self, now: u32, loads: &Loads, defects: &[Defect]) {
+    pub fn cross(&mut self, now: u64, loads: &Loads, defects: &[Defect]) {
         self.currents = Currents::default();
         self.feed(now, loads, defects);
     }
@@ -120,7 +120,7 @@ impl Machine {
 
     /// Let the triacs conduct whose gates are on. They conduct until the next
     /// zero crossing.
-    pub fn feed(&mut self, now: u32, loads: &Loads, defects: &[Defect]) {
+    pub fn feed(&mut self, now: u64, loads: &Loads, defects: &[Defect]) {
         if defects.contains(&Defect::MainsLost) {
             self.currents = Currents::default();
             return;
@@ -140,6 +140,9 @@ impl Machine {
 
     /// Whether there is little water in the tank.
     pub const fn is_low(&self) -> bool { self.water.is_low() }
+
+    /// Get the content of the tank in ml.
+    pub const fn left(&self) -> i64 { self.water.left() }
 
     /// Get the levels of the slow inputs. A missing tank gives 50 Hz.
     pub fn levels(&self, now: u32, defects: &[Defect]) -> Levels {
@@ -220,7 +223,7 @@ impl Machine {
             (false, false) | (true, true) => None,
         };
         self.unit.step(way, has(Defect::Blocked));
-        if grinder {
+        if grinder && !has(Defect::BeansEmpty) {
             self.unit.add(self.model.grinding);
         }
         let resistance =

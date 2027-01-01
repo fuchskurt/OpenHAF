@@ -128,10 +128,10 @@ The table `vessels` has 430 bytes for each vessel, in the order `esp`, `cap` wit
 | ---------------------------------------- | --------------------: |
 | Films, 282 parts                         |                  2317 |
 | Drinks, 41 in four sizes                 |                  1312 |
-| Keys, symbols, fonts and the table       |                   362 |
+| Keys, symbols, fonts and the table       |                   368 |
 | Index                                    |                     8 |
 | Surface, at most                         |                    64 |
-| Left                                     |                    33 |
+| Left                                     |                    27 |
 
 ## Parts
 

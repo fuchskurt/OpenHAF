@@ -488,6 +488,44 @@ def sun(i):
         i.line((7.4 * math.cos(a), 7.4 * math.sin(a)), (10 * math.cos(a), 10 * math.sin(a)))
 
 
+def cloud(i, x=0, y=0, k=1.0):
+    p = lambda a, b: (x + a * k, y + b * k)
+    arc = lambda cx, cy, r, a0, a1: [
+        p(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in np.linspace(a0, a1, 24)
+    ]
+    i.line(*arc(-5.2, 3.2, 4.2, 90, 262), *arc(-0.6, -1.0, 5.2, 190, 338), *arc(5.6, 3.0, 4.4, 278, 450), p(-5.2, 7.4))
+
+
+def partly(i):
+    for a in np.radians((195, 240, 285, 330)):
+        i.line((3.4 + 6.2 * math.cos(a), -2.8 + 6.2 * math.sin(a)), (3.4 + 8.0 * math.cos(a), -2.8 + 8.0 * math.sin(a)))
+    i.arc(3.4, -2.8, 3.6, 175, 375)
+    cloud(i, -1.2, 3.6, 0.84)
+
+
+def rain(i):
+    cloud(i, 0, -3.4, 0.92)
+    for x in (-4.2, 0.4, 5.0):
+        i.line((x, 6.6), (x - 1.5, 10.2))
+
+
+def snow(i):
+    cloud(i, 0, -3.4, 0.92)
+    for x, y in ((-4.4, 7.2), (0.2, 10.0), (4.8, 7.2)):
+        i.circ(x, y, 1.1, True)
+
+
+def fog(i):
+    cloud(i, 0, -3.4, 0.92)
+    i.line((-7.6, 6.9), (5.4, 6.9))
+    i.line((-4.4, 10.3), (8.0, 10.3))
+
+
+def storm(i):
+    cloud(i, 0, -3.4, 0.92)
+    i.line((1.8, 1.6), (-1.6, 6.4), (2.2, 6.4), (-0.8, 11.0))
+
+
 def jug_(i):
     "Milk container that is filled, readable with 20 points"
     i.rr(-8, -5, 4, 10, 2.5)
@@ -516,6 +554,12 @@ ICON = dict(
     globe=globe,
     sun=sun,
     jug_=jug_,
+    cloud=cloud,
+    partly=partly,
+    rain=rain,
+    snow=snow,
+    fog=fog,
+    storm=storm,
     tap=tap,
     door=door,
     drop=drop_,

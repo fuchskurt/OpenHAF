@@ -175,6 +175,9 @@ pub struct Client {
     hello:        u8,
     /// Last Look of the radio module.
     home:         Option<Home>,
+    /// Whether the page of the standby is shown while the machine is on.
+    #[cfg(feature = "surface")]
+    is_home:      bool,
     /// Recipe that the power board has to send.
     needed:       Option<Key>,
     /// Versions and updates with the time at which they came.
@@ -258,16 +261,20 @@ impl Client {
         self.waiting = [None; ROOM];
     }
 
+    /// Whether Home Assistant has told the time.
+    #[cfg(feature = "surface")]
+    pub(crate) fn has_clock(&self) -> bool { self.home.is_some_and(|own| own.look.clock.is_some()) }
+
     /// Whether the tank has a water filter.
     pub(crate) fn has_filter(&self) -> bool { self.store.switches().is_some_and(|own| own.has_filter) }
 
-    /// Whether the tiles can be shown: the machine is in standby, and Home
-    /// Assistant is there.
+    /// Whether the tiles can be shown: the page of the standby is there, and
+    /// Home Assistant is.
     #[cfg(feature = "surface")]
     pub(crate) fn has_tiles(&self, now: Millis) -> bool {
         let is_home = self.home.is_some_and(|own| own.look.is_linked && now < own.at.after(AWAY));
         is_home
-            && self.state.is_some_and(|state| state.function == Function::Standby)
+            && (self.is_home || self.state.is_some_and(|state| state.function == Function::Standby))
             && self.tiles.iter().any(Option::is_some)
     }
 
@@ -318,6 +325,8 @@ impl Client {
             greeted: None,
             hello: 1,
             home: None,
+            #[cfg(feature = "surface")]
+            is_home: false,
             news: (NO_NEWS, Millis::START),
             needed: None,
             panel: Panel::Sought,
@@ -470,6 +479,10 @@ impl Client {
     /// Send the answer of the board to a request that it has taken.
     #[inline]
     pub const fn reply(&mut self, answer: Message) { self.answer = Some(answer); }
+
+    /// Tell whether the page of the standby is shown while the machine is on.
+    #[cfg(feature = "surface")]
+    pub(crate) const fn show_home(&mut self, is_home: bool) { self.is_home = is_home; }
 
     /// Get the state of the machine, `None` before it has come.
     #[inline]

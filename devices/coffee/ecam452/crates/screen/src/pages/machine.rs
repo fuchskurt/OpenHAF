@@ -14,7 +14,7 @@ use crate::{
     line::Line,
     milk,
     scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
-    screen::Look,
+    screen::{Look, Served},
     symbol::Sign,
     words::{self, Words},
 };
@@ -198,7 +198,8 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let below = title(state, area, scene);
     let colour = accent(state);
     let style = Style::new(Type::State).with(colour);
-    let text = if look.is_served {
+    let is_ready = look.served.is_ready();
+    let text = if is_ready {
         Words("Ist fertig", "Is ready")
     } else if state.step == Step::Heat && look.is_nearly_warm() {
         Words("Wird vorbereitet", "Getting ready")
@@ -214,11 +215,13 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     if let Some(share) = amounts(look, state, scene) {
         scene.bar(COLUMN.left(KEY).lines(226, 234), share, colour);
     }
-    let is_offered = state.step == Step::More;
+    let is_offered = state.function == Function::Drink && state.step == Step::More;
     // The machine only finishes, and nothing can be stopped.
-    let Some((metal, words, action)) = leave(state).filter(|_| is_offered || !look.is_served) else { return };
+    let Some((metal, words, action)) = leave(state).filter(|_| is_offered || !is_ready) else { return };
     if is_offered {
-        key(KEYS.left(104), Metal::Main, Words("Fertig", "Done"), action, scene);
+        // This key also ends what follows. It has no room for the red light.
+        let (kind, name) = if is_ready { (Metal::Main, Words("Fertig", "Done")) } else { (Metal::Side, words) };
+        key(KEYS.left(104), kind, name, action, scene);
         round([130, KEYS.y], Sign::Plus, Action::Act(Act::More), scene);
     } else {
         key(KEYS.left(KEY), metal, words, action, scene);
@@ -259,6 +262,12 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
         (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Water => {
             (Line::new().number(coffee.saturating_add(water)), "ml", None, Line::new())
         },
+        (Some(own), _)
+            if look.served == Served::Milk
+                && let Some(all) = milk::volume(own, served) =>
+        {
+            (Line::new().number(all), "ml", None, Line::new())
+        },
         (Some(own), _) if own.has_coffee() && (coffee > 0 || state.step == Step::Brew) => ml(coffee, whole[0]),
         (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => milk::volume(own, served).map_or_else(
             || (Line::new().tenths(served, language), "s", None, Line::new()),
@@ -274,8 +283,8 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     let faint = Style::new(Type::Unit).with(Colour::FAINT);
     scene.text(COLUMN.lines(148, 184).without(width.saturating_add(8)).left(60), faint, unit);
     let small = Style::new(Type::Side).with(Colour::FAINT);
-    if look.is_served {
-        let text = if state.step == Step::More || !drink.is_some_and(Drink::has_coffee) {
+    if look.served.is_ready() {
+        let text = if state.step == Step::More || look.served == Served::Milk || !drink.is_some_and(Drink::has_coffee) {
             Words("Guten Genuss", "Enjoy")
         } else {
             Words("Kaffeesatz wird ausgeworfen", "Throwing out the grounds")
@@ -287,7 +296,7 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     if part.is_some() {
         scene.text(COLUMN.lines(196, 220), small, all.as_str());
     }
-    part
+    part.map(|own| look.share(state).map_or(own, |fine| fine.min(1_000)))
 }
 
 /// Draw that the power board does not answer.

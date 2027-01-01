@@ -175,8 +175,30 @@ cargo run --quiet --locked --release --manifest-path tools/pictures/Cargo.toml -
 grep '^version' Cargo.toml
 '''
 
+[tasks.browser]
+description = "Build the page with the display and a simulated machine, one file for a browser: browser [folder or file], by default here"
+script = '''
+#!/bin/sh
+set -eu
+[ "$#" -le 1 ] || { echo "error: cargo make browser [folder or file]" >&2; exit 1; }
+file="${1:-display.html}"
+if [ -d "$file" ]; then
+    file="$file/display.html"
+fi
+case "$file" in
+    *.html) ;;
+    *) echo "error: there is no folder $file" >&2; exit 1 ;;
+esac
+[ -d "$(dirname "$file")" ] || { echo "error: there is no folder $(dirname "$file")" >&2; exit 1; }
+version="$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -n 1)"
+mkdir -p target/browser
+# The page has the surface as WebAssembly, and needs no program for the board.
+cargo run --quiet --locked --release --manifest-path tools/pictures/Cargo.toml -- target/browser/pictures.update "$version"
+cargo display-page "$file" target/browser/pictures.update
+'''
+
 [tasks.release]
-description = "Build all three files for a version: release <version> [folder or file for the pictures]"
+description = "Build all three files for a version, and the page for a browser beside the pictures: release <version> [folder or file for the pictures]"
 script = '''
 #!/bin/sh
 set -eu
@@ -188,4 +210,9 @@ esac
 cargo make ota "$1"
 cargo make display-ota
 cargo make pictures-ota ${2:+"$2"}
+folder="${2:-.}"
+if [ ! -d "$folder" ]; then
+    folder="$(dirname "$folder")"
+fi
+cargo make browser "$folder"
 '''

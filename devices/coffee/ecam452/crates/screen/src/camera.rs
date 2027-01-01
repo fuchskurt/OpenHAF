@@ -43,7 +43,7 @@ const SIZES: [i32; 3] = [3_219, -2_115, 2_830];
 
 /// Point of the front in the middle of the display before the vessel, in the
 /// middle of the way and inside, in 1/16 of a point.
-const POINTS: [[i32; 2]; 3] = [[6_475, 3_213], [5_500, 2_537], [6_160, 2_080]];
+const POINTS: [[i32; 2]; 3] = [[6_475, 3_213], [5_200, 2_537], [6_160, 2_080]];
 
 /// Distance in points between two films inside that are above each other.
 const ABOVE: i32 = 250;
@@ -188,10 +188,13 @@ impl Camera {
         time:  0,
     };
 
-    /// Follow the film of the present step. The first one has no movement.
+    /// Follow the film of the present step. The first one has no movement, and
+    /// another one takes its place as long as it is short.
     pub fn follow(&mut self, now: Millis, spot: Spot) {
-        let Some(goal) = self.goal else {
-            *self = Self { from: end(spot, [0_i32; 3]), goal: Some(spot), ..Self::NONE };
+        let begin = if self.goal.is_some() { self.since } else { now };
+        let is_new = self.time == 0 && now.since(begin) < HOLD;
+        let Some(goal) = self.goal.filter(|&own| own == spot || !is_new) else {
+            *self = Self { from: end(spot, [0_i32; 3]), goal: Some(spot), since: begin, ..Self::NONE };
             self.leave_to(spot);
             return;
         };
@@ -323,7 +326,7 @@ const _: () = assert!(Scaled::FULL == 4_096, "a lens has the same parts");
 
 #[cfg(test)]
 mod tests {
-    use super::{Camera, HOLD, MIDDLE, ONE, Place, Spot, TIMES};
+    use super::{Camera, HOLD, ONE, Place, Spot, TIMES};
     use alloc::{format, vec::Vec};
     use ecam_model::time::Millis;
     use ecam_pictures::layer::{Lens, Scaled};
@@ -362,6 +365,16 @@ mod tests {
             assert_eq!(camera.place(Millis::new(5_000)), None, "{spot:?} without a movement");
             assert_eq!(camera.goal(), Some(spot), "{spot:?}");
         }
+    }
+
+    #[test]
+    fn a_short_first_film_is_replaced() {
+        let (mut camera, mut now) = (Camera::NONE, Millis::new(5_000));
+        let _first = follow(&mut camera, &mut now, Spot::Unit, HOLD.strict_sub(LOOK));
+        let _next = follow(&mut camera, &mut now, Spot::Mill, LOOK);
+        assert_eq!((camera.goal(), camera.place(now)), (Some(Spot::Mill), None), "at once");
+        let _later = follow(&mut camera, &mut now, Spot::Unit, 300);
+        assert!(camera.goal() == Some(Spot::Unit) && camera.place(now).is_some(), "and then it moves");
     }
 
     #[test]
@@ -443,14 +456,16 @@ mod tests {
     }
 
     #[test]
-    fn the_front_fills_the_height_of_the_display() {
+    fn the_front_fills_the_display_down_to_its_right_edge() {
         for inwards in (0_i32..=ONE).step_by(32) {
             let Some(lens) = Place([inwards, 0_i32, 0_i32]).front() else { continue };
-            let [_, top] = lens.place;
-            let end = top.strict_add(320_i32.strict_mul(16).strict_mul(lens.size.into()).strict_div(ONE));
-            let most = MIDDLE[1].strict_mul(32);
+            let [left, top] = lens.place;
+            let [right, end] = [(left, 480_i32), (top, 320_i32)].map(|(from, length)| {
+                from.strict_add(length.strict_mul(16).strict_mul(lens.size.into()).strict_div(ONE)).strict_div(16)
+            });
             // A quarter of the opacity does not show its end.
-            assert!(lens.alpha < 64 || top <= 16_i32 && end >= most.strict_sub(16), "{top} to {end} at {inwards}");
+            let is_full = top <= 16_i32 && end >= 319_i32 && right >= 480_i32;
+            assert!(lens.alpha < 64 || is_full, "{top} to {end} and {right} at {inwards}");
         }
     }
 }

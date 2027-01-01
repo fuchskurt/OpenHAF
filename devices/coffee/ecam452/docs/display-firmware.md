@@ -15,6 +15,8 @@ There are three programs. The loader only knows the first one:
 | Firmware | Packed in the starter                                  | All pages in both languages with plain areas and small fonts |
 | Surface  | [Part](display-pictures.md) of the external flash      | The same pages with pictures, films and large fonts, tiles of Home Assistant and the test of the beans |
 
+The surface also runs [in a browser](../boards/browser/README.md), with a simulated machine.
+
 Firmware and surface are two builds of `boards/display`. Both run at `240C0000` and have at most 256 KB. Both have the link, the answers to an
 update, the touch panel, the watchdog and the installation of the pictures. So an update of either is possible while either runs. Both tell the
 version that is in the seal of the starter.
@@ -198,7 +200,8 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
 | Step 8                                           | Water into a bowl, which 100 ml of the pump job fill after switching on, before switching off and in a rinse, else the progress; and while the milk container is cleaned out of its spout into a vessel |
 | Step 9                                           | Limescale that vanishes up to half of the progress, the end of the solution |
-| Step 13, and the end                             | Full vessel, last drops, then the keys `Fertig` and plus                 |
+| Step 13 after the last part, and the end         | Full vessel, last drops, then the keys `Fertig` and plus                 |
+| Step 13 before water or milk                     | Vessel, last drops, then the keys `Stopp`, which also ends what follows, and plus |
 | Question 2, 6 with the alarm water low           | Water tank out, filled and in                                            |
 | Question 3                                       | Full water tank out, and in without water                                |
 | 6 and 9 without a tank, alarm water circuit      | Water tank in                                                            |
@@ -249,7 +252,7 @@ is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges 
 |                     | 1, 8 | Boiler, then 71 ml, or 100 ml after the first filling | Heating coil, water into a bowl            |
 |                     | 11   | Home                                     | Brew unit, empty                                   |
 | `01` Makes a drink  | 3    | Up after the grinder                     | Loose coffee that is pressed                       |
-|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel. After step 13 the page still tells that the drink is ready, and has no key |
+|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel. After step 13 of the last part, and after milk as the last part, the page tells that the drink is ready, and has no key |
 | `6D` Rinse          | 3, 11 | Home and up, then home                  | Brew unit, empty                                   |
 |                     | 1, 8 | Boiler, then the water                   | Heating coil or empty bowl, water into it          |
 | `79` Removal        | 3    | Home, up, and down to 143 edges          | Brew unit, empty                                   |
@@ -339,8 +342,8 @@ large one is what to insert.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
-| Standby         | Standby, first touch          | Date, time, what is due, and up to 18 [tiles](display-module.md#tiles) of Home Assistant on three pages. Dots show the page, and one without tiles is left out. Without tiles the time is larger. A line of light at the upper edge shows from where the quick settings come. The machine is turned on with its own key |
-| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a gesture from below changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
+| Standby         | Standby, first touch          | Date, time, what is due, and up to 18 [tiles](display-module.md#tiles) of Home Assistant: three square ones below the large time, and six on each page beside it. Dots show the page, and one without tiles is left out. A line of light at the upper edge shows from where the quick settings come. The machine is turned on with its own key |
+| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a gesture from below changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby all drinks are shown |
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, a key with the tea that opens the page of its eight kinds, each with the temperature of its water, star for the favourites, large start. A pencil leads to the page with a slider for each amount. The dose goes along with the coffee in the same ratio, within the strengths 1 to 5. A key keeps a changed recipe. A pot shows the number of its cups with the amount of one |
@@ -370,7 +373,8 @@ large one is what to insert.
 - **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
   within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
   the quick settings with brightness, tones, profile, menu and the key to switch off. On the page of the drinks the one from below changes
-  between one large drink and six small ones. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
+  between one large drink and six small ones. The one from the left or right shows the time and the tiles of the
+  standby there, once Home Assistant has told the time. They stay until the next such gesture or key. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
   does the same, and one of the title goes back. While a program runs or asks there are none, and a
   slider at the edge comes before them.
 - **Gestures in the standby:** they are the same, and from below the standby comes. A touch of the upper 52 points opens the quick settings,

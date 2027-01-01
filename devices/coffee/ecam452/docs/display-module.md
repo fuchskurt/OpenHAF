@@ -65,12 +65,12 @@ The user chooses them in Home Assistant: the radio module has a text for each of
 | ------- | ----------------------------------------------------------------------------------------------------- |
 | 0       | Touch: 0 does nothing, 1 switches, 2 switches after a question                                         |
 | 1       | Bit 0: it is on. Bit 1: the state is not the newest one                                               |
-| 2       | Symbol: 0 lamp, 1 socket, 2 window, 3 door, 4 temperature, 5 humidity, 6 washing machine, 7 scene, 8 blind, 9 fan, 10 energy, 11 person, 12 motion, 13 others |
+| 2       | Symbol: 0 lamp, 1 socket, 2 window, 3 door, 4 temperature, 5 humidity, 6 washing machine, 7 scene, 8 blind, 9 fan, 10 energy, 11 person, 12 motion, 13 others, 14 sun, 15 sun and clouds, 16 clouds, 17 rain, 18 snow or hail, 19 fog or wind, 20 thunderstorm. An unknown number is shown as others |
 | 3 on    | Name, value and unit, each with its length (1) in front: at most 24, 16 and 8 bytes of UTF-8 without control characters |
 
 - A tile without these bytes is an empty place. After each restart of the display, which the number of the press and the program tell, all 18
   come again, and later each one that changes.
-- **Places:** 0 to 5 are the first page, row by row, 6 to 11 the second and 12 to 17 the third. Firmware up to 0.4.3 has the places 0 to 5 and
+- **Places:** 0 to 2 are below the large time, 3 to 8 are the second page, row by row, 9 to 14 the third and 15 to 17 the last one. Firmware up to 0.4.3 has the places 0 to 5 and
   answers the others with the result 2, which the radio module takes as told. A radio module with six places never sends the others.
 - **Switch:** switch, light, scene, script and cover. **Only shown:** sensor and binary sensor. Locks and alarm systems are refused.
 - **Question:** a `?` behind the name lets the display ask first. A cover that is a door, a garage or a gate always asks.

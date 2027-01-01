@@ -1,4 +1,5 @@
 use crate::{
+    browser,
     display,
     dump::{check, checksum},
     firmware::{image, place},
@@ -238,4 +239,27 @@ fn the_file_for_the_display_has_its_head() {
     assert!(display::file(firmware.clone()).is_ok(), "the longest one");
     firmware.push(7);
     assert!(display::file(firmware).is_err(), "too long");
+}
+
+#[test]
+fn the_page_has_its_program_and_its_pictures() {
+    for (bytes, text) in
+        [(&b""[..], ""), (b"f", "Zg=="), (b"fo", "Zm8="), (b"foo", "Zm9v"), (b"\xFF\xFE\xFD\xFC", "//79/A==")]
+    {
+        assert_eq!(browser::base64(bytes), text, "{bytes:?}");
+    }
+    let page = browser::fill("a {{program}} b {{pictures}} c", b"foo", b"ECPUf").unwrap_or_default();
+    assert_eq!(page, "a Zm9v b RUNQVWY= c", "both");
+    assert!(browser::fill("{{program}} {{pictures}}", b"foo", b"bar").is_err(), "no pictures");
+    assert!(browser::fill("{{pictures}} {{program}}", b"foo", b"ECPU").is_err(), "another order");
+    let own = root().and_then(|folder| Ok(fs::read_to_string(folder.join("boards/browser/page.html"))?));
+    assert!(own.is_ok_and(|text| browser::fill(&text, b"foo", b"ECPU").is_ok()), "the page of the device");
+}
+
+#[test]
+fn a_page_does_not_tell_who_built_it() {
+    for (home, is_told) in [("/home/some", true), ("/home/other", false), ("/", false), ("", false)] {
+        let found = browser::check_paths(b"at /home/some/.rustup/library", home);
+        assert_eq!(found.is_err(), is_told, "{home}");
+    }
 }

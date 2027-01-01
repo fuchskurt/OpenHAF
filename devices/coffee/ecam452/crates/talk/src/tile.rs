@@ -70,11 +70,25 @@ pub enum Symbol {
     Motion      = 12,
     /// All others.
     Other       = 13,
+    /// Sun.
+    Sun         = 14,
+    /// Sun and clouds.
+    Partly      = 15,
+    /// Clouds.
+    Cloud       = 16,
+    /// Rain.
+    Rain        = 17,
+    /// Snow or hail.
+    Snow        = 18,
+    /// Fog or wind.
+    Fog         = 19,
+    /// Thunderstorm.
+    Storm       = 20,
 }
 
 impl Symbol {
     /// All of them in the order of their numbers.
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 21] = [
         Self::Light,
         Self::Socket,
         Self::Window,
@@ -89,6 +103,13 @@ impl Symbol {
         Self::Person,
         Self::Motion,
         Self::Other,
+        Self::Sun,
+        Self::Partly,
+        Self::Cloud,
+        Self::Rain,
+        Self::Snow,
+        Self::Fog,
+        Self::Storm,
     ];
 
     /// Get the name of its picture.
@@ -96,17 +117,24 @@ impl Symbol {
     #[must_use = "the name is only read"]
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Cloud => "weather-cloud",
             Self::Cover => "cover",
             Self::Door => "door",
             Self::Energy => "energy",
             Self::Fan => "fan",
+            Self::Fog => "weather-fog",
             Self::Humidity => "humidity",
             Self::Light => "light",
             Self::Motion => "motion",
             Self::Other => "other",
+            Self::Partly => "weather-partly",
             Self::Person => "person",
+            Self::Rain => "weather-rain",
             Self::Scene => "scene",
+            Self::Snow => "weather-snow",
             Self::Socket => "socket",
+            Self::Storm => "weather-storm",
+            Self::Sun => "brightness",
             Self::Temperature => "temperature",
             Self::Washer => "washer",
             Self::Window => "window",
@@ -183,11 +211,10 @@ mod tests {
     #[test]
     #[expect(clippy::as_conversions, reason = "the discriminant is the number of the symbol")]
     fn each_symbol_has_its_picture() {
-        let first = Part::named(Family::Sign, "light").map(Part::get);
         for (number, symbol) in (0_u16..).zip(Symbol::ALL) {
             assert_eq!(u16::from(symbol as u8), number, "{symbol:?} has its number");
-            let part = Part::named(Family::Sign, symbol.name()).map(Part::get);
-            assert_eq!(part, first.map(|own| own.strict_add(number)), "{symbol:?}");
+            let part = Part::named(Family::Sign, symbol.name());
+            assert!(part.is_some(), "{symbol:?} has a picture");
         }
     }
 }

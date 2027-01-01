@@ -38,6 +38,8 @@ pub enum Task {
 /// Input or load that breaks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Defect {
+    /// The hopper has no beans.
+    BeansEmpty,
     /// The brew unit is blocked where it is.
     Blocked,
     /// The flow meter counts noise in each ms, with this many ms between edges.

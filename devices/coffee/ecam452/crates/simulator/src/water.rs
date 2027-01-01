@@ -56,6 +56,9 @@ impl Water {
     /// Whether there is little water in the tank.
     pub const fn is_low(&self) -> bool { self.tank < LOW }
 
+    /// Get the content of the tank in millilitres.
+    pub const fn left(&self) -> i64 { self.tank.wrapping_div(1_000_000) }
+
     /// Get the level of the flow meter.
     pub const fn level(&self) -> bool { self.level }
 

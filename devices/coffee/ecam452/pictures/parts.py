@@ -140,6 +140,10 @@ class Ves:
             )  # clear water, a little lighter and cooler than the empty glass
         fl = np.clip(1 - c.max(2) * 25, 0, 1)
         a = a * (1 - fl * (1 - s.side[..., 0]))
+        if s.v == 'coil':  # its shadow ends before the edge of the display, as the camera sees it from far away
+            own = -blur((a < 0.97) * 1.0, 0.8)
+            far = np.hypot((np.arange(x0, x1)[None] - s.cam.cx) / 112.0, (np.arange(y0, y1)[:, None] - 276) / 42.0)
+            a = a * np.maximum(ss(1, 0.45, far), ss(-0.99, -0.6, own))
         cx0, cy0, cx1, cy1 = crop or s.box
         k = np.s_[cy0 - y0 : cy1 - y0, cx0 - x0 : cx1 - x0]
         r = s.under[y0:y1, x0:x1] - s.bg[y0:y1, x0:x1]

@@ -4,14 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Runs the firmware on the PC with a simulated machine and with its faults"
+description = "Runs the firmware with a simulated machine, for its tests and for a browser"
 
-[dev-dependencies]
+[dependencies]
 ecam-control.workspace = true
+ecam-display.workspace = true
 ecam-messages.workspace = true
 ecam-model.workspace = true
+ecam-protocol.workspace = true
 ecam-session.workspace = true
 ecam-settings = { workspace = true, features = ["simulation"] }
+ecam-talk.workspace = true
 
 [lib]
 bench = false
