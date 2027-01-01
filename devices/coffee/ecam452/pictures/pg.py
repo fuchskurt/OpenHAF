@@ -416,7 +416,80 @@ def speaker(i):
     i.arc(0, 0, 9, -42, 42)
 
 
+def chip(i):
+    i.rr(-6, -6, 6, 6, 1.5)
+    for v in (-3, 3):
+        for a, b in ((6, 9.5), (-6, -9.5)):
+            i.line((v, a), (v, b))
+            i.line((a, v), (b, v))
+
+
+def waves(i):
+    [i.arc(0, 7, r, 225, 315) for r in (5, 9.5, 14)]
+    i.circ(0, 7, 1, True)
+
+
+def screen(i):
+    i.rr(-10, -7.5, 10, 5, 2)
+    [i.circ(x, 9, 0.4, True) for x in (-6, -2, 2, 6)]
+
+
+def image(i):
+    i.rr(-9.5, -8, 9.5, 8, 2)
+    i.line((-9.5, 4.5), (-3.6, -1.4), (0.8, 3), (4, 0), (9.5, 5))
+    i.circ(4.2, -3.6, 1.1)
+
+
+def jug(i):
+    i.rr(-8, -6, 3.5, 10, 2)
+    i.rr(-5.5, -10, 1, -6, 1)
+    i.line((3.5, -3.6), (7, -3.6), (8.4, -2), (8.4, 4))
+    i.line((-8, 2), (-4.6, 0.6), (0, 3), (3.5, 1.6))
+
+
+def cartridge(i):
+    i.rr(-5.5, -7, 5.5, 4, 1.8)
+    i.rr(-2.6, -10.5, 2.6, -7, 0.8)
+    i.line((0, -3.4), (0, 0.4))
+    [i.line((x, 8), (x, 10)) for x in (-3, 0, 3)]
+
+
+def brewer(i):
+    i.rr(-7.5, -9, 7.5, 9, 2.5)
+    i.circ(0, -2, 4)
+    i.line((-3.6, 5.6), (3.6, 5.6))
+    i.line((-10.6, -3), (-10.6, 2.4))
+    i.line((10.6, -3), (10.6, 2.4))
+
+
+def lime(i):
+    drop_(i)
+    i.circ(0, 2.6, 1.9, True)
+
+
+def globe(i):
+    i.circ(0, 0, 9.5)
+    i.line((-9.4, 0), (9.4, 0))
+    i.line(*[(4.3 * math.cos(a), 9.4 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 41)])
+
+
+def sun(i):
+    i.circ(0, 0, 4.3)
+    for a in np.arange(8) * math.pi / 4:
+        i.line((7.4 * math.cos(a), 7.4 * math.sin(a)), (10 * math.cos(a), 10 * math.sin(a)))
+
+
 ICON = dict(
+    chip=chip,
+    waves=waves,
+    screen=screen,
+    image=image,
+    jug=jug,
+    cartridge=cartridge,
+    brewer=brewer,
+    lime=lime,
+    globe=globe,
+    sun=sun,
     door=door,
     drop=drop_,
     fan=fan,

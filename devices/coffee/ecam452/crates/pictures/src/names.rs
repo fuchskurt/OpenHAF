@@ -316,7 +316,7 @@ pub const FILMS: [&str; 265] = [
 ];
 
 /// Fonts: weight and height in points.
-pub const FONTS: [&str; 10] = [
+pub const FONTS: [&str; 11] = [
     "light-116",
     "medium-66",
     "medium-26",
@@ -327,10 +327,11 @@ pub const FONTS: [&str; 10] = [
     "semibold-30",
     "semibold-27",
     "semibold-22",
+    "medium-44",
 ];
 
 /// Keys and controls of metal.
-pub const KEYS: [&str; 18] = [
+pub const KEYS: [&str; 21] = [
     "stop",
     "start",
     "done",
@@ -349,10 +350,13 @@ pub const KEYS: [&str; 18] = [
     "badge",
     "round-small",
     "slider-light",
+    "gauge",
+    "gauge-light",
+    "gauge-order",
 ];
 
 /// Small symbols as masks. From `light` to `other` they are those of the tiles.
-pub const SIGNS: [&str; 34] = [
+pub const SIGNS: [&str; 44] = [
     "back",
     "menu",
     "overview",
@@ -387,10 +391,20 @@ pub const SIGNS: [&str; 34] = [
     "erase",
     "speaker",
     "star-small",
+    "module",
+    "board",
+    "display",
+    "pictures",
+    "milk",
+    "filter",
+    "unit",
+    "descale",
+    "language",
+    "brightness",
 ];
 
 /// Discs of metal with a line of light.
-pub const SYMBOLS: [&str; 16] = [
+pub const SYMBOLS: [&str; 18] = [
     "care",
     "settings",
     "profiles",
@@ -407,6 +421,8 @@ pub const SYMBOLS: [&str; 16] = [
     "board",
     "display",
     "pictures",
+    "grounds",
+    "tank",
 ];
 
 /// Tables of the films: height and radius of the vessels, and the shares of a

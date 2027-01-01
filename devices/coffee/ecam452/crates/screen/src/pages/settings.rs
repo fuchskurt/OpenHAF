@@ -5,6 +5,7 @@ use super::{list, recipe, title};
 use crate::{
     action::{Action, Page},
     client::Client,
+    face::Icon,
     font::Type,
     line::Line,
     roll::Reach,
@@ -30,18 +31,19 @@ pub fn draw(look: &Look, client: &Client, scene: &mut Scene) {
         if let Some(area) = list::line(number, list::LINE, look.at, scene) {
             let value = topic.chosen(client.store()).map(|own| topic.option(own, language));
             let text = value.as_ref().map_or("", |line| line.as_str());
-            list::item(area, topic.name(), text, Action::Go(Page::Topic(topic)), scene);
+            list::item(area, Some(topic.icon()), topic.name(), text, Action::Go(Page::Topic(topic)), scene);
         }
         number = number.saturating_add(1);
     }
     if let Some(area) = list::line(number, list::LINE, look.at, scene) {
         let count: u32 = client.store().changes(choices(client).profile).count().saturating_cast();
         let text = Line::new().number(count);
-        list::item(area, words::CHANGES, text.as_str(), Action::Go(Page::Changes), scene);
+        list::item(area, Some(Icon::Recipe), words::CHANGES, text.as_str(), Action::Go(Page::Changes), scene);
     }
     number = number.saturating_add(1);
     if let Some(area) = list::line(number, list::LINE, look.at, scene) {
-        list::item(area, words::function(Function::Restore), "", Action::Go(Page::Ask(Function::Restore)), scene);
+        let action = Action::Go(Page::Ask(Function::Restore));
+        list::item(area, Some(Icon::Undo), words::function(Function::Restore), "", action, scene);
     }
     list::finish(reach(), look.at, scene);
     title(words::SETTINGS, scene);

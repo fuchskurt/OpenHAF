@@ -1,7 +1,7 @@
 //! Tests of the pages with a power board that is played.
 
 use crate::{
-    action::{Action, Filter, Key, Letter, Owner, Page, Value, Way},
+    action::{Action, Chore, Filter, Key, Letter, Owner, Page, Value, Way},
     client::Client,
     face::Face,
     scene::{Area, Scene, Shape},
@@ -259,7 +259,8 @@ fn each_page_fits() {
             Page::Beans,
             Page::Blend(place),
             Page::Care,
-            Page::Information,
+            Page::Chore(Chore::Grounds),
+            Page::Chore(Chore::Tank),
             Page::Letters(Owner::User(Profile::default())),
             Page::Menu,
             Page::Panel,
@@ -293,6 +294,75 @@ fn each_page_fits() {
             }
         }
     }
+}
+
+#[test]
+fn each_view_of_the_information_fits() {
+    let usual = ready();
+    let fittings = usual.switches;
+    let states = [
+        usual,
+        State { measures: Measures { heater: 100, left: 860, losses: [u16::MAX; 2], ..usual.measures }, ..usual },
+        State { switches: Fittings { has_tank: false, ..fittings }, ..usual },
+        State { switches: Fittings { is_water_low: true, ..fittings }, ..usual },
+        State { switches: Fittings { is_tank_full: true, ..fittings }, ..usual },
+    ];
+    for language in [Language::German, Language::English] {
+        let mut bench = Bench::new();
+        bench.speak(language);
+        bench.go(Page::Information);
+        for (number, state) in states.into_iter().enumerate() {
+            if number == 1 {
+                for (first, count) in [(20, 3), (30, 1), (1_002, 3)] {
+                    bench.send(first, [100; 3].get(..count).unwrap_or_default());
+                }
+                for (first, count) in
+                    [(1_007, 1), (1_010, 5), (2_000, 4), (4_000, 4), (7_026, 2), (8_003, 1), (8_005, 1)]
+                {
+                    bench.send(first, [99_999; 5].get(..count).unwrap_or_default());
+                }
+                bench.send(8_000, &[9_999_999, 9_999_999, 5_999_999]);
+                bench.send(1_003, &[9_999_999]);
+                bench.send(8_004, &[9_999_999]);
+            }
+            bench.show(state);
+            for part in 0_i32..6_i32 {
+                assert_eq!(bench.screen.look.at, part.strict_mul(480), "a swipe shows the next view");
+                bench.check(&format!("{language:?}, state {number}, view {part}"));
+                bench.swipe([300, 150], [150, 150]);
+            }
+            assert_eq!(bench.screen.look.at, 2_400_i32, "it stays at the last one");
+            for _ in 0..5_u8 {
+                bench.swipe([150, 150], [300, 150]);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_rings_lead_to_their_care_and_back() {
+    for goal in [
+        Page::Ask(Function::Descaling),
+        Page::Ask(Function::Filter),
+        Page::Chore(Chore::Grounds),
+        Page::Chore(Chore::Tank),
+    ] {
+        let mut bench = Bench::new();
+        bench.go(Page::Information);
+        bench.run(1_000);
+        bench.tap(Action::Go(goal));
+        assert_eq!(bench.screen.look.page, goal, "its page");
+        bench.tap(Action::Back);
+        assert_eq!(bench.screen.look.page, Page::Information, "{goal:?}");
+        bench.tap(Action::Back);
+        assert_eq!(bench.screen.look.page, Page::Menu, "{goal:?}");
+    }
+    let mut bench = Bench::new();
+    bench.go(Page::Care);
+    bench.run(1_000);
+    bench.tap(Action::Go(Page::Ask(Function::Descaling)));
+    bench.tap(Action::Back);
+    assert_eq!(bench.screen.look.page, Page::Care, "a program of the care goes back there");
 }
 
 #[test]
@@ -1115,9 +1185,12 @@ fn a_finger_that_trembles_still_answers() {
 
 #[test]
 fn a_page_for_work_at_the_machine_waits_longer() {
-    for (page, is_there) in
-        [(Page::Ask(Function::Descaling), true), (Page::Ask(Function::Restore), false), (Page::Menu, false)]
-    {
+    for (page, is_there) in [
+        (Page::Ask(Function::Descaling), true),
+        (Page::Chore(Chore::Tank), true),
+        (Page::Ask(Function::Restore), false),
+        (Page::Menu, false),
+    ] {
         let mut bench = Bench::new();
         bench.go(page);
         bench.run(61_000);

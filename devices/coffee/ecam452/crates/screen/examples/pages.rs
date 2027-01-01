@@ -37,7 +37,7 @@ use std::{
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 86] = [
+const TOUR: [(Touch, &str); 97] = [
     (Touch::Key(Key::Hot), "02-hot"),
     (Touch::Swipe([300, 150], [140, 150], 60), "03-hot-moving"),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
@@ -122,7 +122,18 @@ const TOUR: [(Touch, &str); 86] = [
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(240, 240), "43-information"),
-    (Touch::Swipe([240, 280], [240, 60], 2_500), "44-information-more"),
+    (Touch::Tap(440, 110), "43-ask-filter"),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Tap(100, 230), "44-chore-grounds"),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Tap(400, 230), "44-chore-tank"),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Swipe([300, 150], [170, 150], 30), "45-information-moving"),
+    (Touch::Swipe([300, 150], [290, 150], 700), "46-information-drinks"),
+    (Touch::Swipe([300, 150], [150, 150], 700), "47-information-consumption"),
+    (Touch::Swipe([300, 150], [150, 150], 700), "48-information-cleanings"),
+    (Touch::Swipe([300, 150], [150, 150], 700), "49-information-boards"),
+    (Touch::Swipe([300, 150], [150, 150], 700), "49-information-measurements"),
     (Touch::Key(Key::Hot), ""),
 ];
 
@@ -403,6 +414,12 @@ fn draw_alarms(player: &mut Player, ready: State) -> Done {
         player.save(name)?;
         player.touch(Touch::Swipe([240, 280], [240, 120], 2_500));
     }
+    for touch in [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(240, 240)] {
+        player.touch(touch);
+    }
+    player.state.switches.is_water_low = true;
+    player.run(1_000);
+    player.save("58-information-due")?;
     player.touch(Touch::Key(Key::Hot));
     Ok(())
 }
@@ -508,6 +525,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
         flow: 38,
         frequency: 50,
         heater: 64,
+        left: 480,
         milk: 0,
         target: 1_050,
         thickness: 96,
@@ -652,6 +670,7 @@ fn draw_hands(player: &mut Player, ready: State) -> Done {
 
 /// Show the updates and the tiles.
 fn draw_updates(player: &mut Player, ready: State, language: Language) -> Done {
+    let turn = Touch::Swipe([300, 150], [150, 150], 700);
     let entry = |stage: u8, percent: u8| [stage, percent, 0, 3, 0, 0, 4, 0];
     for (name, place, own) in [
         ("95-update-announced", 1_u8, entry(2, 0)),
@@ -665,6 +684,16 @@ fn draw_updates(player: &mut Player, ready: State, language: Language) -> Done {
         player.show(name, ready)?;
     }
     player.touch(Touch::Tap(80, 280));
+    // A firmware and new pictures wait.
+    let waiting = [0_u8, 1, 2, 3].map(|number| if number == 1 { entry(1, 0) } else { [0; 8] });
+    player.talk(&[[0xF6, 3].as_slice(), waiting.as_flattened()].concat());
+    player.talk(&[0xF6, 7]);
+    for touch in
+        [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(240, 240)].into_iter().chain([(); 4].map(|()| turn))
+    {
+        player.touch(touch);
+    }
+    player.save("98-information-waiting")?;
     player.talk(&[[0xF6, 3].as_slice(), &[0; 32]].concat());
     player.touch(Touch::Key(Key::Hot));
     player.state = State { function: Function::Standby, ..ready };

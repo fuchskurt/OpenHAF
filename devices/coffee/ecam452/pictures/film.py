@@ -5,7 +5,7 @@ from look import glow_xy
 import flow, texts, controls
 
 FD = '/usr/share/fonts/opentype/inter/'
-SIZES_ = dict(Light=(116,), Medium=(66, 26, 21, 20, 18, 15), SemiBold=(30, 27, 22))  # the fonts of the display
+SIZES_ = dict(Light=(116,), Medium=(66, 44, 26, 21, 20, 18, 15), SemiBold=(30, 27, 22))  # the fonts of the display
 
 
 def F(w, s):

@@ -9,6 +9,7 @@ use crate::{
     index::Format,
     layer::{
         Body,
+        Dial,
         Ellipse,
         Glow,
         Layer,
@@ -210,6 +211,21 @@ impl<'memory> Strip<'memory> {
                 y: first,
             });
         }
+    }
+
+    /// Draw a line of light around a disc up to its limit.
+    #[inline(never)]
+    pub fn dial(&mut self, own: &Dial, album: &Album<'_>) -> Option<()> {
+        let (picture, order) = (album.find(own.part)?, album.find(own.order)?);
+        let (table, points) = table(&picture, own.alpha, u8::MAX)?;
+        self.columns(own.place, whole(&picture), |column| {
+            let source = line(points, &picture, column.from, column.line).unwrap_or_default();
+            let places = line(order.bytes, &order, column.from, column.line).unwrap_or_default();
+            for ((dot, &byte), &place) in column.dots.iter_mut().zip(source).zip(places) {
+                over(dot, faded(look(&table, byte), before(own.limit, place)));
+            }
+        });
+        Some(())
     }
 
     /// Fill an area of the display with a colour of red, green and blue.
@@ -526,9 +542,7 @@ impl Hidden<'_> {
         let Some(&byte) = usize::try_from(y.saturating_sub(top)).ok().and_then(|row| bytes.get(row)) else {
             return u8::MAX;
         };
-        // nonzero: a constant.
-        let below =
-            u8::MAX.wrapping_div(SOFT).saturating_mul(veil.limit.saturating_add(SOFT).saturating_sub(byte).min(SOFT));
+        let below = before(veil.limit, byte);
         match veil.side {
             Side::Above => u8::MAX.saturating_sub(below),
             Side::Below => below,
@@ -844,13 +858,20 @@ const fn whole(picture: &Picture<'_>) -> Window {
     Window { from: [0; 2], size: [picture.entry.width, picture.entry.height] }
 }
 
+/// Get how much is drawn of a point whose `byte` may not be above the `limit`.
+const fn before(limit: u8, byte: u8) -> u8 {
+    let steps = limit.saturating_add(SOFT).saturating_sub(byte);
+    // nonzero: a constant.
+    u8::MAX.wrapping_div(SOFT).saturating_mul(if steps < SOFT { steps } else { SOFT })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Dot, EMPTY, Strip};
     use crate::{
         album::Album,
         index::{Entry, Format, write},
-        layer::{Body, Ellipse, Glow, Layer, Paint, Side, Solid, Tint, Veil, Window},
+        layer::{Body, Dial, Ellipse, Glow, Layer, Paint, Side, Solid, Tint, Veil, Window},
         part::{Family, Part},
         sector::LENGTH,
     };
@@ -973,6 +994,21 @@ mod tests {
         let found = red(|strip| assert_eq!(strip.body(&Body { edge: level, ..body }, &known), Some(()), "drawn"));
         assert!(found[0].iter().all(|&red| red < 16), "above the level: {found:?}");
         assert!(found[1][0] > 150, "below it: {found:?}");
+    }
+
+    #[test]
+    fn a_dial_is_drawn_up_to_its_limit() {
+        let (own, order) = (part(Family::Film, 0), part(Family::Film, 1));
+        let bytes = [90, 90, 60, 60, 30, 30, 1, 1];
+        let Some(known) = album(&[(own, Format::Colours, [0; 2], &PICTURE), (order, Format::Haze, [0; 2], &bytes)])
+        else {
+            return;
+        };
+        for (limit, expected) in [(40, [200, 50, 0, 0]), (250, [200, 50, 50, 200])] {
+            let dial = Dial { alpha: 255, limit, order, part: own, place: [100, 50] };
+            let found = red(|strip| assert_eq!(strip.dial(&dial, &known), Some(()), "drawn"));
+            assert_eq!(found[0], expected, "{limit}");
+        }
     }
 
     #[test]

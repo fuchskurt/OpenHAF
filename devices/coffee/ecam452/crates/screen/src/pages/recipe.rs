@@ -220,7 +220,7 @@ pub fn teas(look: &Look, drink: Drink, scene: &mut Scene) {
     for (place, tea) in (0_u16..).zip(Tea::ALL) {
         let own = WIDE.lines(56, 312).row(place.wrapping_shr(1), 4, 0).column(place & 1, 2, 20);
         let is_chosen = tea == order.recipe.tea;
-        list::choice(own, words::tea(tea).tell(language), is_chosen, Action::Tea(tea), scene);
+        list::choice(own, None, words::tea(tea).tell(language), is_chosen, Action::Tea(tea), scene);
         let style = Style::new(Type::Side).at(Align::Right).with(Colour::FAINT);
         scene.text(own.right(70), style, warmth(tea).as_str());
         list::rule(own, scene);

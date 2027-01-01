@@ -37,6 +37,16 @@ SIGN = dict(
     shift='shift',
     erase='erase',
     speaker='speaker',
+    module='waves',
+    board='chip',
+    display='screen',
+    pictures='image',
+    milk='jug',
+    filter='cartridge',
+    unit='brewer',
+    descale='lime',
+    language='globe',
+    brightness='sun',
 )
 SIGN |= {'star-chosen': 'starf', 'bean-empty': 'bean', 'star-small': 'starf'}
 ALL = ''.join(map(chr, range(32, 127))) + 'ÄÖÜäöüßé°–…·×−'
@@ -48,12 +58,18 @@ def keys():
         if n == 'ring-order':
             store.save('keys', n, 'haze', controls.order(), (268, 70))
             continue
+        if n == 'gauge-order':
+            store.save('keys', n, 'haze', controls.order(100, controls.DIAL))
+            continue
         m = 'start' if n == 'done' else n
         r = controls.part('keys/' + m).astype('f8')
         at = (-controls.GAP,) * 2
-        if n == 'ring':
+        if n in ('ring', 'gauge-light'):
             r = r[12:-12, 12:-12]
-            at = (268, 70)
+            at = (268, 70) if n == 'ring' else (0, 0)
+        if n == 'gauge':
+            r = r[6:-6, 6:-6]
+            at = (-6, -6)
         i, c = export.pack(r[..., :3], r[..., 3], False)
         store.save('keys', n, 'colours', i, at, c)
 
@@ -61,8 +77,11 @@ def keys():
 def symbols():
     for n in store.names('SYMBOLS'):
         r = controls.part('symbols/' + n).astype('f8')
-        i, c = export.pack(r[..., :3], r[..., 3], False)
         e = controls.GAP + (controls.LARGE if r.shape[0] > 200 else 0)
+        if n in ('grounds', 'tank'):
+            r = r[1:-1, 1:-1]
+            e -= 1
+        i, c = export.pack(r[..., :3], r[..., 3], False)
         store.save('symbols', n, 'colours', i, (-e, -e), c)
 
 

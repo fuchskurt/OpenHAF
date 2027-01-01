@@ -20,6 +20,7 @@ impl Shape {
                 let entry = album?.find(own.part)?.entry;
                 ([entry.x, entry.y], [entry.width, entry.height])
             },
+            Self::Dial(own) => (own.place, size(own.part)?),
             Self::Fill(area, _) | Self::Glow(_, area) => return area.visible(),
             Self::Layer(own) => (own.place, own.window.map_or_else(|| size(own.part), |window| Some(window.size))?),
             Self::Letter(own) => (own.place, own.size.map(u16::from)),
@@ -45,6 +46,7 @@ impl Shape {
     pub fn draw(&self, strip: &mut Strip<'_>, points: &[u8], album: Option<&Album<'_>>) -> Option<()> {
         match *self {
             Self::Body(own) => strip.body(&own, album?)?,
+            Self::Dial(own) => strip.dial(&own, album?)?,
             Self::Fill(area, colour) => strip.fill(area.into(), colour.parts()),
             Self::Glow(own, area) => strip.glow(own, area.into()),
             Self::Layer(own) => strip.layer(&own, album?)?,

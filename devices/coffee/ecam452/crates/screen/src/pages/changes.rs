@@ -26,7 +26,7 @@ pub fn draw(look: &Look, client: &Client, scene: &mut Scene) {
     for (number, own) in (0..).zip(changes) {
         if let Some(area) = list::line(number, list::LINE, look.at, scene) {
             let size = words::size(own.key.drink, own.key.size).tell(language);
-            list::item(area, words::drink(own.key.drink), size, Action::Go(Page::Revert(own.key)), scene);
+            list::item(area, None, words::drink(own.key.drink), size, Action::Go(Page::Revert(own.key)), scene);
         }
     }
     list::finish(reach(client), look.at, scene);

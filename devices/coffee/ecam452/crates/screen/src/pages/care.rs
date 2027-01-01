@@ -3,10 +3,11 @@
 
 use super::{ABOVE, KEYS, head, key, list, machine, menu, place, title};
 use crate::{
-    action::{Action, Page},
+    action::{Action, Chore, Page},
     client::Client,
-    face::Disc,
+    face::{Disc, Icon},
     font::Type,
+    hand::Hand,
     line::Line,
     roll::Reach,
     scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
@@ -47,7 +48,9 @@ pub fn alarms(look: &Look, client: &Client, scene: &mut Scene) {
     scene.within(list::VIEW);
     for (number, (alarm, short, long)) in (0..).zip(words::alarms(state.alarms)) {
         let Some(area) = list::line(number, ALARM, look.at, scene) else { continue };
-        scene.sign(area.left(40), Sign::Warning, Colour::AMBER);
+        if !icon(alarm).is_some_and(|own| scene.icon(area.left(40), own, Colour::AMBER)) {
+            scene.sign(area.left(40), Sign::Warning, Colour::AMBER);
+        }
         let confirmed = confirmation(alarm, state);
         let text = Area { width: if confirmed.is_some() { KEYED } else { UNKEYED }, ..area.without(50) };
         if let Some((action, name)) = confirmed {
@@ -83,16 +86,7 @@ pub fn reach(client: &Client) -> Reach {
 pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene: &mut Scene) {
     let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
     let has_film = is_ready && machine::hands(machine::before(function), look, now, scene);
-    let name = words::function(function);
-    let top = if has_film {
-        // The title has two lines beside the film.
-        head("", scene);
-        let area = Area::ALL.without(62).left(160).lines(10, 76);
-        scene.paragraph(area, Style::new(Type::Title), Flow::Top, name.tell(scene.language())).saturating_add(8)
-    } else {
-        title(name, scene);
-        60
-    };
+    let top = heading(words::function(function), has_film, scene);
     let has_filter = client.has_filter();
     let text = if !is_ready {
         words::TURN_ON
@@ -124,6 +118,31 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
     }
 }
 
+/// Draw what the user does at the machine without a program.
+pub fn chore(look: &Look, now: Millis, chore: Chore, scene: &mut Scene) {
+    let (alarm, hand) = match chore {
+        Chore::Grounds => (Alarm::GroundsFull, Hand::Grounds),
+        Chore::Tank => (Alarm::WaterLow, Hand::Tank),
+    };
+    let Some((name, text)) = words::alarm(alarm) else { return };
+    let has_film = machine::hands(Some(hand), look, now, scene);
+    let top = heading(name, has_film, scene);
+    let style = Style::new(Type::State).with(Colour::AMBER);
+    scene.paragraph(machine::column(has_film).lines(top, 244), style, Flow::Top, text.tell(scene.language()));
+}
+
+/// Draw the title of what has to be done. Returns the line below it.
+fn heading(name: Words, has_film: bool, scene: &mut Scene) -> u16 {
+    if !has_film {
+        title(name, scene);
+        return 60;
+    }
+    // The title has two lines beside the film.
+    head("", scene);
+    let area = Area::ALL.without(62).left(160).lines(10, 76);
+    scene.paragraph(area, Style::new(Type::Title), Flow::Top, name.tell(scene.language())).saturating_add(8)
+}
+
 /// Get what the user can tell about an alarm, and the words of its key.
 fn confirmation(alarm: Alarm, state: &State) -> Option<(Action, Words)> {
     let is_torn = alarm == Alarm::Service && state.fault == words::TANK;
@@ -134,6 +153,20 @@ fn confirmation(alarm: Alarm, state: &State) -> Option<(Action, Words)> {
     } else {
         let is_known = [Alarm::BrewUnit, Alarm::Service, Alarm::WaterCircuit].contains(&alarm);
         is_known.then_some((Action::Act(Act::Confirm), Words("Erledigt", "Done")))
+    }
+}
+
+/// Get the symbol of an alarm, `None` for the one of a warning.
+const fn icon(alarm: Alarm) -> Option<Icon> {
+    match alarm {
+        Alarm::BeansEmpty | Alarm::TooFine | Alarm::TooMuchCoffee | Alarm::Waiting => Some(Icon::Bean),
+        Alarm::BrewUnit | Alarm::BrewUnitMissing => Some(Icon::Unit),
+        Alarm::Descale => Some(Icon::Descale),
+        Alarm::Filter => Some(Icon::Filter),
+        Alarm::MilkDirty => Some(Icon::Milk),
+        Alarm::Module => Some(Icon::Module),
+        Alarm::TankMissing | Alarm::WaterCircuit | Alarm::WaterLow => Some(Icon::Water),
+        Alarm::BoilerSensor | Alarm::GroundsFull | Alarm::Service | Alarm::Storage | Alarm::Usual => None,
     }
 }
 

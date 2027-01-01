@@ -112,6 +112,22 @@ pub struct Veil {
     pub side:  Side,
 }
 
+/// Line of light around a disc, drawn from its top clockwise up to a limit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Dial {
+    /// Opacity, 255 for all of it.
+    pub alpha: u8,
+    /// Limit from 0 for nothing up to 250 for all of it.
+    pub limit: u8,
+    /// Part of the same size with a byte for each point, which is drawn if the
+    /// byte is not above the limit.
+    pub order: Part,
+    /// Part with the line.
+    pub part:  Part,
+    /// Distance from the left and from the top of the display.
+    pub place: [i16; 2],
+}
+
 /// Content of a glass, drawn below the front half of the edge of its level.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Body {

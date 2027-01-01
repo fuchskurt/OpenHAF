@@ -299,12 +299,12 @@ dimmed.
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
-| Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
+| Settings        | Menu                          | One line for each with its symbol and value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
 | Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete after a question. New beans get their name first and are then active |
-| Information     | Menu                          | Versions of both boards, the radio module and the pictures, each with an update that waits, program that runs, time of a picture, temperature of the chip, counters, shares for the care, last fault, damaged blocks and packets |
+| Information     | Menu                          | Six [views](#information) beside each other |
 | Update          | [News](display-module.md#news) of a running or announced update | Which board gets a new firmware, its progress as a ring, and that the plug has to stay in. Afterwards whether it has worked |
-| Notes           | Line with an alarm            | All alarms with what the user has to do. In the ready machine a fault has a key to acknowledge it, and few beans one for a full hopper |
+| Notes           | Line with an alarm            | All alarms with their symbol and what the user has to do. In the ready machine a fault has a key to acknowledge it, and few beans one for a full hopper |
 | No connection   | No valid block for 500 ms     | That the power board does not answer, or that it gets its new firmware if this was announced |
 | No touch panel  | Touch controller silent for 3 s | That the display does not react, and that the plug has to be pulled    |
 | Other version   | Answer to Hello               | Both versions, and that the power board or the display needs its update       |
@@ -316,7 +316,7 @@ dimmed.
   The drinks stay at the part where they were left.
 - **Moving a page:** the page follows the finger from 12 points on, goes on with its speed, and comes to rest at a drink, at a part, or anywhere in
   a list. Behind its end it follows a third of the way and springs back. A touch of a page that moves only stops it. Drinks move to the side,
-  settings, information and notes up and down. A page that the user opens comes from the right in 0.2 s, and the one before from the left. The firmware without pictures goes on
+  also the views of the information, and settings and notes up and down. A page that the user opens comes from the right in 0.2 s, and the one before from the left. The firmware without pictures goes on
   by whole parts.
 - **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
   within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
@@ -325,7 +325,7 @@ dimmed.
 - A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
 - **Sliders:** a setting takes the place at which the finger leaves it. In a recipe a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.
-- After 60 s without a touch a menu goes back to the drinks. The question before a program for the care and a test espresso stay for 10
+- After 60 s without a touch a menu goes back to the drinks. The question before a program for the care, the films of the information and a test espresso stay for 10
   minutes, as the user works at the machine.
 - Drinks to go have `to go` in their name wherever they are beside others.
 - Leaving the question for 60 pictures in a second ends their trial.
@@ -334,6 +334,23 @@ dimmed.
 - An outcome other than 0 is shown in words for 5 s at most. The next touch only closes it, except for Stop.
 - A new machine shows its first filling by itself, as the power board starts it.
 - In the standby the menu and its pages stay open.
+
+### Information
+
+| View         | Content                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| Care         | Limescale, water filter, grounds container and water tank, each as a ring with its value. What is due is amber    |
+| Drinks       | Drinks without and with milk, hot water and milk alone with a picture. Below them iced and cold brewed ones, and the cups of the first profile and of the others |
+| Consumption  | Water with the share for cleaning, energy of the heater with its present power, ground coffee, operating time, times switched on |
+| Cleanings    | Rinses, descalings, cleanings of the milk container, new filters, cleanings of the brew unit, brews since the last one of them |
+| Boards       | Versions of both boards, the radio module and the pictures, each with one that waits. Damaged blocks and packets, program that runs, longest time of a picture and pictures for a second. The key for new pictures |
+| Measurements | Temperature of the heater, mains, flow, thickness of the last coffee, time until switching off, temperature of the chip, last fault |
+
+- Limescale and water filter lead to the question before their program, and back from there. Grounds container and tank lead to a page with
+  the film of what the user does.
+- The ring of the tank is the water above the low level, and is full at 860 ml. After a start between both levels this water is not known. Then
+  the ring is empty, and the tank has enough.
+- The rings fill in 0.9 s when the page comes. Without pictures each is a bar.
 
 ## Words
 

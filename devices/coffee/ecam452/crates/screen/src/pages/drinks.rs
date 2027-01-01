@@ -309,7 +309,7 @@ pub fn alarm(now: Millis, state: &State, area: Area, scene: &mut Scene) -> bool 
 }
 
 /// Draw which part is shown, with a line for many parts.
-fn dots(count: u16, chosen: u16, ink: Colour, scene: &mut Scene) {
+pub fn dots(count: u16, chosen: u16, ink: Colour, scene: &mut Scene) {
     if count < 2 {
         return;
     }

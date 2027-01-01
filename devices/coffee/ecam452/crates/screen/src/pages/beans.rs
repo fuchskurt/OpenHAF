@@ -5,6 +5,7 @@ use super::{KEYS, key, list, title};
 use crate::{
     action::{Action, Owner, Page, Value},
     client::Client,
+    face::Icon,
     font::Type,
     line::Line,
     scene::{Area, Colour, Flow, Metal, Scene, Style},
@@ -98,7 +99,7 @@ pub fn choice(client: &Client, scene: &mut Scene) {
     let active = choices(client).beans;
     if let Some(area) = list::line(0, list::LINE, 0, scene) {
         let name = Words("Keine Anpassung", "No adjustment").tell(language);
-        list::choice(area, name, active.is_none(), Action::Choose(None), scene);
+        list::choice(area, None, name, active.is_none(), Action::Choose(None), scene);
         list::rule(area, scene);
     }
     for (number, place) in (1..).zip((0..4).filter_map(Place::new)) {
@@ -112,7 +113,8 @@ pub fn choice(client: &Client, scene: &mut Scene) {
             scene.text(area.without(48), Style::new(Type::State).with(colour), text);
             continue;
         }
-        list::choice(area.left(370), name.as_str(), active == Some(place), Action::Choose(Some(place)), scene);
+        let (is_chosen, action) = (active == Some(place), Action::Choose(Some(place)));
+        list::choice(area.left(370), Some(Icon::Bean), name.as_str(), is_chosen, action, scene);
         let side = area.right(64);
         let colour = scene.touch(side, Action::Go(Page::Blend(place)), Colour::FAINT);
         scene.sign(side, Sign::Pencil, colour);

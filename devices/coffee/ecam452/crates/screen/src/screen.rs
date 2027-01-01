@@ -71,6 +71,9 @@ const LONG: u32 = 700;
 /// Time in ms in which a page comes.
 #[cfg(feature = "surface")]
 pub(crate) const COMING: u32 = 200;
+/// Time in ms in which the rings of the information fill.
+#[cfg(feature = "surface")]
+pub(crate) const FILLING: u32 = 900;
 /// Time in ms in which the user has to tell that 60 pictures are good.
 #[cfg(feature = "surface")]
 pub(crate) const QUICK: u32 = 15_000;
@@ -257,6 +260,8 @@ pub struct Screen {
     /// Parts of the flash.
     #[cfg(feature = "surface")]
     album:    Option<&'static Album<'static>>,
+    /// Page before the present one.
+    before:   Page,
     /// Begin of the flow of the coffee.
     #[cfg(feature = "surface")]
     brewed:   Option<Millis>,
@@ -610,6 +615,7 @@ impl Screen {
         // A test and the look at 60 pictures belong to their pages.
         #[cfg(feature = "surface")]
         self.forget();
+        self.before = self.look.page;
         self.look.page = page;
         self.look.begun = now;
         #[cfg(feature = "surface")]
@@ -672,8 +678,9 @@ impl Screen {
             state.question.is_some() || !matches!(state.function, Function::Ready | Function::Standby)
         });
         let is_coming = now < self.look.begun.after(COMING) || self.motion.is_springing(now);
-        let is_asked = matches!(self.look.page, Page::Ask(_));
-        has_film || is_coming || is_asked || self.finger.is_some() || self.roll.is_moving()
+        let is_filling = self.look.page == Page::Information && now < self.look.begun.after(FILLING);
+        let is_asked = matches!(self.look.page, Page::Ask(_) | Page::Chore(_));
+        has_film || is_coming || is_filling || is_asked || self.finger.is_some() || self.roll.is_moving()
     }
 
     /// Whether the display should have 60 pictures for a second.
@@ -786,6 +793,7 @@ impl Screen {
         Self {
             #[cfg(feature = "surface")]
             album: None,
+            before: Page::Drinks,
             #[cfg(feature = "surface")]
             brewed: None,
             deck: 0,
@@ -819,9 +827,13 @@ impl Screen {
         self.album = album;
     }
 
-    /// Get the page to go back to. Beans without a name have no page.
+    /// Get the page to go back to. Beans without a name have no page, and a
+    /// program goes back to the information if it was opened there.
     fn parent(&self, client: &Client) -> Page {
         let page = self.look.page;
+        if matches!(page, Page::Ask(_)) && self.before == Page::Information {
+            return Page::Information;
+        }
         let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
         if is_new { Page::Beans } else { page.parent() }
     }
@@ -893,7 +905,8 @@ impl Screen {
         if !matches!(self.look.tasting, Tasting::None) {
             return WORK;
         }
-        if matches!(self.look.page, Page::Ask(own) if !matches!(own, Function::Restore)) { WORK } else { HOME }
+        let is_program = matches!(self.look.page, Page::Ask(own) if !matches!(own, Function::Restore));
+        if is_program || matches!(self.look.page, Page::Chore(_)) { WORK } else { HOME }
     }
 
     /// Move the slider of a recipe with the finger.
