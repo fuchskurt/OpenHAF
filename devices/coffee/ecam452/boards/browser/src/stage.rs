@@ -18,10 +18,10 @@ use ecam_pictures::{
 };
 use ecam_screen::{
     action::Key,
-    boxes::{Boxes, Changes},
+    boxes::{Boxes, Changes, points},
     client::{Client, Vitals},
     face::{POINTS, unpack},
-    scene::Scene,
+    scene::{Group, Scene},
     screen::Screen,
     tone::Sound,
     touch::Event,
@@ -69,6 +69,10 @@ pub struct Stage {
     depth:    Vec<u8>,
     /// Points of the strip.
     dots:     Vec<[u8; 4]>,
+    /// Depth of each point of the strip of a film.
+    far:      Vec<u8>,
+    /// Points of the strip of a film behind a lens.
+    film:     Vec<[u8; 4]>,
     /// Whether the picture has all of the scene.
     is_drawn: bool,
     /// Whether a finger is on the display.
@@ -173,6 +177,8 @@ impl Stage {
             client,
             depth: vec![0; DOTS],
             dots: vec![[0; 4]; DOTS],
+            far: Vec::new(),
+            film: Vec::new(),
             is_drawn: false,
             is_used: false,
             masks,
@@ -210,10 +216,20 @@ impl Stage {
 
     /// Draw a part that fits into the strip.
     fn part(&mut self, window: Window) {
-        let mut strip = Strip::new(window, &mut self.dots, &mut self.depth);
-        for shape in self.shown.shapes() {
-            // A picture that is not there leaves its place as it is.
-            let _is_drawn = shape.draw(&mut strip, &self.masks, self.album);
+        for group in self.shown.groups() {
+            let mut strip = Strip::new(window, &mut self.dots, &mut self.depth);
+            let Some(lens) = group.lens else {
+                shapes(&group, &mut strip, &self.masks, self.album);
+                continue;
+            };
+            let Some(own) = lens.window(window) else { continue };
+            let count = points(own).saturating_cast();
+            self.film.resize(count, [0; 4]);
+            self.far.resize(count, u8::MAX);
+            let mut film = Strip::new(own, &mut self.film, &mut self.far);
+            film.clear(&lens);
+            shapes(&group, &mut film, &self.masks, self.album);
+            strip.lens(&lens, &film);
         }
         let Window { from: [left, top], size: [width, height] } = window;
         let rows = self.points.chunks_exact_mut(WIDTH.into()).skip(top.into()).take(height.into());
@@ -261,3 +277,11 @@ impl Stage {
 
 /// Number of the version in a `text`.
 fn number(text: &str) -> u8 { text.parse().unwrap_or_default() }
+
+/// Draw a group of shapes into its strip.
+fn shapes(group: &Group<'_>, strip: &mut Strip<'_>, masks: &[u8], album: Option<&Album<'_>>) {
+    for shape in group.shapes {
+        // A picture that is not there leaves its place as it is.
+        let _is_drawn = shape.draw(strip, masks, album);
+    }
+}

@@ -12,6 +12,7 @@ pub mod action;
 #[cfg(feature = "surface")] mod advice;
 #[cfg(feature = "surface")] pub mod boxes;
 #[cfg(feature = "surface")] mod brew;
+#[cfg(feature = "surface")] mod camera;
 pub mod client;
 pub mod face;
 #[cfg(feature = "surface")] mod film;

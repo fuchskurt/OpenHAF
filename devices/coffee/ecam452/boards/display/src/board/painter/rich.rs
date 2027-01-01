@@ -6,18 +6,21 @@
 use crate::board::{
     areas::Caches,
     memory::{DOTS, Dots, Half},
-    transfer::{Blend, Colours, DOT, common, cut, formats, set_colours, set_copy, set_fill, set_glow},
+    transfer::{Blend, Colours, DOT, Shading, common, cut, formats, set_colours, set_copy, set_fill, set_glow},
     unit::Unit,
 };
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::{
+    ops::Range,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use ecam_pictures::{
     album::Album,
-    canvas::{self, LINES, Map, Shades, Strip, WIDTH},
-    layer::{Glow, Layer, Tint, Window},
+    canvas::{self, LINES, Map, Shades, Strip, WIDTH, multiply},
+    layer::{Body, Glow, Layer, Lens, Tint, Window},
 };
 use ecam_screen::{
     boxes::{Boxes, points},
-    scene::{Scene, Shape},
+    scene::{Group, Scene, Shape},
 };
 use embassy_futures::yield_now;
 use embassy_stm32::{Peri, pac::dma2d::vals::Mode, peripherals::DMA2D};
@@ -95,6 +98,39 @@ impl Place {
     }
 }
 
+/// Strip with its part of the display.
+type Target = (Place, Window);
+
+/// What is below a group of shapes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ground {
+    /// Clear points. There the DMA2D does not multiply the colours with their
+    /// alpha, so it only draws the lowest shapes. It copies a single one that
+    /// is multiplied already, and the processor multiplies several ones.
+    Clear(Shading),
+    /// Opaque points.
+    Opaque,
+}
+
+impl Ground {
+    /// Get that of a group behind a `lens`.
+    fn new(lens: &Lens, shapes: &[Shape]) -> Self {
+        let layers = shapes.iter().take_while(|shape| matches!(**shape, Shape::Layer(_))).count();
+        match lens.glow {
+            Some(_) => Self::Opaque,
+            None => Self::Clear(if layers == 1 { Shading::Copy } else { Shading::Blend }),
+        }
+    }
+
+    /// Get how the DMA2D draws on it.
+    const fn shading(self) -> Shading {
+        match self {
+            Self::Clear(shading) => shading,
+            Self::Opaque => Shading::Blend,
+        }
+    }
+}
+
 /// Who has written a strip last.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Writer {
@@ -113,8 +149,11 @@ struct Task<'scene, 'flash> {
     half:      Half,
     /// Whether the scene has parts with a depth.
     has_depth: bool,
-    /// Shapes.
-    shapes:    &'scene [Shape],
+    /// Whether groups of it are seen through a lens. They are drawn into the
+    /// second strip, so that the DMA2D cannot draw ahead.
+    has_lens:  bool,
+    /// Scene.
+    scene:     &'scene Scene,
 }
 
 /// Painter.
@@ -159,12 +198,12 @@ impl Painter {
     /// Blend a picture into a strip. Returns whether the DMA2D could do it.
     async fn blend(
         &mut self,
-        (strip, writer): (Place, &mut Writer),
-        window: Window,
+        ((strip, window), writer): (Target, &mut Writer),
         own: &Layer,
+        shading: Shading,
         album: &Album<'_>,
     ) -> bool {
-        let Some(found) = Blend::new(window, own, album).filter(|_| !self.is_lost) else { return false };
+        let Some(found) = Blend::new(window, own, shading, album).filter(|_| !self.is_lost) else { return false };
         // It can be at the strip ahead.
         self.end().await;
         let base = self.base(strip);
@@ -173,9 +212,23 @@ impl Painter {
             self.caches.release(base, bytes(window));
             *writer = Writer::Unit;
         }
-        self.unit.start(Mode::MemoryToMemoryPfcBlending);
+        self.unit.start(found.mode());
         self.end().await;
         true
+    }
+
+    /// Draw the content of a glass, for which the DMA2D draws all that it can
+    /// if the points below are opaque.
+    async fn body(&mut self, (target, writer): (Target, &mut Writer), own: Body, ground: Ground, album: &Album<'_>) {
+        let (strip, window) = target;
+        let (below, rest) = own.split(window).filter(|_| ground == Ground::Opaque).unzip();
+        let is_drawn = match below.and_then(|part| cut(&own, part, album)) {
+            Some(known) => self.blend((target, &mut *writer), &known, Shading::Blend, album).await,
+            None => false,
+        };
+        self.take_back(target, writer, ground);
+        let used = rest.filter(|_| is_drawn).unwrap_or(own);
+        let _is_missing = self.strip(strip, window).body(&used, album);
     }
 
     /// Copy the `boxes` of the picture that the display shows into the other
@@ -221,7 +274,8 @@ impl Painter {
             });
         }
         let has_depth = scene.shapes().iter().any(|shape| matches!(shape, Shape::Solid(_)));
-        let task = Task { album, half, has_depth, shapes: scene.shapes() };
+        let has_lens = scene.groups().any(|group| group.lens.is_some());
+        let task = Task { album, half, has_depth, has_lens, scene };
         let mut is_whole = !self.is_lost && self.pass(boxes, &task, is_late).await;
         if self.is_lost {
             // Nobody knows what a transfer without an end has left, so that the
@@ -243,6 +297,38 @@ impl Painter {
         if self.unit.end().await {
             self.known = None;
             self.is_lost = true;
+        }
+    }
+
+    /// Draw a group of shapes that is seen through a `lens` into a strip, as
+    /// many columns at once as the other strip has room for.
+    async fn film(&mut self, (strip, window): Target, lens: &Lens, group: &Group<'_>, task: &Task<'_, '_>) {
+        let Window { from: [left, top], size: [width, height] } = window;
+        let end = left.saturating_add(width);
+        let most = lens.columns(height, DOTS.saturating_cast());
+        let numbers = group.first..group.first.saturating_add(group.shapes.len());
+        // nonzero: at least 1.
+        for x in (left..end).step_by(most.into()) {
+            let columns = end.saturating_sub(x).min(most);
+            let part = Window { from: [x, top], size: [columns, height] };
+            let Some(own) = lens.window(part) else { continue };
+            let mut film = self.strip(strip.other(), own);
+            film.clear(lens);
+            if task.has_depth {
+                film.forget();
+            }
+            let ground = Ground::new(lens, group.shapes);
+            self.shapes((strip.other(), own), numbers.clone(), ground, (&mut None, task)).await;
+            // The rightmost column of the strip comes first.
+            let after = Window { from: [0; 2], size: [end.saturating_sub(x.saturating_add(columns)), height] };
+            let [first, second] = self.dots.each_mut();
+            let (into, from) = match strip {
+                Place::First => (first, second),
+                Place::Second => (second, first),
+            };
+            if let Some(dots) = into.get_mut(points(after).saturating_cast::<usize>()..) {
+                Strip::new(part, dots, self.depth).lens(lens, &Strip::new(own, &mut **from, &mut []));
+            }
         }
     }
 
@@ -324,37 +410,17 @@ impl Painter {
     /// draws the one `ahead`.
     async fn part(&mut self, own: &Ahead, ahead: &mut Option<Ahead>, task: &Task<'_, '_>) {
         let Ahead { is_filled: _, is_over: _, next, strip, window } = *own;
-        let mut writer = Writer::Processor;
         if task.has_depth && next > 0 {
             self.strip(strip, window).forget();
         }
-        for (number, shape) in task.shapes.iter().enumerate().skip(next) {
-            if !self.reaches(number, window) {
-                continue;
-            }
-            self.advance(ahead, task);
-            match (*shape, task.album) {
-                (Shape::Layer(layer), Some(album)) if self.blend((strip, &mut writer), window, &layer, album).await => {
-                },
-                (Shape::Body(body), Some(album)) => {
-                    let (below, rest) = body.split(window).unzip();
-                    let layer = below.and_then(|part| cut(&body, part, album));
-                    let is_drawn = match layer {
-                        Some(known) => self.blend((strip, &mut writer), window, &known, album).await,
-                        None => false,
-                    };
-                    self.take_back(strip, &mut writer, window);
-                    let used = rest.filter(|_| is_drawn).unwrap_or(body);
-                    let _is_missing = self.strip(strip, window).body(&used, album);
-                },
-                _ => {
-                    self.take_back(strip, &mut writer, window);
-                    let points = self.points;
-                    let _is_missing = shape.draw(&mut self.strip(strip, window), points, task.album);
-                },
+        for group in task.scene.groups() {
+            if let Some(lens) = group.lens {
+                self.film((strip, window), &lens, &group, task).await;
+            } else {
+                let numbers = group.first.max(next)..group.first.saturating_add(group.shapes.len());
+                self.shapes((strip, window), numbers, Ground::Opaque, (&mut *ahead, task)).await;
             }
         }
-        self.take_back(strip, &mut writer, window);
         let [x, y] = window.from;
         let [width, height] = window.size;
         // The rightmost column comes first.
@@ -376,19 +442,19 @@ impl Painter {
         let was_lost = self.is_lost;
         let mut windows = boxes.iter().flat_map(strips);
         let mut next = windows.next().map(|window| Ahead::new(Place::First, window));
-        if let Some(own) = next.as_ref() {
-            self.caches.release(self.base(own.strip), bytes(own.window));
-        }
+        self.prepare(next.as_ref());
         while let Some(mut own) = next.take() {
             self.finish(&mut own, task).await;
-            next = windows.next().map(|window| Ahead::new(own.strip.other(), window));
+            let strip = if task.has_lens { own.strip } else { own.strip.other() };
+            let after = windows.next().map(|window| Ahead::new(strip, window));
             // SAFETY: the processor has written nothing into this strip since
             // the cache was cleaned, and nothing else is in its lines.
             unsafe { self.caches.forget(self.base(own.strip), bytes(own.window)) }
-            if let Some(after) = next.as_ref() {
-                self.caches.release(self.base(after.strip), bytes(after.window));
-            }
-            self.part(&own, &mut next, task).await;
+            let (mut ahead, later) = if task.has_lens { (None, after) } else { (after, None) };
+            self.prepare(ahead.as_ref());
+            self.part(&own, &mut ahead, task).await;
+            self.prepare(later.as_ref());
+            next = ahead.or(later);
             // The link goes on between two strips.
             yield_now().await;
             if is_late.load(Ordering::Relaxed) || self.is_lost != was_lost {
@@ -399,6 +465,13 @@ impl Painter {
         true
     }
 
+    /// Let the DMA2D write into the strip of the `next` part.
+    fn prepare(&mut self, next: Option<&Ahead>) {
+        if let Some(own) = next {
+            self.caches.release(self.base(own.strip), bytes(own.window));
+        }
+    }
+
     /// Whether the shape with this `number` is in a `window`.
     fn reaches(&self, number: usize, Window { from: [x, y], size: [width, height] }: Window) -> bool {
         self.areas.get(number).is_some_and(|&[left, top, right, bottom]| {
@@ -406,10 +479,45 @@ impl Painter {
         })
     }
 
+    /// Draw the shapes with these `numbers` into a strip.
+    async fn shapes(
+        &mut self,
+        target: Target,
+        numbers: Range<usize>,
+        ground: Ground,
+        (ahead, task): (&mut Option<Ahead>, &Task<'_, '_>),
+    ) {
+        let (strip, window) = target;
+        let (mut writer, mut is_lowest) = (Writer::Processor, true);
+        let used = task.scene.shapes().get(numbers.clone()).unwrap_or_default();
+        for (number, shape) in numbers.zip(used) {
+            if !self.reaches(number, window) {
+                continue;
+            }
+            self.advance(ahead, task);
+            match (*shape, task.album) {
+                (Shape::Layer(layer), Some(album))
+                    if (is_lowest || ground == Ground::Opaque)
+                        && self.blend((target, &mut writer), &layer, ground.shading(), album).await => {},
+                (Shape::Body(body), Some(album)) => {
+                    is_lowest = false;
+                    self.body((target, &mut writer), body, ground, album).await;
+                },
+                _ => {
+                    is_lowest = false;
+                    self.take_back(target, &mut writer, ground);
+                    let points = self.points;
+                    let _is_missing = shape.draw(&mut self.strip(strip, window), points, task.album);
+                },
+            }
+        }
+        self.take_back(target, &mut writer, ground);
+    }
+
     /// Begin the next transfer for a strip while the DMA2D has nothing to do.
     /// Returns whether there is one.
     fn step(&mut self, own: &mut Ahead, task: &Task<'_, '_>) -> bool {
-        while let Some(shape) = task.shapes.get(own.next) {
+        while let Some(shape) = task.scene.shapes().get(own.next) {
             if !self.reaches(own.next, own.window) {
                 own.proceed();
                 continue;
@@ -424,7 +532,7 @@ impl Painter {
                     }
                 },
                 (Shape::Layer(layer), Some(album)) => {
-                    let Some(found) = Blend::new(own.window, &layer, album) else { break };
+                    let Some(found) = Blend::new(own.window, &layer, Shading::Blend, album) else { break };
                     found.set(self.base(own.strip), &mut self.known);
                     own.proceed();
                     self.unit.start(Mode::MemoryToMemoryPfcBlending);
@@ -447,13 +555,23 @@ impl Painter {
         Strip::new(window, &mut **dots, self.depth)
     }
 
-    /// Let the processor see what the DMA2D has written into a strip.
-    fn take_back(&mut self, strip: Place, writer: &mut Writer, window: Window) {
+    /// Let the processor see what the DMA2D has written into a strip, and
+    /// multiply the colours on clear points with their alpha if they are not
+    /// yet.
+    fn take_back(&mut self, (strip, window): Target, writer: &mut Writer, ground: Ground) {
         if *writer == Writer::Unit {
             // SAFETY: the processor has written nothing since the cache was
             // cleaned, and nothing else is in its lines.
             unsafe { self.caches.forget(self.base(strip), bytes(window)) }
             *writer = Writer::Processor;
+            if ground == Ground::Clear(Shading::Blend) {
+                let [first, second] = self.dots.each_mut();
+                let dots = match strip {
+                    Place::First => first,
+                    Place::Second => second,
+                };
+                multiply(dots.get_mut(..points(window).saturating_cast()).unwrap_or_default());
+            }
         }
     }
 

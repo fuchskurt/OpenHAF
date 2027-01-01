@@ -7,11 +7,12 @@ use crate::{
     font::{Font, Mark, Type},
     symbol::Sign,
 };
+#[cfg(feature = "surface")] use core::iter;
 use ecam_messages::setting::Language;
 #[cfg(feature = "surface")]
 use ecam_pictures::{
     album::{Album, Picture},
-    layer::{Body, Dial, Glow, Layer, Letter, Paint, Rings, Scaled, Solid, Steam, Surface, Tint, Window},
+    layer::{Body, Dial, Glow, Layer, Lens, Letter, Paint, Rings, Scaled, Solid, Steam, Surface, Tint, Window},
     part::{Family, Part},
 };
 
@@ -117,6 +118,18 @@ pub struct Area {
 impl Area {
     /// Whole display.
     pub(crate) const ALL: Self = Self::new([0, 0], [WIDTH, HEIGHT]);
+
+    /// Get the smallest area with this one and another one.
+    #[cfg(feature = "surface")]
+    fn around(self, other: Self) -> Self {
+        let span = |one: u16, length: u16, next: u16, size: u16| {
+            let begin = one.min(next);
+            (begin, one.saturating_add(length).max(next.saturating_add(size)).saturating_sub(begin))
+        };
+        let (x, width) = span(self.x, self.width, other.x, other.width);
+        let (y, height) = span(self.y, self.height, other.y, other.height);
+        Self { height, width, x, y }
+    }
 
     /// Get the part `number` of `count` equal ones beside each other.
     pub(crate) const fn column(self, number: u16, count: u16, gap: u16) -> Self {
@@ -335,6 +348,9 @@ pub enum Shape {
     /// Picture that is not scaled.
     #[cfg(feature = "surface")]
     Layer(Layer),
+    /// Lens through which the next shapes are seen.
+    #[cfg(feature = "surface")]
+    Lens(Lens),
     /// Character of a font in the flash.
     #[cfg(feature = "surface")]
     Letter(Letter),
@@ -356,6 +372,18 @@ pub enum Shape {
     /// Surface of a liquid.
     #[cfg(feature = "surface")]
     Surface(Surface),
+}
+
+/// Neighbours among the shapes that are drawn into the same strip.
+#[cfg(feature = "surface")]
+#[derive(Clone, Copy, Debug)]
+pub struct Group<'scene> {
+    /// Number of the first shape.
+    pub first:  usize,
+    /// Lens through which they are seen, `None` for the usual ones.
+    pub lens:   Option<Lens>,
+    /// Shapes.
+    pub shapes: &'scene [Shape],
 }
 
 /// Drawing of a page.
@@ -578,6 +606,28 @@ impl Scene {
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
     pub(crate) const fn gauge(&mut self, _: Area, _: Disc, _: Option<u32>, _: bool) -> bool { false }
 
+    /// Get the background.
+    #[cfg(feature = "surface")]
+    pub(crate) const fn glow(&self) -> Glow { self.frame.glow }
+
+    /// Get the groups of shapes, the lowest one first.
+    #[cfg(feature = "surface")]
+    #[inline]
+    pub fn groups(&self) -> impl Iterator<Item = Group<'_>> {
+        let (all, mut next) = (self.shapes(), 0_usize);
+        iter::from_fn(move || {
+            let rest = all.get(next..).filter(|rest| !rest.is_empty())?;
+            let (first, lens, count) = if let Some(&Shape::Lens(own)) = rest.first() {
+                (next.saturating_add(1), Some(own), usize::from(own.count))
+            } else {
+                let count = rest.iter().position(|shape| matches!(*shape, Shape::Lens(_))).unwrap_or(rest.len());
+                (next, None, count)
+            };
+            next = first.saturating_add(count);
+            Some(Group { first, lens, shapes: all.get(first..next).unwrap_or_default() })
+        })
+    }
+
     /// Whether a part is there.
     #[cfg(feature = "surface")]
     pub(crate) fn has(&self, part: Part) -> bool { self.album().is_some_and(|album| album.find(part).is_some()) }
@@ -629,6 +679,35 @@ impl Scene {
 
     /// Get the language.
     pub(crate) const fn language(&self) -> Language { self.frame.language }
+
+    /// Draw what `draw` adds through a `lens`, whose area and number of shapes
+    /// come from it.
+    #[cfg(feature = "surface")]
+    pub(crate) fn lens<F>(&mut self, lens: Lens, draw: F)
+    where
+        F: FnOnce(&mut Self),
+    {
+        let place = self.count;
+        self.push(Shape::Lens(lens));
+        let first = self.count;
+        draw(self);
+        for shape in self.shapes.get_mut(first..self.count).unwrap_or_default() {
+            if let &mut Shape::Surface(ref mut own) = shape {
+                own.is_quick = lens.is_quick;
+            }
+        }
+        let album = self.album();
+        let own = self.shapes.get(first..self.count).unwrap_or_default();
+        let area = own.iter().filter_map(|shape| shape.bounds(album)).reduce(Area::around);
+        let count = own.len().saturating_cast();
+        if let Some(found) = area.filter(|_| lens.alpha > 0)
+            && let Some(shape) = self.shapes.get_mut(place)
+        {
+            *shape = Shape::Lens(Lens { area: found.into(), count, ..lens });
+        } else {
+            self.count = place;
+        }
+    }
 
     /// Draw a part of a metal look.
     pub(crate) fn metal(&mut self, area: Area, metal: Metal, is_pressed: bool) {
@@ -979,7 +1058,8 @@ fn arriving(shape: Shape, way: [i16; 2], opacity: u8) -> Option<Shape> {
             let place = arrived(own.place)?;
             Shape::Steam(Steam { alpha: faded(own.alpha), place, ..own })
         },
-        Shape::Glow(..) => shape,
+        // What is seen through the lens has moved.
+        Shape::Glow(..) | Shape::Lens(_) => shape,
         // Water has a fixed place, and is not drawn far from it.
         Shape::Body(_) | Shape::Rings(_) | Shape::Surface(_) => {
             return (across.unsigned_abs().max(down.unsigned_abs()) <= FIXED).then_some(shape);

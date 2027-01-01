@@ -14,7 +14,7 @@ use embassy_stm32::pac::{
     self,
     dma2d::{
         regs::{Clut, Ocolr},
-        vals::{Am, BgpfccrCm, FgpfccrCm, OpfccrCm},
+        vals::{Am, BgpfccrCm, FgpfccrCm, Mode, OpfccrCm},
     },
 };
 
@@ -27,10 +27,22 @@ const MANY: u32 = 1_000;
 /// Colours of the DMA2D.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Colours {
+    /// Those of a part, multiplied with this brightness and this opacity.
+    Copy(Part, [u8; 2]),
     /// Those of a glow.
     Glow(Tint),
     /// Those of a part with this brightness.
     Part(Part, u8),
+}
+
+/// How the DMA2D draws a picture.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Shading {
+    /// Over what is there.
+    Blend,
+    /// Instead of clear points, with colours that are multiplied with their
+    /// alpha.
+    Copy,
 }
 
 /// Blending of a picture into a strip.
@@ -49,6 +61,8 @@ pub struct Blend<'flash> {
     part:    Part,
     /// Points of the picture from the first one on.
     points:  &'flash [u8],
+    /// How it is drawn.
+    shading: Shading,
     /// Width and height.
     size:    [u16; 2],
     /// Points between two lines of the picture.
@@ -56,9 +70,17 @@ pub struct Blend<'flash> {
 }
 
 impl<'flash> Blend<'flash> {
+    /// Get the mode of its transfer.
+    pub const fn mode(&self) -> Mode {
+        match self.shading {
+            Shading::Blend => Mode::MemoryToMemoryPfcBlending,
+            Shading::Copy => Mode::MemoryToMemoryPfc,
+        }
+    }
+
     /// Get that of a picture into the strip of a `window`, `None` if the
     /// processor has to do it or is quicker.
-    pub fn new(window: Window, own: &Layer, album: &Album<'flash>) -> Option<Self> {
+    pub fn new(window: Window, own: &Layer, shading: Shading, album: &Album<'flash>) -> Option<Self> {
         let Paint::Own(dim) = own.paint else { return None };
         let picture = album.find(own.part)?;
         if picture.entry.format != Format::Colours {
@@ -96,6 +118,7 @@ impl<'flash> Blend<'flash> {
             gap: window.size[1].checked_sub(lines)?,
             part: own.part,
             points: picture.bytes.get(colours.len().checked_add(first)?..)?,
+            shading,
             size: [columns, lines],
             skipped: picture.entry.height.checked_sub(lines)?,
         })
@@ -105,24 +128,32 @@ impl<'flash> Blend<'flash> {
     /// `known` ones.
     pub fn set(&self, base: usize, known: &mut Option<Colours>) {
         let unit = pac::DMA2D;
-        let wanted = Some(Colours::Part(self.part, self.dim));
+        let scaled = |byte: u8, share: u8| {
+            // nonzero: a constant.
+            u16::from(byte).saturating_mul(share.into()).wrapping_div(255).saturating_cast::<u8>()
+        };
+        let wanted = Some(match self.shading {
+            Shading::Blend => Colours::Part(self.part, self.dim),
+            Shading::Copy => Colours::Copy(self.part, [self.dim, self.alpha]),
+        });
         if *known != wanted {
             *known = wanted;
             for (number, &[blue, green, red, alpha]) in self.colours.as_chunks::<DOT>().0.iter().enumerate() {
-                let dimmed = if self.dim == u8::MAX {
+                let (share, seen) = match self.shading {
+                    Shading::Blend => (self.dim, alpha),
+                    Shading::Copy => (scaled(self.dim, scaled(alpha, self.alpha)), scaled(alpha, self.alpha)),
+                };
+                let [b1, g1, r1] = if share == u8::MAX {
                     [blue, green, red]
                 } else {
-                    [blue, green, red].map(|channel| {
-                        // nonzero: a constant.
-                        u16::from(channel).saturating_mul(self.dim.into()).wrapping_div(255).saturating_cast::<u8>()
-                    })
+                    [blue, green, red].map(|own| scaled(own, share))
                 };
-                unit.fgclut(number).write_value(Clut(u32::from_le_bytes([dimmed[0], dimmed[1], dimmed[2], alpha])));
+                unit.fgclut(number).write_value(Clut(u32::from_le_bytes([b1, g1, r1, seen])));
             }
         }
         unit.fgpfccr().write(|format| {
             format.set_alpha(self.alpha);
-            format.set_am(Am::Multiply);
+            format.set_am(if self.shading == Shading::Copy { Am::NoModify } else { Am::Multiply });
             format.set_cm(FgpfccrCm::L8);
         });
         let target = base.saturating_add(self.before.saturating_mul(DOT)).saturating_cast::<u32>();

@@ -3,6 +3,7 @@
 
 use crate::{
     brew::Unit,
+    camera::{Camera, Place, Spot},
     hand::room,
     scene::{Scene, Shape},
     screen::Look,
@@ -14,7 +15,7 @@ use ecam_messages::{
 };
 use ecam_model::time::Millis;
 use ecam_pictures::{
-    layer::{Body, Ellipse, Layer, Paint, Rings, Side, Steam, Stored, Surface, Veil, Window},
+    layer::{Body, Ellipse, Layer, Lens, Paint, Rings, Side, Steam, Stored, Surface, Veil, Window},
     part::{Family, Part, Size},
 };
 
@@ -528,6 +529,8 @@ impl Glide {
 /// What has flowed of the running program.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Film {
+    /// Camera.
+    camera:   Camera,
     /// Coffee in ml.
     coffee:   Flow,
     /// Present heat-up.
@@ -547,6 +550,7 @@ pub struct Film {
 impl Film {
     /// Nothing has flowed.
     pub const NONE: Self = Self {
+        camera:   Camera::NONE,
         coffee:   Flow::NONE,
         heating:  Heating::None,
         milk:     Flow::NONE,
@@ -580,13 +584,31 @@ impl Film {
         }
     }
 
+    /// Get the film of the present step, `None` for one without a camera.
+    fn spot(&self, state: &State) -> Option<Spot> {
+        let is_heating = self.heating == Heating::Long && (state.function != Function::Drink || is_empty(state));
+        Some(match (state.function, state.step) {
+            (Function::Cleaning, Step::Rinse) | (Function::Descaling, Step::Descale | Step::Wait) => return None,
+            (Function::Drink, Step::Grind) => Spot::Mill,
+            (Function::Drink, Step::Finish) if self.unit.is_leaving() => Spot::Unit,
+            // The brew unit moves before anything heats.
+            (Function::SwitchOn, Step::None) | (_, Step::Move) => Spot::Unit,
+            // Later the vessel stays, as something is in it.
+            (Function::Drink | Function::Rinse | Function::SwitchOff, Step::Heat) if is_heating => Spot::Coil,
+            (Function::Drink, _) => Spot::Vessel,
+            (Function::Rinse | Function::SwitchOff, Step::Heat) | (_, Step::Rinse) => Spot::Bowl,
+            (Function::Rinse | Function::SwitchOn, Step::Finish) | (Function::SwitchOff, _) => Spot::Unit,
+            (Function::SwitchOn, _) | (_, Step::Heat) => Spot::Coil,
+            _ => return None,
+        })
+    }
+
     /// Follow the machine.
     pub fn update(&mut self, now: Millis, state: &State) {
         let measures = &state.measures;
         self.unit.update(now, state);
         let target = u32::from(measures.target).saturating_sub(ROOM);
         let warmth = u32::from(measures.boiler).saturating_sub(ROOM).saturating_mul(1_000).checked_div(target);
-        self.warmth.follow(now, warmth.filter(|_| state.step == Step::Heat));
         let is_care = state.function != Function::Drink && state.progress > 0;
         self.progress.follow(now, is_care.then(|| u32::from(state.progress).saturating_mul(10)));
         self.heating = match self.heating {
@@ -602,18 +624,30 @@ impl Film {
             self.water.update(now, measures.water, state.step == Step::Water);
         } else {
             let is_rinsing = state.step == Step::Rinse;
-            // The first amount of a rinse is not that of the last pump job.
-            let water = if is_rinsing || !is_short(state.function) { self.water } else { Flow::NONE };
-            *self = Self {
-                heating: self.heating,
-                progress: self.progress,
-                unit: self.unit,
-                warmth: self.warmth,
-                water,
-                ..Self::NONE
+            // The bowl keeps the water of its rinse, but the first amount is
+            // not that of the last pump job.
+            let has_rinsed = is_short(state.function) && self.water.since.is_some();
+            let amount = match (is_rinsing, has_rinsed) {
+                (true, _) if is_short(state.function) => measures.pumped,
+                (true, _) => state.progress.into(),
+                // nonzero: a constant.
+                (false, true) => self.water.heard.wrapping_div(FINE).saturating_cast(),
+                (false, false) => 0,
             };
-            let amount = if is_short(state.function) { measures.pumped } else { state.progress.into() };
-            self.water.update(now, if is_rinsing { amount } else { 0 }, is_rinsing);
+            let (coffee, milk) = (Flow::NONE, Flow::NONE);
+            *self = Self { coffee, milk, ..*self };
+            self.water.update(now, amount, is_rinsing);
+        }
+        // After a question or a film without a camera the next one begins anew.
+        let is_idle = matches!(state.function, Function::Ready | Function::Standby);
+        match self.spot(state).filter(|_| !is_idle && state.question.is_none()) {
+            Some(spot) => self.camera.follow(now, spot),
+            None => self.camera = Camera::NONE,
+        }
+        // The coil keeps its heat while the camera leaves it.
+        let is_heating = state.step == Step::Heat;
+        if is_heating || self.camera.goal() != Some(Spot::Coil) && self.camera.place(now).is_none() {
+            self.warmth.follow(now, warmth.filter(|_| is_heating));
         }
     }
 }
@@ -720,6 +754,7 @@ impl Shaped {
             below: self.vessel.below,
             edge: self.edge(share),
             feather: self.vessel.feather,
+            is_quick: false,
             pictures: [below.1, above.1],
             rim: self.rim(),
             share: part.min(255).saturating_cast(),
@@ -777,7 +812,7 @@ struct Show {
 
 /// Get how a `drink` is shown. `None` for one that has no film, and for two
 /// cups, as a film has one.
-fn show(drink: Drink) -> Option<Show> {
+fn look_of(drink: Drink) -> Option<Show> {
     let plain = |vessel, first| Show { first, inside: Inside::Hidden, second: None, vessel };
     let both = |vessel, first, second| Show { second: Some(second), ..plain(vessel, first) };
     Some(match drink.number() {
@@ -800,58 +835,84 @@ fn show(drink: Drink) -> Option<Show> {
 /// Draw the film of the running program. Returns whether there is one.
 pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool {
     let film = &look.film;
-    match (state.function, state.step) {
-        (Function::Drink, Step::Grind) => mill(now, scene),
-        (Function::Drink, Step::Finish) if film.unit.is_leaving() && film.unit.draw(now, scene) => true,
-        (_, Step::Move) if film.unit.draw(now, scene) => true,
-        // Later the vessel stays, as something is in it.
-        (Function::Drink | Function::Rinse | Function::SwitchOff, Step::Heat)
-            if film.heating == Heating::Long
-                && (state.function != Function::Drink || is_empty(state))
-                && heat(film, now, scene) =>
-        {
-            true
-        },
-        (Function::Drink, _) => state.drink.is_some_and(|drink| {
-            let shares = shares(film, Look::recipe(state));
-            if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {
-                return true;
+    let Some(spot) = film.spot(state) else {
+        return match (state.function, state.step) {
+            (Function::Cleaning, Step::Rinse) => {
+                let since = film.water.since.map_or(0, |begin| now.since(begin));
+                room::clean(since, state.progress, scene)
+            },
+            // The solution is used up at half of the program.
+            (Function::Descaling, _) => scale(film.progress.of(510).min(255).saturating_cast(), now, scene),
+            _ => false,
+        };
+    };
+    if let Some(place) = film.camera.place(now).filter(|_| scene.has_part(part!("z_machine"))) {
+        travel(look, place, now, state, scene);
+        return true;
+    }
+    // The camera waits a little before it follows a new step.
+    show(film.camera.goal().unwrap_or(spot), look, [u8::MAX; 2], now, state, scene)
+        || state.function == Function::Drink && show(Spot::Vessel, look, [u8::MAX; 2], now, state, scene)
+}
+
+/// Draw the films that the camera sees on its way, with the front of the
+/// machine between them.
+fn travel(look: &Look, place: Place, now: Millis, state: &State, scene: &mut Scene) {
+    // Only what is before the front has to be clear between its parts. Without
+    // the front the background of a film is that of the page.
+    let (front, glow) = (place.front(), Some(scene.glow()));
+    let own = glow.filter(|_| front.is_none());
+    if let Some(lens) = front {
+        // The DMA2D mixes it with its background.
+        scene.lens(Lens { alpha: u8::MAX, glow, ..lens }, |group| {
+            for part in [part!("z_machine"), part!("z_unit"), part!("z_flap")] {
+                group.still(part, 0, Paint::Own(u8::MAX), lens.alpha);
             }
-            light_up(drink, shares, scene)
-        }),
-        (Function::Cleaning, Step::Rinse) => {
-            let since = film.water.since.map_or(0, |begin| now.since(begin));
-            room::clean(since, state.progress, scene)
-        },
-        (Function::Rinse | Function::SwitchOff, Step::Heat) => rinse(film, 0, now, scene),
-        (_, Step::Rinse) => {
+        });
+    }
+    // The last one is nearest.
+    for spot in [look.film.camera.outer(), Spot::Coil, Spot::Unit, Spot::Mill] {
+        if let Some(lens) = place.film(spot) {
+            scene.lens(Lens { glow: own, ..lens }, |group| _ = show(spot, look, place.calm(), now, state, group));
+        }
+    }
+}
+
+/// Draw the film of a `spot` with its steam, streams and rings up to an
+/// opacity. Returns whether it is there.
+fn show(spot: Spot, look: &Look, [calm, misty]: [u8; 2], now: Millis, state: &State, scene: &mut Scene) -> bool {
+    let film = &look.film;
+    match spot {
+        Spot::Bowl => {
             let share = if is_short(state.function) {
                 // nonzero: constants.
                 film.water.shown.min(FILLED).saturating_mul(FULL).wrapping_div(FILLED)
             } else {
                 u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100)
             };
-            rinse(film, share, now, scene)
+            rinse(film, share, [calm, misty], now, scene)
         },
-        (Function::Descaling, Step::Descale | Step::Wait) => {
-            // The solution is used up at half of the program.
-            scale(film.progress.of(510).min(255).saturating_cast(), now, scene)
-        },
-        (Function::Rinse | Function::SwitchOn, Step::Finish) | (Function::SwitchOff, _) => film.unit.draw(now, scene),
-        (Function::SwitchOn, _) | (_, Step::Heat) => heat(film, now, scene),
-        _ => false,
+        Spot::Coil => heat(film.warmth.of(510), now, scene),
+        Spot::Mill => mill(now, scene),
+        Spot::Unit => film.unit.draw(now, scene),
+        Spot::Vessel => state.drink.is_some_and(|drink| {
+            let shares = shares(film, Look::recipe(state));
+            let steam = now.since(look.begun).min(WARMING).saturating_mul(80).wrapping_div(WARMING);
+            make(drink, film, shares, [steam.saturating_cast::<u8>().min(misty), calm], now, scene)
+                || light_up(drink, shares, scene)
+        }),
     }
 }
 
 /// Draw the bowl with a `share` of 1024 of the water of a rinse. Returns
 /// whether it is there.
-fn rinse(film: &Film, share: u32, now: Millis, scene: &mut Scene) -> bool {
+fn rinse(film: &Film, share: u32, [calm, misty]: [u8; 2], now: Millis, scene: &mut Scene) -> bool {
     let is_there = scene.has_part(BOWL.empty) && BOWL.surfaces.iter().all(|&part| scene.has_part(part));
     let Some(bowl) = Shaped::new(&BOWL, scene).filter(|_| is_there) else { return false };
     scene.still(BOWL.empty, 0, Paint::Own(u8::MAX), u8::MAX);
     fill(&bowl, share, Inside::Rinse, scene);
-    pour(&bowl, &RINSE, &film.water, share, now, scene);
-    steam(&bowl, share, now, 70, scene);
+    pour(&bowl, &RINSE, &film.water, [share, calm.into()], now, scene);
+    steam(&bowl, share, now, misty.min(70), scene);
     true
 }
 
@@ -860,11 +921,11 @@ const fn is_short(function: Function) -> bool {
     matches!(function, Function::Rinse | Function::SwitchOff | Function::SwitchOn)
 }
 
-/// Draw the vessel of a drink with what has flowed. Returns whether it has a
-/// film.
-fn make(drink: Drink, film: &Film, shares: [u32; 3], warm: [u32; 2], now: Millis, scene: &mut Scene) -> bool {
+/// Draw the vessel of a drink with what has flowed, and its steam, streams
+/// and rings up to an opacity. Returns whether it has a film.
+fn make(drink: Drink, film: &Film, shares: [u32; 3], [warm, calm]: [u8; 2], now: Millis, scene: &mut Scene) -> bool {
     let [coffee, milk, water] = shares;
-    let Some(Show { first, inside, second, vessel }) = show(drink) else { return false };
+    let Some(Show { first, inside, second, vessel }) = look_of(drink) else { return false };
     let is_there = scene.has_part(vessel.empty) && vessel.surfaces.iter().all(|&part| scene.has_part(part));
     let Some(own) = Shaped::new(vessel, scene).filter(|_| is_there) else { return false };
     let (flow, share) = match drink.extra() {
@@ -885,13 +946,12 @@ fn make(drink: Drink, film: &Film, shares: [u32; 3], warm: [u32; 2], now: Millis
     };
     scene.still(vessel.empty, 0, Paint::Own(u8::MAX), u8::MAX);
     fill(&own, level, if let Inside::Layers(_) = inside { Inside::Layers(coffee) } else { inside }, scene);
-    pour(&own, first, one.0, level, now, scene);
+    pour(&own, first, one.0, [level, calm.into()], now, scene);
     if let Some(stream) = second {
-        pour(&own, stream, next.0, level, now, scene);
+        pour(&own, stream, next.0, [level, calm.into()], now, scene);
     }
     if drink.page() != Page::Cold {
-        let [time, most] = warm;
-        steam(&own, level, now, time.saturating_mul(most).wrapping_div(WARMING).saturating_cast(), scene);
+        steam(&own, level, now, warm, scene);
     }
     true
 }
@@ -973,15 +1033,15 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
 /// one all of a content is drawn again.
 const fn stepped(alpha: u8) -> u8 { if alpha == u8::MAX { alpha } else { alpha & 0xFC } }
 
-/// Draw a stream, and what it does where it lands.
-fn pour(vessel: &Shaped, stream: &Stream, flow: &Flow, level: u32, now: Millis, scene: &mut Scene) {
+/// Draw a stream, and what it does where it lands, up to an opacity.
+fn pour(vessel: &Shaped, stream: &Stream, flow: &Flow, [level, most]: [u32; 2], now: Millis, scene: &mut Scene) {
     let edge = vessel.edge(level);
     let [middle, height] = edge.middle.map(|length| i32::from(length).wrapping_shr(4));
     let impact = flow.impact(now);
     let faded = |alpha: u8| u16::from(alpha).saturating_mul(impact.into()).wrapping_div(255).saturating_cast::<u8>();
     let tick =
         |rate: u64| now.get().saturating_mul(rate).wrapping_div(1_000).wrapping_rem(5_040).saturating_cast::<u16>();
-    let [bubbles, dent, ring] = stream.alphas.map(faded);
+    let [bubbles, dent, ring] = stream.alphas.map(|alpha| faded(alpha).min(most.saturating_cast()));
     if level > 0 && ring > 0 {
         let count = stream.rings.and_then(|part| scene.album()?.find(part)).map_or(1, |own| own.entry.count);
         if let Some(part) = stream.rings {
@@ -1001,13 +1061,14 @@ fn pour(vessel: &Shaped, stream: &Stream, flow: &Flow, level: u32, now: Millis, 
             let frame = tick(60).saturating_add(number.saturating_mul(9));
             scene.sprite(stream.bubbles, frame, Paint::Ink(stream.light), bubbles, place);
         }
-        line(part, [place[0], place[1], wall], flow, tick(60).saturating_add(number.saturating_mul(7)), now, scene);
-        drops(stream.drop, [place[0], place[1].min(wall)], flow, number.into(), now, scene);
+        let frame = tick(60).saturating_add(number.saturating_mul(7));
+        line(part, [place[0], place[1], wall], flow, [frame, most.saturating_cast()], now, scene);
+        drops(stream.drop, [place[0], place[1].min(wall)], flow, [number.into(), most], now, scene);
     }
 }
 
-/// Draw the last drops of a stream.
-fn drops(part: Option<Part>, [x, y]: [i32; 2], flow: &Flow, number: u32, now: Millis, scene: &mut Scene) {
+/// Draw the last drops of the stream with a `number`, up to an opacity.
+fn drops(part: Option<Part>, [x, y]: [i32; 2], flow: &Flow, [number, most]: [u32; 2], now: Millis, scene: &mut Scene) {
     let Some(until) = flow.until else { return };
     for begin in
         [550_u32.saturating_add(number.saturating_mul(160)), 1_000_u32.saturating_add(number.saturating_mul(270))]
@@ -1015,7 +1076,7 @@ fn drops(part: Option<Part>, [x, y]: [i32; 2], flow: &Flow, number: u32, now: Mi
         let Some(time) = now.since(until).checked_sub(begin) else { continue };
         let way = fallen(time, 950);
         if way < y {
-            scene.sprite(part, 1, Paint::Own(u8::MAX), u8::MAX, [x, way]);
+            scene.sprite(part, 1, Paint::Own(u8::MAX), most.saturating_cast(), [x, way]);
         }
     }
 }
@@ -1029,7 +1090,14 @@ fn fallen(time: u32, pull: u32) -> i32 {
 /// Draw a stream from the upper edge of the display to its place of impact. It
 /// begins with a front that falls, and ends with a tail. Nothing is drawn below
 /// the `wall` of a cup.
-fn line(part: Option<Part>, [x, y, wall]: [i32; 3], flow: &Flow, frame: u16, now: Millis, scene: &mut Scene) {
+fn line(
+    part: Option<Part>,
+    [x, y, wall]: [i32; 3],
+    flow: &Flow,
+    [frame, alpha]: [u16; 2],
+    now: Millis,
+    scene: &mut Scene,
+) {
     let (Some(own), Some(since)) = (part, flow.since) else { return };
     let Some(picture) = scene.album().and_then(|album| album.find(own)) else { return };
     let (width, height) = (picture.entry.width, i32::from(picture.entry.height));
@@ -1043,7 +1111,7 @@ fn line(part: Option<Part>, [x, y, wall]: [i32; 3], flow: &Flow, frame: u16, now
     let size = [width, front.saturating_sub(first).saturating_cast()];
     let window = Window { from: [0, first.saturating_sub(top).saturating_cast()], size };
     scene.picture(Layer {
-        alpha:  u8::MAX,
+        alpha:  alpha.saturating_cast(),
         frame:  frame.checked_rem(picture.entry.count).unwrap_or_default(),
         paint:  Paint::Own(u8::MAX),
         part:   own,
@@ -1095,16 +1163,15 @@ fn is_empty(state: &State) -> bool {
     [measures.coffee, measures.milk, measures.water].iter().all(|&own| own == 0)
 }
 
-/// Draw the heating coil, which glows with the measured temperature.
-fn heat(film: &Film, now: Millis, scene: &mut Scene) -> bool {
+/// Draw the heating coil, which glows with a `share` of 510.
+fn heat(share: u32, now: Millis, scene: &mut Scene) -> bool {
     let parts = [part!("coil_cold"), part!("coil_warm"), part!("coil_hot")];
     if !parts.iter().all(|&part| scene.has_part(part)) {
         return false;
     }
-    let share = film.warmth.of(510);
     // The glow swells and fades every 2.4 s.
     let swell = now.get().wrapping_rem(2_400).saturating_cast::<u32>().abs_diff(1_200).wrapping_div(25);
-    let heat = share.min(510).saturating_mul(252_u32.saturating_sub(swell)).wrapping_div(252);
+    let heat = share.saturating_mul(252_u32.saturating_sub(swell)).wrapping_div(252);
     let [cold, warm, hot] = parts;
     scene.still(cold, 0, Paint::Own(u8::MAX), u8::MAX);
     scene.still(warm, 0, Paint::Own(u8::MAX), heat.min(255).saturating_cast());
@@ -1171,9 +1238,9 @@ fn light_up(drink: Drink, [coffee, milk, water]: [u32; 3], scene: &mut Scene) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{FINE, Film, Flow};
+    use super::{Camera, FINE, Film, Flow, Heating, Spot};
     use ecam_messages::state::{Function, Measures, State, Step};
-    use ecam_model::time::Millis;
+    use ecam_model::{time::Millis, view::Question};
 
     /// Let 40 ml flow in 10 s, which the power board tells once a second, and
     /// get what has landed every 100 ms.
@@ -1231,6 +1298,90 @@ mod tests {
         }
         let (_, _, water) = film.flowed();
         assert!(water >= 18, "the bowl has {water} ml");
+    }
+
+    #[test]
+    fn each_step_has_its_film() {
+        let long = Film { heating: Heating::Long, ..Film::NONE };
+        let brief = Film { heating: Heating::Brief, ..Film::NONE };
+        for (film, function, step, expected) in [
+            (long, Function::Drink, Step::Heat, Some(Spot::Coil)),
+            (brief, Function::Drink, Step::Heat, Some(Spot::Vessel)),
+            (long, Function::Drink, Step::Grind, Some(Spot::Mill)),
+            (long, Function::Drink, Step::Move, Some(Spot::Unit)),
+            (long, Function::Drink, Step::Brew, Some(Spot::Vessel)),
+            (long, Function::Drink, Step::Finish, Some(Spot::Vessel)),
+            (brief, Function::Rinse, Step::Heat, Some(Spot::Bowl)),
+            (long, Function::SwitchOff, Step::Rinse, Some(Spot::Bowl)),
+            (long, Function::SwitchOn, Step::Finish, Some(Spot::Unit)),
+            (long, Function::SwitchOn, Step::None, Some(Spot::Unit)),
+            (long, Function::SwitchOn, Step::Heat, Some(Spot::Coil)),
+            (long, Function::Cleaning, Step::Rinse, None),
+            (long, Function::Descaling, Step::Descale, None),
+            (long, Function::Restore, Step::Store, None),
+        ] {
+            let found = film.spot(&State { function, step, ..State::default() });
+            assert_eq!(found, expected, "{function:?} at {step:?}");
+        }
+    }
+
+    #[test]
+    fn the_bowl_keeps_its_water_while_the_camera_leaves_it() {
+        let mut film = Film::NONE;
+        let state = |step, pumped| State {
+            function: Function::SwitchOn,
+            measures: Measures { pumped, ..Measures::default() },
+            step,
+            ..State::default()
+        };
+        for second in 0..8_u16 {
+            let now = Millis::new(u64::from(second).strict_mul(1_000).strict_add(2_000));
+            film.update(now, &state(Step::Rinse, second.strict_mul(9)));
+        }
+        let before = film.flowed();
+        film.update(Millis::new(9_100), &state(Step::Finish, 0));
+        assert!(film.flowed().2 >= before.2, "{:?} after {before:?}", film.flowed());
+        film.update(Millis::new(9_200), &State { function: Function::Ready, ..State::default() });
+        assert_eq!(film.flowed(), (0, 0, 0), "nothing when it is ready");
+        assert_eq!(film.camera, Camera::NONE, "the next film begins without a movement");
+    }
+
+    /// Follow a state for a `time` in ms.
+    fn follow(film: &mut Film, now: &mut Millis, state: &State, time: u32) {
+        for _ in (0..time).step_by(10) {
+            *now = now.after(10);
+            film.update(*now, state);
+        }
+    }
+
+    #[test]
+    fn the_coil_keeps_its_heat_only_until_the_camera_has_left_it() {
+        let (mut film, mut now) = (Film::NONE, Millis::new(5_000));
+        let hot = Measures { boiler: 1_000, target: 1_050, ..Measures::default() };
+        let on = |step, measures| State { function: Function::SwitchOn, measures, step, ..State::default() };
+        follow(&mut film, &mut now, &on(Step::Heat, hot), 500);
+        let heat = film.warmth.of(510);
+        assert!(heat > 400, "it glows: {heat}");
+        follow(&mut film, &mut now, &on(Step::Move, Measures::default()), 300);
+        assert!(film.camera.place(now).is_some() && film.warmth.of(510) == heat, "still hot on the way");
+        follow(&mut film, &mut now, &State { function: Function::Ready, ..State::default() }, 100);
+        assert_eq!(film.warmth.of(510), 0, "the next program begins with a cold one");
+        follow(&mut film, &mut now, &on(Step::None, Measures::default()), 120);
+        follow(&mut film, &mut now, &on(Step::Move, Measures::default()), 200);
+        assert_eq!((film.camera.goal(), film.camera.place(now)), (Some(Spot::Unit), None), "the brew unit at once");
+    }
+
+    #[test]
+    fn nothing_moves_after_a_question_or_a_film_without_a_camera() {
+        let (mut film, mut now) = (Film::NONE, Millis::new(5_000));
+        let scale = |step, question| State { function: Function::Descaling, question, step, ..State::default() };
+        follow(&mut film, &mut now, &scale(Step::Heat, None), 500);
+        for (step, question) in [(Step::Descale, None), (Step::Heat, Some(Question::Refit))] {
+            follow(&mut film, &mut now, &scale(step, question), 200);
+            assert_eq!(film.camera, Camera::NONE, "{step:?} with {question:?}");
+        }
+        follow(&mut film, &mut now, &scale(Step::Rinse, None), 300);
+        assert_eq!((film.camera.goal(), film.camera.place(now)), (Some(Spot::Bowl), None), "the bowl at once");
     }
 
     #[test]

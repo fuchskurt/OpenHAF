@@ -14,6 +14,7 @@ use crate::{
         Ellipse,
         Glow,
         Layer,
+        Lens,
         Letter,
         Paint,
         Rings,
@@ -209,6 +210,17 @@ impl<'memory> Strip<'memory> {
         Some(())
     }
 
+    /// Empty the strip for the group of a lens, or draw its background.
+    #[inline(never)]
+    pub fn clear(&mut self, own: &Lens) {
+        if let Some(glow) = own.glow {
+            // It is the one of the place at which the group is seen.
+            self.shine(glow, self.area, |axis, place| own.target(axis, place));
+        } else {
+            self.dots.fill([0; 4]);
+        }
+    }
+
     /// Call `draw` for each column of a part of a picture that is in the strip.
     fn columns<F>(&mut self, place: [i16; 2], part: Window, mut draw: F)
     where
@@ -288,27 +300,7 @@ impl<'memory> Strip<'memory> {
     #[inline(never)]
     pub fn glow(&mut self, own: Glow, area: Window) {
         self.forget();
-        let table = colours(own.tint);
-        let part = Window { from: [0; 2], size: area.size };
-        let first = i32::from(self.area.from[1]);
-        let mut rows = [0; HEIGHT.saturating_cast()];
-        for (into, y) in rows.iter_mut().zip(first..).take(self.area.size[1].into()) {
-            *into = weight(y, LEVEL, HEIGHT, REACH[1]);
-        }
-        self.columns(area.from.map(u16::saturating_cast), part, |column| {
-            let most = u32::from(weight(column.x, own.middle, WIDTH, REACH[0]));
-            let skipped = column.y.saturating_sub(first).saturating_cast::<usize>();
-            if most == 0 {
-                column.dots.fill(look(&table, 0));
-                return;
-            }
-            for (dot, &row) in column.dots.iter_mut().zip(rows.iter().skip(skipped)) {
-                // It is `scale(most, row)`.
-                let sum = most.wrapping_mul(row.into()).wrapping_add(128);
-                let share = sum.wrapping_add(sum.wrapping_shr(8)).wrapping_shr(8);
-                *dot = look(&table, share.wrapping_cast());
-            }
-        });
+        self.shine(own, area, |_, place| place);
     }
 
     /// Draw a picture that is not scaled.
@@ -359,6 +351,95 @@ impl<'memory> Strip<'memory> {
             }
         });
         Some(())
+    }
+
+    /// Draw a group of shapes, which is in a strip of its own, through a lens.
+    #[inline]
+    pub fn lens(&mut self, own: &Lens, group: &Strip<'_>) {
+        if own.is_quick {
+            self.lens_quick(own, group);
+        } else {
+            self.lens_fine(own, group);
+        }
+    }
+
+    /// Draw a group through a lens. Each point is the mean of four ones of the
+    /// group.
+    #[inline(never)]
+    fn lens_fine(&mut self, own: &Lens, group: &Strip<'_>) {
+        let (place, size) = own.frame();
+        let first = self.area.from[1];
+        let mut rows = [(0_u16, 0_u8, 0_u8); HEIGHT.saturating_cast()];
+        for (into, y) in rows.iter_mut().zip(i32::from(first)..) {
+            let (line, share) = group.row(own, y.saturating_mul(16).saturating_add(8));
+            *into = (line, share.saturating_cast(), own.ends(y));
+        }
+        // Mixtures of two columns, with empty rows around them.
+        let mut mixed = [[0_u32; 2]; HEIGHT.strict_add(3).saturating_cast()];
+        self.columns(place, Window { from: [0; 2], size }, |column| {
+            let cover = scale(own.alpha, own.side(column.x));
+            let (sides, share) = group.sides(own, column.x);
+            let Some(into) = mixed.get_mut(1..=group.area.size[1].into()).filter(|_| cover > 0) else { return };
+            merge(into, sides, share);
+            let skipped = column.y.saturating_sub(first.into()).saturating_cast::<usize>();
+            for (dot, &(row, down, part_of)) in column.dots.iter_mut().zip(rows.get(skipped..).unwrap_or_default()) {
+                let Some(&[upper, lower]) = mixed.get(usize::from(row)..).and_then(<[_]>::first_chunk) else { break };
+                let (rest, part) = (16_u32.wrapping_sub(down.into()), u32::from(down));
+                let sum = |one: u32, other: u32| one.wrapping_mul(rest).wrapping_add(other.wrapping_mul(part));
+                let low = sum(upper[0], lower[0]).wrapping_shr(8) & PAIR;
+                let high = sum(upper[1], lower[1]).wrapping_shr(8) & PAIR;
+                let all = if part_of == u8::MAX { cover } else { scale(cover, part_of) };
+                put(dot, u32::from_le_bytes(joined([low, high])), all);
+            }
+        });
+    }
+
+    /// Draw a group as [`Self::lens_fine`] does, in steps of half a point, as
+    /// nobody sees more while it moves.
+    #[inline(never)]
+    fn lens_quick(&mut self, own: &Lens, group: &Strip<'_>) {
+        let ([left, top], size) = own.frame();
+        let first = i32::from(self.area.from[1]).max(top.into());
+        // Both rows of the group for each one of the display. The one above the
+        // group has the largest number.
+        let mut rows = [[0_u16; 2]; HEIGHT.saturating_cast()];
+        let mut ends = [0_u8; HEIGHT.saturating_cast()];
+        for ((into, end), y) in rows.iter_mut().zip(&mut ends).zip(first..) {
+            let (line, share) = group.row(own, y.saturating_mul(16).saturating_add(8));
+            *end = own.ends(y);
+            *into = [12, 4].map(|limit| line.saturating_add((share > limit).into()).wrapping_sub(1));
+        }
+        let mut mixed = [[0_u8; 4]; HEIGHT.saturating_cast()];
+        self.columns([left, top], Window { from: [0; 2], size }, |column| {
+            let cover = scale(own.alpha, own.side(column.x));
+            if cover == 0 {
+                return;
+            }
+            let ([near, far], share) = group.sides(own, column.x);
+            let dots = if share <= 4 {
+                near
+            } else if share > 12 {
+                far
+            } else {
+                let lines = near.len().max(far.len());
+                let Some(into) = mixed.get_mut(..lines) else { return };
+                halve(into, [near, far]);
+                into
+            };
+            let (above, below) = column.dots.split_at_mut(column.dots.len().min(Lens::SOFT_LINES));
+            let (between, last) = below.split_at_mut(below.len().saturating_sub(Lens::SOFT_LINES));
+            let (soft, plain) = rows.split_at(Lens::SOFT_LINES);
+            let begin = above.len().saturating_add(between.len());
+            let lower = last.iter_mut().zip(rows.iter().zip(&ends).skip(begin));
+            for (dot, (&row, &end)) in above.iter_mut().zip(soft.iter().zip(&ends)).chain(lower) {
+                put(dot, mean(dots, row), scale(cover, end));
+            }
+            if cover == u8::MAX {
+                seen(between, plain, dots);
+            } else {
+                hinted(between, plain, dots, cover);
+            }
+        });
     }
 
     /// Draw a character.
@@ -457,6 +538,16 @@ impl<'memory> Strip<'memory> {
         Some(())
     }
 
+    /// Get the row of a group for a distance from the top of the display in
+    /// 1/16 of a point, counted from the one above the group, with its distance
+    /// to the next one in 1/16.
+    fn row(&self, own: &Lens, y: i32) -> (u16, u32) {
+        let (row, share) = own.source(1, y);
+        let number = row.saturating_sub(self.area.from[1].into()).saturating_add(1);
+        let most = self.area.size[1].saturating_add(1);
+        if number < 0_i32 { (0, 0) } else { (number.saturating_cast::<u16>().min(most), share) }
+    }
+
     /// Draw a picture that is smaller than the stored one. Each point is the
     /// mean of four stored ones.
     #[inline(never)]
@@ -518,6 +609,35 @@ impl<'memory> Strip<'memory> {
         lengths.fold(1, u32::saturating_mul)
     }
 
+    /// Draw the glow of an `area`. The display has its points at other places,
+    /// which `place` gets for a direction.
+    fn shine<F>(&mut self, own: Glow, area: Window, place: F)
+    where
+        F: Fn(usize, i32) -> i32,
+    {
+        let table = colours(own.tint);
+        let part = Window { from: [0; 2], size: area.size };
+        let first = i32::from(self.area.from[1]);
+        let mut rows = [0; HEIGHT.saturating_cast()];
+        for (into, y) in rows.iter_mut().zip(first..).take(self.area.size[1].into()) {
+            *into = weight(place(1, y), LEVEL, HEIGHT, REACH[1]);
+        }
+        self.columns(area.from.map(u16::saturating_cast), part, |column| {
+            let most = u32::from(weight(place(0, column.x), own.middle, WIDTH, REACH[0]));
+            let skipped = column.y.saturating_sub(first).saturating_cast::<usize>();
+            if most == 0 {
+                column.dots.fill(look(&table, 0));
+                return;
+            }
+            for (dot, &row) in column.dots.iter_mut().zip(rows.iter().skip(skipped)) {
+                // It is `scale(most, row)`.
+                let sum = most.wrapping_mul(row.into()).wrapping_add(128);
+                let share = sum.wrapping_add(sum.wrapping_shr(8)).wrapping_shr(8);
+                *dot = look(&table, share.wrapping_cast());
+            }
+        });
+    }
+
     /// Put the points of a line of the memory, which is a column of the
     /// display, `into` a picture of RGB565, as [`Self::points`] does.
     #[inline(never)]
@@ -556,6 +676,21 @@ impl<'memory> Strip<'memory> {
             }
         }
         some(end, rest, steps);
+    }
+
+    /// Get both columns of a group for the column `x` of the display, empty
+    /// ones outside, and the distance from the first one in 1/16.
+    fn sides(&self, own: &Lens, x: i32) -> ([&[Dot]; 2], u32) {
+        let (left, share) = own.source(0, x.saturating_mul(16).saturating_add(8));
+        let lines = usize::from(self.area.size[1]);
+        let last = i32::from(self.area.from[0]).saturating_add(self.area.size[0].into()).saturating_sub(1);
+        let column = |from: i32| {
+            let number = usize::try_from(last.saturating_sub(from)).ok()?;
+            let begin = number.checked_mul(lines)?;
+            let is_inside = from >= self.area.from[0].into();
+            self.dots.get(begin..begin.checked_add(lines)?).filter(|_| is_inside)
+        };
+        ([left, left.saturating_add(1)].map(|from| column(from).unwrap_or_default()), share)
     }
 
     /// Draw a part with a depth.
@@ -735,7 +870,8 @@ impl<'memory> Strip<'memory> {
         let middle = own.edge.down().saturating_sub(8);
         let mut mixed = [Mixture::NONE; HEIGHT.saturating_cast()];
         for (into, y) in mixed.iter_mut().zip(first..).take(size[1].into()) {
-            *into = Mixture::new([one.row(y), next.row(y)], own.share);
+            let mixture = Mixture::new([one.row(y), next.row(y)], own.share);
+            *into = if own.is_quick { mixture.near() } else { mixture };
         }
         let mut covers = [0; HEIGHT.saturating_cast()];
         let mut blended = [[0; 4]; HEIGHT.saturating_cast()];
@@ -755,7 +891,11 @@ impl<'memory> Strip<'memory> {
             let fading = row(arc.saturating_add(below).saturating_add(9).saturating_sub(soft)).clamp(whole, end);
             let (Some(into), Some(rows)) = (blended.get_mut(begin..end), mixed.get(begin..end)) else { return };
             let sides = [&one, &next].map(|sampler| (sampler.column(column.x), sampler.table));
-            stir(into, sides, rows, &mut copies);
+            if own.is_quick {
+                stir_near(into, sides, rows, &mut copies);
+            } else {
+                stir(into, sides, rows, &mut copies);
+            }
             let Some(cover) = covers.get_mut(begin..end) else { return };
             let start = column.y.saturating_add(begin.saturating_cast());
             let is_hidden = veil.column(column.x, start, cover) | Inner::new(own.rim, column.x).hide(start, cover);
@@ -901,6 +1041,17 @@ struct Mixture {
 impl Mixture {
     /// Nothing.
     const NONE: Self = Self { firsts: [0; 2], shares: [[0; 2]; 2] };
+
+    /// Get it with only the nearer row of each picture.
+    fn near(self) -> Self {
+        let mut own = self;
+        for (first, shares) in own.firsts.iter_mut().zip(&mut own.shares) {
+            let [one, next] = *shares;
+            *first = first.saturating_add((next > one).into());
+            *shares = [one.saturating_add(next), 0];
+        }
+        own
+    }
 
     /// Get it with a `share` of the second picture, 255 for all of it.
     fn new([low, high]: [Row; 2], share: u8) -> Self {
@@ -1167,6 +1318,29 @@ fn stir(into: &mut [Dot], columns: [(&[u8], &Table); 2], rows: &[Mixture], copie
     }
 }
 
+/// Mix a column as [`stir`] does, with one row of each picture.
+#[inline(never)]
+fn stir_near(into: &mut [Dot], columns: [(&[u8], &Table); 2], rows: &[Mixture], copies: &mut Copies) {
+    let Some((begin, end)) = rows.first().zip(rows.last()) else { return };
+    let used = begin.firsts.into_iter().zip(end.firsts);
+    for ((copy, (bytes, _)), (first, last)) in copies.iter_mut().zip(columns).zip(used) {
+        let range = first.into()..=last.into();
+        let (Some(to), Some(from)) = (copy.get_mut(range.clone()), bytes.get(range)) else { return };
+        to.copy_from_slice(from);
+    }
+    let ([left, right], [(_, one), (_, next)]) = (copies.each_ref(), columns);
+    for (dot, row) in into.iter_mut().zip(rows) {
+        let of = |copy: &[u8; 256], table: &Table, place: u8, share: u8| {
+            let byte = copy.get(usize::from(place)).copied().unwrap_or_default();
+            pairs(look(table, byte)).map(|pair| pair.wrapping_mul(share.into()))
+        };
+        let ([first, second], [[low, _], [high, _]]) = (row.firsts, row.shares);
+        let ([b0, g0], [b1, g1]) = (of(left, one, first, low), of(right, next, second, high));
+        let sums = [b0.wrapping_add(b1), g0.wrapping_add(g1)];
+        *dot = whole_of(sums.map(|sum| divided(sum.wrapping_add(HALF)))).to_le_bytes();
+    }
+}
+
 /// Draw points as [`lay`] does, each with a share of 255.
 fn hint(dots: &mut [Dot], source: &[u8], table: &Table, covers: &[u8]) {
     for ((dot, &byte), &cover) in dots.iter_mut().zip(source).zip(covers) {
@@ -1302,6 +1476,134 @@ fn pairs_of(points: &[u8], height: u16, width: u16, column: i32) -> &[u8] {
     start.and_then(|own| points.get(own..own.checked_add(bytes)?)).unwrap_or_default()
 }
 
+/// Draw a column of a group with a share of 255, and for each point the numbers
+/// of both rows.
+#[inline(never)]
+fn hinted(dots: &mut [Dot], rows: &[[u16; 2]], group: &[Dot], share: u8) {
+    // 256 parts need no division.
+    let part = u32::from(share).wrapping_add(share.wrapping_shr(7).into());
+    let rest = 256_u32.wrapping_sub(part);
+    for (dot, &row) in dots.iter_mut().zip(rows) {
+        let point = mean(group, row);
+        if point >= 0xFF00_0000 {
+            *dot = shared(*dot, pairs(point.to_le_bytes()), [rest, part]);
+        } else if point != 0 {
+            over(dot, faded(point.to_le_bytes(), share));
+        } else {
+            // Nothing is there.
+        }
+    }
+}
+
+/// Get the mean of two columns of points `into` a third one. A column outside
+/// of the group is empty.
+fn halve(into: &mut [Dot], [near, far]: [&[Dot]; 2]) {
+    if near.len() == far.len() {
+        for ((point, &one), &next) in into.iter_mut().zip(near).zip(far) {
+            let (begin, end) = (u32::from_le_bytes(one), u32::from_le_bytes(next));
+            *point = (begin | end).wrapping_sub(((begin ^ end) & 0xFEFE_FEFE).wrapping_shr(1)).to_le_bytes();
+        }
+        return;
+    }
+    for (point, &dot) in into.iter_mut().zip(if near.is_empty() { far } else { near }) {
+        *point = (u32::from_le_bytes(dot).wrapping_shr(1) & 0x7F7F_7F7F).to_le_bytes();
+    }
+}
+
+/// Draw a point that is multiplied with its alpha over another one with a share
+/// of 255.
+fn put(dot: &mut Dot, point: u32, share: u8) {
+    if point >= 0xFF00_0000 && share == u8::MAX {
+        *dot = point.to_le_bytes();
+    } else if point != 0 {
+        let above = point.to_le_bytes();
+        over(dot, if share == u8::MAX { above } else { faded(above, share) });
+    } else {
+        // Nothing is there.
+    }
+}
+
+/// Get the mean of two rows of a column, rounded down, as that of two columns
+/// is rounded up. A row outside of the group is empty.
+#[inline]
+fn mean(group: &[Dot], rows: [u16; 2]) -> u32 {
+    let [one, next] = rows.map(|row| group.get(usize::from(row)).map_or(0, |&dot| u32::from_le_bytes(dot)));
+    (one & next).wrapping_add(((one ^ next) & 0xFEFE_FEFE).wrapping_shr(1))
+}
+
+/// Multiply colours with their alpha.
+#[inline(never)]
+pub fn multiply(dots: &mut [Dot]) {
+    let (fours, rest) = dots.as_chunks_mut::<4>();
+    for four in fours {
+        // Most points are clear or opaque beside each other.
+        let [first, second, third, last] = four.map(u32::from_le_bytes);
+        if first | second | third | last != 0 && first & second & third & last < 0xFF00_0000 {
+            strengthen(four);
+        }
+    }
+    strengthen(rest);
+}
+
+/// Draw a column of a group, and for each point the numbers of both rows.
+#[inline(never)]
+fn seen(dots: &mut [Dot], rows: &[[u16; 2]], group: &[Dot]) {
+    for (dot, &row) in dots.iter_mut().zip(rows) {
+        let [upper, lower] = row;
+        // Only the edges of the group have no second row.
+        let pair = group.get(upper.into()..).and_then(<[Dot]>::first_chunk::<2>);
+        let point = pair.map_or_else(
+            || mean(group, row),
+            |&[one, next]| mean(&[one, if lower == upper { one } else { next }], [0, 1]),
+        );
+        if point >= 0xFF00_0000 {
+            *dot = point.to_le_bytes();
+        } else if point != 0 {
+            over(dot, point.to_le_bytes());
+        } else {
+            // Nothing is there.
+        }
+    }
+}
+
+/// Get a colour with an opaque one over it, each with a number of 256 parts.
+fn shared(dot: Dot, above: [u32; 2], [rest, part]: [u32; 2]) -> Dot {
+    let ([b0, g0], [b1, g1]) = (pairs(dot), above);
+    let sum = |one: u32, next: u32| {
+        let whole = one.wrapping_mul(rest).wrapping_add(next.wrapping_mul(part));
+        whole.wrapping_add(0x0080_0080).wrapping_shr(8) & PAIR
+    };
+    joined([sum(b0, b1), sum(g0, g1)])
+}
+
+/// Multiply each colour with its alpha.
+fn strengthen(dots: &mut [Dot]) {
+    for dot in dots {
+        let [.., alpha] = *dot;
+        let [low, high] = pairs(*dot);
+        let strong = dimmed(high, alpha) & 0xFF | u32::from(alpha).wrapping_shl(16);
+        *dot = joined([dimmed(low, alpha), strong]);
+    }
+}
+
+/// Mix two columns of points `into` sums of 16 parts, `share` of them from the
+/// second one. A column outside of the group is empty.
+fn merge(into: &mut [[u32; 2]], [near, far]: [&[Dot]; 2], share: u32) {
+    let rest = 16_u32.wrapping_sub(share);
+    if near.len() == far.len() {
+        for ((sums, &one), &other) in into.iter_mut().zip(near).zip(far) {
+            let (from, to) = (pairs(one), pairs(other));
+            let sum = |own: u32, next: u32| own.wrapping_mul(rest).wrapping_add(next.wrapping_mul(share));
+            *sums = [sum(from[0], to[0]), sum(from[1], to[1])];
+        }
+        return;
+    }
+    let (dots, part) = if near.is_empty() { (far, share) } else { (near, rest) };
+    for (sums, &dot) in into.iter_mut().zip(dots) {
+        *sums = pairs(dot).map(|pair| pair.wrapping_mul(part));
+    }
+}
+
 /// Get a share of 255 in 1/256.
 fn parts(share: u8) -> u32 { u32::from(share).wrapping_add(share.wrapping_shr(7).into()) }
 
@@ -1400,11 +1702,29 @@ const fn before(limit: u8, byte: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Dot, EMPTY, Strip};
+    use super::{Dot, EMPTY, Strip, multiply};
     use crate::{
         album::Album,
         index::{Entry, Format, write},
-        layer::{Body, Dial, Ellipse, Glow, Layer, Paint, Rings, Scaled, Side, Solid, Steam, Tint, Veil, Window},
+        layer::{
+            Body,
+            Dial,
+            Ellipse,
+            Glow,
+            Layer,
+            Lens,
+            Paint,
+            Rings,
+            Scaled,
+            Side,
+            Solid,
+            Steam,
+            Stored,
+            Surface,
+            Tint,
+            Veil,
+            Window,
+        },
         part::{Family, Part},
         sector::LENGTH,
     };
@@ -1498,6 +1818,85 @@ mod tests {
         assert_eq!(dim, [[80, 20, 20, 80], [80, 80, 20, 20]], "with two fifths of the brightness");
         let missing = Layer { part: part(Family::Film, 1), ..layer([100, 50], None, 255) };
         assert_eq!(red(|strip| assert_eq!(strip.layer(&missing, &known), None, "not there")), [[0; 4]; 2], "nothing");
+    }
+
+    #[test]
+    fn a_group_behind_a_lens_is_one_picture() {
+        let group = Window { from: [200, 50], size: [4, 2] };
+        let (mut dots, mut depth): ([Dot; 8], _) = ([[0; 4]; 8], [EMPTY; 8]);
+        let mut own = Strip::new(group, &mut dots, &mut depth);
+        own.fill(Window { from: [201, 50], size: [2, 2] }, [200, 0, 0]);
+        own.fill(Window { from: [202, 51], size: [1, 1] }, [100, 0, 0]);
+        let drawn = |alpha, [x, y]: [i32; 2], size| {
+            let lens = Lens { alpha, area: group, count: 2, glow: None, is_quick: false, place: [x, y], size, soft: 0 };
+            red(|strip| strip.lens(&lens, &own))
+        };
+        let beside = [-1_600_i32, 0_i32];
+        assert_eq!(drawn(255, beside, Scaled::FULL), [[0, 200, 200, 0], [0, 200, 100, 0]], "moved");
+        assert_eq!(drawn(51, beside, Scaled::FULL), [[0, 40, 40, 0], [0, 40, 20, 0]], "one opacity for both");
+        assert_eq!(drawn(255, [-1_600_i32, 16_i32], Scaled::FULL), [[0; 4], [0, 200, 200, 0]], "a line lower");
+        // A quarter of the first line is above the group.
+        let large = drawn(255, [-4_800_i32, -800_i32], 8_192);
+        assert_eq!(large, [[0, 37, 112, 150], [0, 50, 150, 193]], "twice as large");
+    }
+
+    #[test]
+    fn a_quick_lens_draws_the_same_picture() {
+        let group = Window { from: [100, 50], size: [4, 2] };
+        let (mut dots, mut depth): ([Dot; 8], _) = ([[0; 4]; 8], [EMPTY; 8]);
+        let mut own = Strip::new(group, &mut dots, &mut depth);
+        own.fill(Window { from: [101, 50], size: [2, 2] }, [200, 0, 0]);
+        for alpha in [255, 128, 51] {
+            for x in [0_i32, 16_i32, 32_i32] {
+                let [fine, quick] = [false, true].map(|is_quick| {
+                    let place = [x, 0_i32];
+                    let lens =
+                        Lens { alpha, area: group, count: 1, glow: None, is_quick, place, size: Scaled::FULL, soft: 0 };
+                    red(|strip| strip.lens(&lens, &own))
+                });
+                assert_eq!(quick, fine, "{x} with {alpha}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_surface_has_the_same_points_in_each_way_to_draw_it() {
+        let own = part(Family::Film, 0);
+        let Some(known) = album(&[(own, Format::Colours, [100, 50], &PICTURE)]) else { return };
+        let edge = Ellipse { axes: [640, 160], middle: [1_632, 816] };
+        let drawn = |alpha, is_quick| {
+            let (feather, pictures) = (1, [Stored { edge, part: own }; 2]);
+            let surface = Surface {
+                above: 0,
+                alpha,
+                below: 0,
+                edge,
+                feather,
+                is_quick,
+                pictures,
+                rim: None,
+                share: 100,
+                veil: None,
+            };
+            red(|strip| assert_eq!(strip.surface(&surface, &known), Some(()), "it is there"))
+        };
+        for is_quick in [false, true] {
+            assert_eq!(drawn(255, is_quick), [[200, 50, 50, 200], [200, 200, 50, 50]], "as it is stored");
+            assert_eq!(drawn(51, is_quick), [[40, 10, 10, 40], [40, 40, 10, 10]], "with a fifth of the opacity");
+        }
+    }
+
+    #[test]
+    fn a_colour_is_multiplied_with_its_alpha() {
+        let mut dots = [[200, 100, 50, 255]; 6];
+        multiply(&mut dots);
+        assert_eq!(dots, [[200, 100, 50, 255]; 6], "opaque ones stay");
+        dots[1] = [0; 4];
+        dots[2] = [200, 100, 50, 51];
+        dots[5] = [200, 100, 50, 51];
+        multiply(&mut dots);
+        let [whole, part] = [[200, 100, 50, 255], [40, 20, 10, 51]];
+        assert_eq!(dots, [whole, [0; 4], part, whole, whole, part], "only where it is clear in part");
     }
 
     #[test]

@@ -4,7 +4,7 @@ use crate::scene::{Scene, Shape};
 use core::ops::Range;
 use ecam_pictures::{
     album::Album,
-    layer::{Body, Ellipse, Layer, Paint, Window},
+    layer::{Body, Ellipse, Layer, Lens, Paint, Window},
 };
 
 /// Most boxes. More of them would cost more than the points between them.
@@ -242,6 +242,13 @@ impl Changes {
         if let Some(known) = word {
             own.quick.add(known);
         }
+        if !own.quick.is_empty() || !own.calm.is_empty() {
+            // What is behind a lens is not at its usual place.
+            for lens in lenses(before).chain(lenses(next)) {
+                own = Self { calm: Boxes::default(), quick: own.all() };
+                Shape::Lens(lens).bounds(album).into_iter().for_each(|area| own.quick.add(area.into()));
+            }
+        }
         own
     }
 }
@@ -330,6 +337,9 @@ fn is_near(one: Window, other: Window) -> bool {
     let apart = points(one).saturating_add(points(other)).saturating_add(COST);
     Boxes::do_overlap(one, other) || points(union(one, other)) <= apart
 }
+
+/// Get the lenses of a scene.
+fn lenses(scene: &Scene) -> impl Iterator<Item = Lens> { scene.groups().filter_map(|group| group.lens) }
 
 /// Get the number of points.
 #[inline]

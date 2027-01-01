@@ -42,6 +42,8 @@ pub struct Stage {
     half:      Half,
     /// Whether the pictures of the flash were open.
     has_album: bool,
+    /// Whether the camera moved in the last picture.
+    has_lens:  bool,
     /// What the other half does not have yet.
     missing:   Boxes,
     /// Pace of the film that runs.
@@ -116,6 +118,11 @@ impl Stage {
             return false;
         }
         self.has_album = has_album;
+        let has_lens = next.groups().any(|group| group.lens.is_some());
+        if has_lens != self.has_lens {
+            // The film behind the camera takes less time than its way.
+            (self.has_lens, self.pace) = (has_lens, Pace::new());
+        }
         self.turns = turns.told(begin.elapsed().as_micros().saturating_cast(), limit(self.panel.hertz()));
         self.judge(is_moving, begin.elapsed(), wires);
         if self.pace.frames() > 1 {
@@ -143,6 +150,16 @@ impl Stage {
         };
         let mut panel = Panel::start(registers, lines, half).await;
         panel.change(Rate::Fast);
-        Self { half, has_album, missing, pace: Pace::new(), painter, panel, shown: Instant::now(), turns: Turns::new() }
+        Self {
+            half,
+            has_album,
+            has_lens: false,
+            missing,
+            pace: Pace::new(),
+            painter,
+            panel,
+            shown: Instant::now(),
+            turns: Turns::new(),
+        }
     }
 }

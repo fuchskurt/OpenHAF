@@ -111,7 +111,7 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | `24096000`               | 16384   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone          | None                  |
 | `2409A000`               | 24576   | Free                                    | Masks of the small fonts                    | None                  |
 | `240A0000`               | 65536   | Free                                    | First strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
-| `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | Second strip up to `240BEFFF`    | Written back          |
+| `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | Second strip up to `240BEFFF`, or that of a film behind the lens | Written back          |
 | `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
 | `240C0000` to `240FFFFF` | 262144  | Program with its constants, never written | The same                                  | Both                  |
 | `90000000`               | 16 MB   | No access                               | Pictures, only read                         | Data, without writing |
@@ -163,29 +163,38 @@ The firmware fills areas and blends small fonts and symbols by the DMA2D, as a p
 The surface makes a page as a list of layers, from the lowest one up: [glow](../crates/pictures/src/layer.rs), pictures, surfaces of a liquid,
 masks with a colour, areas.
 
-1. **What changed:** the layers that differ from those of the picture before give up to 12 boxes without an overlap. What is calm, as steam, the
-   surface and the content of a vessel, rings and bubbles, has boxes of its own. If only the level of a content rises, its box has the lines
-   around both levels.
-2. **Turns:** a picture has all that is not calm. If there is no time for everything calm, each picture takes some columns of it, from the left to
-   the right. Their number follows the time of the last pictures, so that one needs three quarters of its time at most.
+1. **What changed:** the layers that differ from those of the picture before give up to 12 boxes without an overlap. What is calm, as steam,
+   the surface and the content of a vessel, rings and bubbles, has boxes of its own. If only the level of a content rises, its box has the
+   lines around both levels.
+2. **Turns:** a picture has all that is not calm. If there is no time for everything calm, each picture takes some columns of it, from the
+   left to the right. Their number follows the time of the last pictures, so that one needs three quarters of its time at most.
 3. **Copy:** the DMA2D copies what this half does not have yet, as it was drawn into the other one, and is not drawn again now.
-4. **Two strips:** while the processor is at one strip, the DMA2D draws the next one, up to the first layer that it cannot draw. It writes the glow
-   from a map with the number of the colour of each point, and blends each picture with more than 1000 points in the strip, if its colours
-   are not multiplied with alpha. It reads the picture from the external flash. The content of a glass below its edge is such a picture, too.
+4. **Two strips:** while the processor is at one strip, the DMA2D draws the next one, up to the first layer that it cannot draw. It writes
+   the glow from a map with the number of the colour of each point, and blends each picture with more than 1000 points in the strip, if its
+   colours are not multiplied with alpha. It reads the picture from the external flash. The content of a glass below its edge is such a
+   picture, too.
 5. **Everything else:** the processor draws what the DMA2D cannot: light that is added, surfaces, rings and steam, which are scaled, and the
    parts with a depth, which are compared point by point. It also draws characters and small pictures, for which a transfer takes longer.
-6. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Tables have the result for
-   each byte of a colour and each place of the pattern. Points that are exact colours of RGB565 stay as they are.
+6. **Lens:** while the [camera](#camera) moves, the steps 4 and 5 draw each film into the second strip, and the processor scales it as one
+   picture into the first one, with one opacity for all of it, in parts that fit into the second strip. The DMA2D draws no strip ahead then. The lowest
+   film begins with the glow, and one before the front of the machine with clear points. On these the DMA2D does not multiply the colour
+   with its alpha. If such a film has one lowest picture, the DMA2D copies it with a table of multiplied colours. If it has several, the
+   DMA2D draws only these, and the processor multiplies them. While the camera is fast, a film has steps of half a point, and a surface
+   takes the nearest line of its pictures.
+7. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Tables have the result for each
+   byte of a colour and each place of the pattern. Points that are exact colours of RGB565 stay as they are.
 
-The cache of a strip is cleaned before the DMA2D writes, and is invalid afterwards. At the start the DMA2D draws a part of the map, and the processor
-compares it. If it is not right, the processor draws the glow. `crates/pictures/src/canvas.rs` has the drawing of the processor, and
-`boards/display/src/board/transfer.rs` the transfers.
+The cache of a strip is cleaned before the DMA2D writes, and is invalid afterwards. From 16 KB on this is done for the whole cache, which
+has fewer lines. If a transfer does not end within 50 ms, the processor draws the whole picture. At the start the DMA2D draws a part of the
+map, and the processor compares it. If it is not right, the processor draws the glow. `crates/pictures/src/canvas.rs` has the drawing of the
+processor, and `boards/display/src/board/transfer.rs` the transfers.
 
-- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 3 to 6 is measured
-  by a timer with 1 µs. If more than one of 100 pictures needs longer than the display has for one, less 2.6 ms, only every second picture
-  of the display gets a new one, so that the film runs evenly. It gets each one again after 50 pictures one after the other that needed less
-  than seven eighths of this time, and after 10 in the first 50 pictures of a movement, which are all of a swipe. The page of the information
-  shows the longest time and the pictures for a second, without these 50.
+- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 3 to 7 is
+  measured by a timer with 1 µs. If more than one of 100 pictures needs longer than the display has for one, less 2.6 ms, only every second
+  picture of the display gets a new one, so that the film runs evenly. A picture does not count while the turns can make the next ones
+  smaller. It gets each one again after 50 pictures one after the other that needed less than seven eighths of this time, and after 10 in
+  the first 50 pictures of a movement, which are all of a swipe. The page of the information shows the longest time and the pictures for a
+  second, without these 50. The film at the end of a way of the camera begins with a new count.
 - **Without pictures:** a layer whose part is not there, or whose CRC-32 is wrong, is drawn as a plain shape of the same size, and a font that
   is not there as the next smaller one of the firmware. A part is checked when a page uses it for the first time.
 
@@ -220,6 +229,28 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 Coffee or milk comes first as in the [table of the drinks](protocol.md#drinks). The film of a pot fills the vessel in as many parts as there
 are brewings. Films have the drinks 1, 3 to 6, 8, 9, 11, 13, 14, 17, 18, 28, 29 and 33 to 39. The others show
 their finished picture, which lights up from below with the same share.
+
+### Camera
+
+A new step does not cut to its film: the camera goes there. It draws back from the vessel until it stands on the drip tray, goes through the
+front of the machine and stops before what works inside. The way out is the same backwards. `crates/screen/src/camera.rs` has the places.
+
+| Film                            | Place in the machine                                                       |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| Vessel, bowl for a rinse        | On the drip tray below the outlet                                          |
+| Brew unit                       | Behind the front                                                           |
+| Grinder                         | Above the brew unit, so the camera goes up and down between them           |
+| Heating coil                    | Behind the brew unit, so the camera goes through it                        |
+
+- **Time:** 0.8 s from the vessel to the inside or back, 0.64 s from one film inside to another one, and at least 0.42 s for a part of a way. It
+  begins and ends softly.
+- **Another step on the way:** the camera goes on from its present place with its present speed.
+- **Short steps:** the camera follows a step that lasts for 0.1 s. Name, step, amount and keys change at once.
+- **No movement:** the first film of a program, which another one replaces within 0.1 s, questions, and the films of the descaling and of the
+  milk container. The film after a question or after one of these films is also a first one.
+- **Far away:** streams, rings and steam are only drawn near the vessel, as a film has them only up to the upper edge of the display.
+- **Shadow of the vessel:** it ends softly on the drip tray, as a film has it only down to the lower edge of the display.
+- **Front:** the parts of the machine from the hand movements at the outlet.
 
 ### Brew unit
 
