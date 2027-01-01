@@ -47,7 +47,7 @@ pub const DRINKS: [&str; 41] = [
 ];
 
 /// Parts of the films, with the film in front if another one has such a part.
-pub const FILMS: [&str; 239] = [
+pub const FILMS: [&str; 265] = [
     "esp_empty",
     "esp_s0",
     "esp_s1",
@@ -287,6 +287,32 @@ pub const FILMS: [&str; 239] = [
     "h_scoop_tiefe",
     "h_scooptip",
     "h_scooptip_tiefe",
+    "cof_empty",
+    "cof_s0",
+    "cof_s1",
+    "cof_s2",
+    "cof_s3",
+    "cof_s4",
+    "cof_s5",
+    "cof_s6",
+    "cof_s7",
+    "togo_empty",
+    "togo_c0",
+    "togo_c1",
+    "togo_c2",
+    "togo_c3",
+    "togo_c4",
+    "togo_c5",
+    "togo_c6",
+    "togo_c7",
+    "togo_m0",
+    "togo_m1",
+    "togo_m2",
+    "togo_m3",
+    "togo_m4",
+    "togo_m5",
+    "togo_m6",
+    "togo_m7",
 ];
 
 /// Fonts: weight and height in points.
@@ -304,7 +330,7 @@ pub const FONTS: [&str; 10] = [
 ];
 
 /// Keys and controls of metal.
-pub const KEYS: [&str; 15] = [
+pub const KEYS: [&str; 18] = [
     "stop",
     "start",
     "done",
@@ -320,10 +346,13 @@ pub const KEYS: [&str; 15] = [
     "tile-active",
     "ring",
     "ring-order",
+    "badge",
+    "round-small",
+    "slider-light",
 ];
 
 /// Small symbols as masks. From `light` to `other` they are those of the tiles.
-pub const SIGNS: [&str; 32] = [
+pub const SIGNS: [&str; 34] = [
     "back",
     "menu",
     "overview",
@@ -356,6 +385,8 @@ pub const SIGNS: [&str; 32] = [
     "pencil",
     "shift",
     "erase",
+    "speaker",
+    "star-small",
 ];
 
 /// Discs of metal with a line of light.
@@ -375,7 +406,7 @@ pub const SYMBOLS: [&str; 16] = [
     "module",
     "board",
     "display",
-    "power-large",
+    "pictures",
 ];
 
 /// Tables of the films: height and radius of the vessels, and the shares of a

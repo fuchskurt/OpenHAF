@@ -83,22 +83,38 @@ A key is never scaled. It is made of the four corners of its picture, each up to
 and looks the same in all columns and lines around its middle. Its place in the index is that of its upper left point from the upper left
 corner of the key: below 0 for a shadow around it.
 
-| Name            | Largest key | Content                                                                                  |
-| --------------- | ----------- | ---------------------------------------------------------------------------------------- |
-| `stop`          | 464 x 60    | Pill of black metal. Its red light has its middle 32 points from the left                |
-| `start`, `done` | 464 x 60    | Pill of copper                                                                           |
-| `side`          | 464 x 60    | Pill of black metal                                                                      |
-| `round`         | 60 x 60     | Disc of black metal                                                                      |
-| `choice`        | 464 x 56    | Groove for a choice                                                                      |
-| `choice-chosen` | 464 x 50    | Copper in the groove, 3 points smaller at each side                                      |
-| `slider`        | 464 x 8     | Groove of a slider and of a bar                                                          |
-| `knob`          | 28 x 28     | Copper knob of a slider                                                                  |
-| `tile`, `tile-active` | 464 x 200 | Tile, and one with a line of light at its edge                                       |
-| `ring`          | 180 x 180   | Line of light around a disc, at its place on the display: its middle is at 358, 160      |
-| `ring-order`    | The same    | Format 3: when a point of the ring is lit, from 1 at the top clockwise to 250, 255 beside it |
+| Name                  | Largest key | Content                                                                              |
+| --------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `stop`                | 464 x 60    | Pill of black metal. Its red light has its middle 32 points from the left            |
+| `start`, `done`       | 464 x 60    | Pill of copper                                                                       |
+| `side`                | 464 x 60    | Pill of black metal                                                                  |
+| `round`               | 60 x 60     | Disc of black metal                                                                  |
+| `round-small`         | 44 x 44     | The same for the head of a page                                                      |
+| `choice`              | 464 x 56    | Groove for a choice                                                                  |
+| `choice-chosen`       | 464 x 50    | Copper in the groove, 3 points smaller at each side                                  |
+| `slider`              | 464 x 8     | Groove of a slider and of a bar                                                      |
+| `slider-light`        | 464 x 8     | Line of light in this groove. Its window begins at the left and has the share as its width |
+| `knob`                | 28 x 28     | Copper knob of a slider                                                              |
+| `switch-off`, `switch-on` | 72 x 40 | Switch                                                                               |
+| `tile`, `tile-active` | 464 x 200   | Tile, also a cap of the keyboard and a notice, and one with a line of light at its edge |
+| `badge`               | 120 x 28    | Copper for one short word                                                            |
+| `ring`                | 180 x 180   | Line of light in the groove of a large disc, at its place on the display: its middle is at 358, 160 |
+| `ring-order`          | The same    | Format 3: when a point of the ring is lit, from 1 at the top clockwise to 250, 255 beside it |
 
-A disc of the family 6 is 84 points wide, and `power-large`, `module`, `board` and `display` have 160. The symbols of the family 5 are 28
-points wide.
+A disc of the family 6 is 84 points wide. `module`, `board`, `display` and `pictures` have 160, and the groove for the ring is around them in the
+same picture. The symbols of the family 5 are 28 points wide, `star-small` 16.
+
+### Vessels
+
+The table `vessels` has 430 bytes for each vessel, in the order `esp`, `cap` with the surfaces `cam`, `tall`, `cof`, `togo`, `water`, `fw`,
+`cold`, `bowl`. Numbers without a unit are 1/16 of a point of the display with 2 bytes.
+
+| Bytes   | Content                                                                                                    |
+| ------- | ---------------------------------------------------------------------------------------------------------- |
+| 0–7     | Edge of the vessel: middle from the left and from the top, half of its width and of its height              |
+| 8–19    | Places where the first and the second stream of coffee and one of milk land, each from the middle of the surface |
+| 20–39   | Number of the surfaces, then for each of 9 the share of the volume in 1/1024, 1024 for one that is not there |
+| 40–429  | For the shares 0 to 64 of 64: middle of the surface from the top, half of its width and of its height        |
 
 ## Room
 
@@ -108,6 +124,20 @@ points wide.
 | Drinks, 41 in four sizes       | 5028                |
 | All of the flash               | 16777               |
 | Left for fonts, keys, symbols, the surface and the ends of the sectors | 3742 |
+
+## Parts
+
+`pictures/parts` has the finished parts, a PNG for each, or its bytes for a font and a table. The PNG is upright, its loops are below each
+other, and its text `part` has the kind, the number of pictures and the place. The [scripts](../pictures/README.md) beside it make them.
+The tool makes the file from them and the program of the surface:
+
+```sh
+cargo display-surface --locked -Zunstable-options --artifact-dir <folder>
+cargo run --locked --release --manifest-path tools/pictures/Cargo.toml -- \
+    <pictures.update> <version> --surface <folder>/ecam452-surface --last <last.update>
+```
+
+It checks the file by unpacking it, and names the parts that are missing.
 
 ## File
 
@@ -119,7 +149,7 @@ The file is made for reading in pieces, so the radio module needs no room for it
 | 4–6, 7            | Version, 0                                                                                   |
 | 8, 9              | Number of sectors n, from the sector 0 on                                                    |
 | 10, 11            | 0                                                                                            |
-| 12–15             | CRC-32/MPEG-2 of the table                                                                   |
+| 12–15             | CRC-32/MPEG-2 of the table with its last line                                                |
 | 16 on             | Table with 8 bytes for each sector: CRC-32/MPEG-2 of its content (4), distance of its packed bytes from the begin of the file (4) |
 | 16 + 8 × n        | The same 8 bytes with the CRC-32 0 and the length of the file                                |
 | behind it         | Packed sectors in their order                                                                |
