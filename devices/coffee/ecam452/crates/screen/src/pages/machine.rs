@@ -12,6 +12,7 @@ use crate::{
     font::Type,
     hand::Hand,
     line::Line,
+    milk,
     scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
     screen::Look,
     symbol::Sign,
@@ -221,7 +222,7 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
 /// share of 1000 that it has of its whole, if that is known.
 fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     let language = scene.language();
-    let (coffee, milk, water) = look.flowed(state);
+    let (coffee, served, water) = look.flowed(state);
     let whole = Look::recipe(state);
     let of = Words("von ", "of ").tell(language);
     // More than the recipe has no whole.
@@ -231,10 +232,15 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     };
     let drink = state.drink.filter(|_| state.function == Function::Drink);
     let (line, unit, part, all) = match (drink, state.step) {
+        (Some(own), Step::Milk) if let Some(all) = milk::about(own, whole[1]) => {
+            let now = milk::volume(own, served).unwrap_or_default();
+            let line = Line::new().text(Words("von ca. ", "of about ").tell(language)).number(all).text(" ml");
+            (Line::new().number(now), "ml", share(served, whole[1]), line)
+        },
         (Some(_), Step::Milk) => (
-            Line::new().tenths(milk, language),
+            Line::new().tenths(served, language),
             "s",
-            share(milk, whole[1]),
+            share(served, whole[1]),
             Line::new().text(of).tenths(whole[1], language).text(" s"),
         ),
         (Some(_), Step::Water) => ml(water, whole[2]),
@@ -242,9 +248,10 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
             (Line::new().number(coffee.saturating_add(water)), "ml", None, Line::new())
         },
         (Some(own), _) if own.has_coffee() && (coffee > 0 || state.step == Step::Brew) => ml(coffee, whole[0]),
-        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => {
-            (Line::new().tenths(milk, language), "s", None, Line::new())
-        },
+        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => milk::about(own, served).map_or_else(
+            || (Line::new().tenths(served, language), "s", None, Line::new()),
+            |all| (Line::new().number(all), "ml", None, Line::new()),
+        ),
         (None, _) if state.progress > 0 => {
             let percent = u32::from(state.progress);
             (Line::new().number(percent), "%", share(percent, 100), Line::new())

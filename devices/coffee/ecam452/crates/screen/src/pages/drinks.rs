@@ -24,6 +24,7 @@ use ecam_model::time::Millis;
 use {
     super::idle,
     crate::{
+        milk,
         scene::{Shape, centred},
         vessel,
     },
@@ -321,7 +322,13 @@ fn amounts(drink: Drink, client: &Client, scene: &Scene) -> Line {
     let between = if drink.has_coffee() && drink.extra() != Extra::None { " · " } else { "" };
     let first = if drink.extra() == Extra::None { line } else { line.text(name).text(between) };
     match drink.extra() {
-        Extra::Milk => first.tenths(steps, language).text(Words(" s Milch", " s milk").tell(language)),
+        Extra::Milk => {
+            let about = first.text(Words("ca. ", "about ").tell(language));
+            milk::about(drink, steps).map_or_else(
+                || first.tenths(steps, language).text(Words(" s Milch", " s milk").tell(language)),
+                |own| about.number(own).text(Words(" ml Milch", " ml milk").tell(language)),
+            )
+        },
         Extra::None => first,
         Extra::Water => first.number(steps).text(Words(" ml Wasser", " ml water").tell(language)),
     }

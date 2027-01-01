@@ -327,6 +327,8 @@ large one is what to insert.
 - **Drink at rest:** the large drink in the middle moves for 60 s after the last touch. A hot one in an open cup steams, water drops run down a
   cold glass, and a light goes over all others every 6 s.
 - A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
+- **Hot milk in ml:** the machine measures only the time of the milk. The display shows 4.18 ml for each second, with the water of the steam and
+  the knob for the foam in the middle, and a whole amount in steps of 5 ml with `ca.`. Cold foam is shown in seconds.
 - **Sliders:** a setting takes the place at which the finger leaves it. In a recipe a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.
 - After 60 s without a touch a menu goes back to the drinks. The question before a program for the care and a test espresso stay for 10
