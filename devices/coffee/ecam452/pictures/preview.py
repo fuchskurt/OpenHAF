@@ -32,9 +32,11 @@ def film(folder, into):
 
 
 def small(folder, into):
-    """A film for the list of the devices, with every second picture."""
-    first, *rest = [Image.open(path).convert('RGB') for path in sorted(folder.glob('*.png'))[::2]]
-    first.save(into, save_all=True, append_images=rest, duration=100, loop=0, quality=70, method=4)
+    """A film for the list of the devices, sharp on displays with many points, with every second picture."""
+    size = (WIDTH * 2, HEIGHT * 2)
+    paths = sorted(folder.glob('*.png'))[::2]
+    first, *rest = [Image.open(path).convert('RGB').resize(size, Image.Resampling.LANCZOS) for path in paths]
+    first.save(into, save_all=True, append_images=rest, duration=100, loop=0, quality=85, method=2)
 
 
 work = Path(sys.argv[1])
