@@ -1,15 +1,19 @@
 //! Pages of the display.
 #![expect(clippy::future_not_send, reason = "a task never leaves its executor")]
 
+#[cfg_attr(feature = "surface", path = "screen/rich.rs")]
+#[cfg_attr(not(feature = "surface"), path = "screen/plain.rs")]
+mod stage;
+
 use crate::{
     board::{
-        memory::Half,
         painter::Painter,
-        panel::{Lines, Panel, Registers},
+        panel::{Lines, Registers},
     },
+    tasks::screen::stage::Stage,
     wires::{Glow, Wires, count, now},
 };
-use ecam_screen::{scene::Scene, screen::Screen};
+use ecam_screen::{scene::Scene, screen::Screen, touch::Event};
 use embassy_futures::select::{Either3, select3};
 use embassy_time::{Duration, Timer};
 use static_cell::StaticCell;
@@ -21,9 +25,6 @@ const QUIET: Duration = Duration::from_millis(500);
 /// The same while a finger touches the display.
 const HELD: Duration = Duration::from_millis(50);
 
-/// Least time between two pages. The display shows one in 23 ms.
-const PAUSE: Duration = Duration::from_millis(25);
-
 /// Drawing of the display and the one that is made.
 static SCENES: [StaticCell<Scene>; 2] = [const { StaticCell::new() }; 2];
 
@@ -31,7 +32,7 @@ static SCENES: [StaticCell<Scene>; 2] = [const { StaticCell::new() }; 2];
 pub struct Parts {
     /// Lines of the LTDC.
     pub lines:     Lines,
-    /// DMA2D.
+    /// Painter.
     pub painter:   Painter,
     /// Registers of the display.
     pub registers: Registers,
@@ -40,34 +41,41 @@ pub struct Parts {
 /// Show the page that fits to the machine and to the touches.
 #[embassy_executor::task]
 pub async fn run(parts: Parts, wires: &'static Wires) -> ! {
-    let Parts { lines, mut painter, registers } = parts;
     let [mut shown, mut next] = SCENES.each_ref().map(|cell| cell.init_with(Scene::new));
     let mut screen = Screen::new(now());
-    let mut half = Half::default();
-    screen.draw(now(), &wires.client.borrow(), shown);
-    painter.draw(half, shown.shapes()).await;
-    let mut panel = Panel::start(registers, lines, half).await;
+    let mut stage = Stage::start(parts, &mut screen, shown, wires).await;
     loop {
         tell(&mut screen, wires);
         count(&wires.rounds.screen);
-        Timer::after(PAUSE).await;
-        let wait = Timer::after(if screen.is_held() { HELD } else { QUIET });
-        if let Either3::First(first) = select3(wires.touches.receive(), wires.changed.wait(), wait).await {
-            let mut client = wires.client.borrow_mut();
-            let mut event = Some(first);
-            while let Some(own) = event {
-                screen.touch(now(), own, shown, &mut client);
-                event = wires.touches.try_receive().ok();
-            }
-        }
-        screen.update(now(), &mut wires.client.borrow_mut());
-        screen.draw(now(), &wires.client.borrow(), next);
-        if next.shapes() != shown.shapes() {
-            half = half.other();
-            painter.draw(half, next.shapes()).await;
-            panel.show(half).await;
-        }
+        Timer::after(Stage::PAUSE).await;
+        let first = wait(&screen, wires).await;
+        stage.show(&mut screen, first, [&mut *shown, &mut *next], wires).await;
         (shown, next) = (next, shown);
+    }
+}
+
+/// Follow the touches, the time and the machine, and make the `next` page.
+fn follow(screen: &mut Screen, first: Option<Event>, [shown, next]: [&mut Scene; 2], wires: &Wires) {
+    let mut client = wires.client.borrow_mut();
+    let mut event = first;
+    while let Some(own) = event {
+        screen.touch(now(), own, shown, &mut client);
+        event = wires.touches.try_receive().ok();
+    }
+    screen.update(now(), &mut client);
+    screen.draw(now(), &client, next);
+}
+
+/// Wait until the page can be another one, and get a touch.
+async fn wait(screen: &Screen, wires: &Wires) -> Option<Event> {
+    #[cfg(feature = "surface")]
+    if screen.is_moving(now(), &wires.client.borrow()) {
+        return wires.touches.try_receive().ok();
+    }
+    let time = Timer::after(if screen.is_held() { HELD } else { QUIET });
+    match select3(wires.touches.receive(), wires.changed.wait(), time).await {
+        Either3::First(own) => Some(own),
+        Either3::Second(()) | Either3::Third(()) => None,
     }
 }
 

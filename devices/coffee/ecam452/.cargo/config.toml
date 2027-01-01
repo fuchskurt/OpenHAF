@@ -6,10 +6,14 @@ ecam-flash = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.t
 image = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=optimize_for_size,compiler-builtins-mem", "--package=ecam452-power", "--target=thumbv6m-none-eabi"]
 # `cargo loader` builds the loader.
 loader = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-loader", "--target=thumbv6m-none-eabi"]
-# `cargo display-loader`, `display-image` and `display-install` build the loader
-# of the display board, its firmware and the program that installs the loader.
+# `cargo display-loader` and `display-install` build the loader of the display
+# board and the program that installs it. `display-firmware` and
+# `display-surface` build its two programs for the RAM, and `display-image` the
+# starter, which has the firmware of the variable ECAM_DISPLAY_FIRMWARE.
 display-loader = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-display-loader", "--target=thumbv7em-none-eabi"]
-display-image = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=optimize_for_size,compiler-builtins-mem", "--package=ecam452-display", "--target=thumbv7em-none-eabi"]
+display-image = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-display-start", "--target=thumbv7em-none-eabi"]
+display-firmware = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=optimize_for_size,compiler-builtins-mem", "--package=ecam452-display", "--bin=ecam452-firmware", "--target=thumbv7em-none-eabi"]
+display-surface = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "--config=profile.release.package.ecam-pictures.opt-level=3", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-display", "--bin=ecam452-surface", "--features=surface", "--target=thumbv7em-none-eabi"]
 display-install = ["build", "--release", "--config=profile.release.opt-level='s'", "--package=ecam452-display-install", "--target=thumbv7em-none-eabi"]
 # `cargo binary <flash.bin> <firmware.update>` builds loader and firmware, and
 # writes the content of the flash and the file for an update.

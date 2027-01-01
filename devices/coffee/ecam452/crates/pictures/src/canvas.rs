@@ -73,6 +73,41 @@ pub type Dot = [u8; 4];
 /// Colours, already multiplied with their alpha.
 type Table = [Dot; 256];
 
+/// Channels of RGB565 in 1/256 of a step. An exact step has no rest, so that no
+/// pattern changes it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Shades {
+    /// For red and blue with 5 bits.
+    five: [u16; 256],
+    /// For green with 6 bits.
+    six:  [u16; 256],
+}
+
+impl Shades {
+    /// Calculate them.
+    #[inline]
+    #[must_use = "the shades are only made"]
+    pub fn new() -> Self {
+        let mut own = Self { five: [0; 256], six: [0; 256] };
+        for (bits, table) in [(5_u32, &mut own.five), (6, &mut own.six)] {
+            let most = 1_u32.wrapping_shl(bits).saturating_sub(1);
+            for (into, value) in table.iter_mut().zip(0_u32..) {
+                let cut = value.wrapping_shr(8_u32.saturating_sub(bits));
+                let whole = cut.wrapping_shl(8_u32.saturating_sub(bits))
+                    | cut.wrapping_shr(bits.saturating_mul(2).saturating_sub(8));
+                let share = value.saturating_mul(most).saturating_mul(257).saturating_add(128).wrapping_shr(8);
+                *into = if whole == value { cut.wrapping_shl(8) } else { share }.saturating_cast();
+            }
+        }
+        own
+    }
+}
+
+impl Default for Shades {
+    #[inline]
+    fn default() -> Self { Self::new() }
+}
+
 /// Column of the strip and of a picture.
 struct Column<'strip> {
     /// Depth of the points.
@@ -145,7 +180,10 @@ impl<'memory> Strip<'memory> {
         let begin = first.saturating_sub(y0).saturating_cast::<usize>();
         let range = begin..begin.saturating_add(count.saturating_cast());
         let size = usize::from(self.area.size[1]).max(1);
-        let all = self.dots.chunks_exact_mut(size).zip(self.depth.chunks_exact_mut(size));
+        // nonzero: a maximum of 1.
+        let all_dots = self.dots.chunks_exact_mut(size);
+        // nonzero: a maximum of 1.
+        let all = all_dots.zip(self.depth.chunks_exact_mut(size));
         for ((dots, depth), x) in all.zip((0_i32..x0.saturating_add(columns)).rev()) {
             let own = x.saturating_sub(left);
             if own < 0_i32 || own >= width {
@@ -176,17 +214,21 @@ impl<'memory> Strip<'memory> {
     }
 
     /// Draw the background of an `area`, and forget all depths.
-    #[inline]
+    #[inline(never)]
     pub fn glow(&mut self, own: Glow, area: Window) {
         self.depth.fill(EMPTY);
         let table = colours(own.tint);
         let weights = [(own.middle, WIDTH, REACH[0]), (LEVEL, HEIGHT, REACH[1])];
         let [across, down] = weights.map(|(middle, size, reach)| move |place| weight(place, middle, size, reach));
         let part = Window { from: [0; 2], size: area.size };
+        let mut rows = [0; HEIGHT.saturating_cast()];
+        for (into, y) in rows.iter_mut().zip(0_i32..) {
+            *into = down(y);
+        }
         self.columns(area.from.map(u16::saturating_cast), part, |column| {
             let most = across(column.x);
-            for (dot, y) in column.dots.iter_mut().zip(column.y..) {
-                *dot = look(&table, scale(most, down(y)));
+            for (dot, &row) in column.dots.iter_mut().zip(rows.iter().skip(column.y.saturating_cast())) {
+                *dot = look(&table, scale(most, row));
             }
         });
     }
@@ -250,16 +292,12 @@ impl<'memory> Strip<'memory> {
     /// two colours. An exact colour of RGB565 stays as it is.
     #[inline]
     pub fn points(&self) -> impl Iterator<Item = u16> {
-        let [x0, y0] = self.area.from.map(usize::from);
-        let [width, height] = self.area.size.map(usize::from);
-        let columns = (x0..x0.saturating_add(width)).rev();
-        self.dots.chunks_exact(height.max(1)).zip(columns).flat_map(move |(dots, x)| {
-            dots.iter().zip(y0..).map(move |(&[blue, green, red, _], y)| {
-                let pattern = BAYER.get(y & 7).and_then(|own| own.get(x & 7)).copied().unwrap_or_default();
-                channel(red, 5, pattern).wrapping_shl(11)
-                    | channel(green, 6, pattern).wrapping_shl(5)
-                    | channel(blue, 5, pattern)
-            })
+        let shades = Shades::new();
+        let height = usize::from(self.area.size[1]);
+        (0..usize::from(self.area.size[0])).flat_map(move |line| {
+            let mut column = [0; HEIGHT.saturating_cast()];
+            self.show(line, &shades, &mut column);
+            column.into_iter().take(height)
         })
     }
 
@@ -286,7 +324,7 @@ impl<'memory> Strip<'memory> {
                 };
                 let byte = nibbles(points, picture.entry.height, picture.entry.width, from, row).next().unwrap_or(7);
                 let strength = byte.abs_diff(7).saturating_mul(36);
-                if strength == 0 || below.abs() > down {
+                if strength == 0 || below.saturating_abs() > down {
                     continue;
                 }
                 let cover = scale(own.alpha, scale(rim(own.rim, [column.x, y]), veil.cover([column.x, y])));
@@ -295,6 +333,28 @@ impl<'memory> Strip<'memory> {
             }
         });
         Some(())
+    }
+
+    /// Put the points of a line of the memory, which is a column of the
+    /// display, `into` a picture of RGB565, as [`Self::points`] does.
+    #[inline(never)]
+    pub fn show(&self, line: usize, shades: &Shades, into: &mut [u16]) {
+        let ([left, top], [width, height]) = (self.area.from, self.area.size);
+        let x = usize::from(left).saturating_add(width.into()).saturating_sub(line.saturating_add(1));
+        let own = self.dots.chunks_exact(usize::from(height).max(1)).nth(line).unwrap_or_default();
+        let mut pattern =
+            BAYER.each_ref().map(|row| row.get(x & 7).copied().map_or(0, u16::from).wrapping_mul(4).wrapping_add(2));
+        pattern.rotate_left(usize::from(top) & 7);
+        for (points, dots) in into.chunks_mut(8).zip(own.chunks(8)) {
+            for ((point, &[blue, green, red, _]), &more) in points.iter_mut().zip(dots).zip(&pattern) {
+                let share = |table: &[u16; 256], colour: u8| {
+                    table.get(usize::from(colour)).copied().unwrap_or_default().wrapping_add(more)
+                };
+                *point = (share(&shades.five, red) & 0x1F00).wrapping_shl(3)
+                    | (share(&shades.six, green) & 0x3F00).wrapping_shr(3)
+                    | share(&shades.five, blue).wrapping_shr(8);
+            }
+        }
     }
 
     /// Draw a part with a depth.
@@ -513,25 +573,6 @@ impl Ellipse {
     pub fn front(self, x: i32) -> Option<i32> { Some(self.arc(x)?.saturating_add(self.down()).wrapping_shr(4)) }
 }
 
-/// Get a colour channel with this many `bits` for a point of the pattern.
-fn channel(colour: u8, bits: u32, pattern: u8) -> u16 {
-    let value = u16::from(colour);
-    let cut = value.wrapping_shr(8_u32.saturating_sub(bits));
-    let whole =
-        cut.wrapping_shl(8_u32.saturating_sub(bits)) | cut.wrapping_shr(bits.saturating_mul(2).saturating_sub(8));
-    if whole == value {
-        return cut;
-    }
-    let most = 1_u16.wrapping_shl(bits).saturating_sub(1);
-    let share = u32::from(value).saturating_mul(most.into()).saturating_mul(257).saturating_add(128).wrapping_shr(8);
-    // The pattern has 64 steps.
-    share
-        .saturating_add(u32::from(pattern).saturating_mul(4).saturating_add(2))
-        .wrapping_shr(8)
-        .saturating_cast::<u16>()
-        .min(most)
-}
-
 /// Get the colours from the edge to the middle of a glow.
 fn colours(tint: Tint) -> Table {
     let mut table = [[u8::MAX; 4]; 256];
@@ -691,7 +732,7 @@ mod tests {
                 y,
             });
             flash.extend_from_slice(bytes);
-            flash.resize(flash.len().next_multiple_of(LENGTH), 0xFF);
+            flash.resize(flash.len().div_ceil(LENGTH).strict_mul(LENGTH), 0xFF);
         }
         entries.sort_by_key(|own| own.part);
         let is_right = flash.first_chunk_mut().is_some_and(|room| write(room, [1, 0, 0], &entries, &mut Software));
@@ -774,7 +815,7 @@ mod tests {
         }
         let level = Ellipse { axes: [800, 16], middle: [1_616, 800] };
         let found = red(|strip| assert_eq!(strip.body(&Body { edge: level, ..body }, &known), Some(()), "drawn"));
-        assert!(found[0].iter().all(|&own| own < 16), "above the level: {found:?}");
+        assert!(found[0].iter().all(|&red| red < 16), "above the level: {found:?}");
         assert!(found[1][0] > 150, "below it: {found:?}");
     }
 

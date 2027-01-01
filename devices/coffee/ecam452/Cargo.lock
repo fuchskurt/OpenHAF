@@ -281,6 +281,7 @@ name = "ecam-talk"
 version = "0.1.0"
 dependencies = [
  "ecam-display",
+ "ecam-model",
  "ecam-pictures",
 ]
 
@@ -291,9 +292,12 @@ dependencies = [
  "cortex-m",
  "cortex-m-rt",
  "ecam-display",
+ "ecam-messages",
  "ecam-model",
  "ecam-pictures",
  "ecam-screen",
+ "ecam-talk",
+ "ecam452-display-chip",
  "embassy-executor",
  "embassy-futures",
  "embassy-stm32",
@@ -333,6 +337,19 @@ dependencies = [
  "ecam-model",
  "ecam452-display-chip",
  "embassy-stm32",
+]
+
+[[package]]
+name = "ecam452-display-start"
+version = "0.1.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "ecam-display",
+ "ecam-pictures",
+ "ecam452-display-chip",
+ "embassy-stm32",
+ "static_cell",
 ]
 
 [[package]]

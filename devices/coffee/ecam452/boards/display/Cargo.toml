@@ -4,25 +4,45 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Firmware for the display board of the ECAM452, STM32H7B0VB"
+description = "Firmware and surface for the display board of the ECAM452, STM32H7B0VB"
 
-# The firmware runs only on the chip.
+[features]
+# The program with pictures instead of the firmware.
+surface = ["ecam-screen/surface"]
+
+[dependencies]
+ecam-pictures.workspace = true
+
+# The programs run only on the chip.
 [target.'cfg(target_arch = "arm")'.dependencies]
 cortex-m = { workspace = true, features = ["critical-section-single-core"] }
 cortex-m-rt.workspace = true
 ecam-display.workspace = true
+ecam-messages.workspace = true
 ecam-model.workspace = true
 ecam-screen.workspace = true
 embassy-executor = { workspace = true, features = ["executor-thread", "platform-cortex-m"] }
 embassy-futures.workspace = true
 embassy-stm32 = { workspace = true, features = ["rt", "stm32h7b0vb", "time-driver-tim5", "unstable-pac"] }
 embassy-sync.workspace = true
+ecam-talk.workspace = true
+ecam452-display-chip.workspace = true
 embassy-time = { workspace = true, features = ["tick-hz-1_000_000"] }
 static_cell.workspace = true
 
-[[bin]]
-name = "ecam452-display"
+[lib]
 bench = false
+
+[[bin]]
+name = "ecam452-firmware"
+path = "src/bin/firmware.rs"
+bench = false
+
+[[bin]]
+name = "ecam452-surface"
+path = "src/bin/surface.rs"
+bench = false
+required-features = ["surface"]
 
 [lints]
 workspace = true

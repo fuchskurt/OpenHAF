@@ -8,6 +8,7 @@ description = "Messages between the radio module and the firmware of the display
 
 [dependencies]
 ecam-display.workspace = true
+ecam-model.workspace = true
 ecam-pictures.workspace = true
 
 [lib]

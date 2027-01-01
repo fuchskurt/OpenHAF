@@ -2,15 +2,22 @@
 #![expect(clippy::future_not_send, reason = "a task never leaves its executor")]
 
 use crate::{
-    board::{checksum::Checker, link::Link},
-    wires::{Wires, count, now},
+    board::link::Link,
+    wires::{Wires, count, now, restart},
 };
-use cortex_m::peripheral::SCB;
 use ecam_display::exchange::{Message, Program, Sender};
+use ecam_talk::request::Request;
+use ecam452_display_chip::checksum::Checker;
 use embassy_time::{Duration, Instant, Timer};
 
 /// Time from one exchange to the next one.
 const PERIOD: Duration = Duration::from_millis(10);
+
+/// The same while sectors of the pictures come.
+const QUICK_PERIOD: Duration = Duration::from_millis(4);
+
+/// Time after the last request for a sector in which the next one is expected.
+const SECTORS: Duration = Duration::from_millis(200);
 
 /// Least pause after an exchange.
 const PAUSE: Duration = Duration::from_millis(2);
@@ -23,6 +30,7 @@ const LONG_PAUSE: Duration = Duration::from_millis(30);
 #[embassy_executor::task]
 pub async fn run(mut link: Link, mut checker: Checker, wires: &'static Wires) -> ! {
     Timer::after(LONG_PAUSE).await;
+    let mut quick = Instant::MIN;
     loop {
         let begin = Instant::now();
         let message = wires.client.borrow_mut().next(now());
@@ -34,14 +42,28 @@ pub async fn run(mut link: Link, mut checker: Checker, wires: &'static Wires) ->
             if wires.client.borrow_mut().receive(now(), &received) {
                 wires.changed.signal(());
             }
-            begin.saturating_add(PERIOD).max(end.saturating_add(PAUSE))
+            if serve(wires).is_some() {
+                quick = end.saturating_add(SECTORS);
+            }
+            let period = if end < quick { QUICK_PERIOD } else { PERIOD };
+            begin.saturating_add(period).max(end.saturating_add(PAUSE))
         } else {
             end.saturating_add(LONG_PAUSE)
         };
-        if wires.client.borrow().is_restarting(now()) {
-            SCB::sys_reset();
+        if wires.client.borrow().is_restarting(now()) || wires.client.borrow().is_renewing() {
+            restart();
         }
         count(&wires.rounds.link);
         Timer::at(next).await;
     }
+}
+
+/// Answer a request for the external flash, `None` without one.
+fn serve(wires: &Wires) -> Option<()> {
+    let mut client = wires.client.borrow_mut();
+    let message = client.take_errand()?;
+    let (_, request) = Request::read(message.content())?;
+    client.reply(wires.desk.borrow_mut().answer(message.tag(), &request?)?);
+    wires.work.signal(());
+    Some(())
 }

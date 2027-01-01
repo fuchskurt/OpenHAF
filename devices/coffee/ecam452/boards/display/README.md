@@ -1,17 +1,30 @@
 # ecam452-display
 
-Firmware for the display board. Its [loader](../display-loader/README.md) starts it in the flash of the processor.
-[docs/display-firmware.md](../../docs/display-firmware.md) has its tasks, memory and pages, and [docs/display.md](../../docs/display.md) the
-pins. [crates/screen](../../crates/screen/README.md) makes the pages.
+Programs of the display board, which its [starter](../display-start/README.md) brings into the RAM: the firmware, and with the feature
+`surface` the one with pictures. [docs/display-firmware.md](../../docs/display-firmware.md) has their tasks, memory and pages, and
+[docs/display.md](../../docs/display.md) the pins. [crates/screen](../../crates/screen/README.md) makes the pages.
 
-| Module          | Contents                                                              |
-| --------------- | --------------------------------------------------------------------- |
-| `board/memory`  | Places of both pictures, the blocks and the masks in the AXI SRAM     |
-| `board/painter` | DMA2D, which draws the shapes of a page                               |
-| `board/panel`   | Registers of the display, and the LTDC                                |
-| `board/touch`   | Touch controller at I2C3                                              |
-| `board/link`    | SPI2 to the power board                                               |
-| `board/lamps`   | Backlight, lights of the keys and buzzer                              |
-| `tasks`         | One task for each of them, and the supervisor                         |
+| Module          | Contents                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `board/areas`   | Areas of the MPU and the caches                                                             |
+| `board/clocks`  | 64 MHz, and 280 MHz for the surface                                                         |
+| `board/flash`   | Erasing and writing of the external flash                                                   |
+| `board/heat`    | Temperature of the chip                                                                     |
+| `board/lamps`   | Backlight, lights of the keys, and the buzzer of the firmware                               |
+| `board/link`    | SPI2 to the power board                                                                     |
+| `board/memory`  | Places of both pictures, the strip, the blocks and the masks in the AXI SRAM                |
+| `board/painter` | Drawing of a page: `plain` with the DMA2D alone, `rich` in strips, and only what changed    |
+| `board/panel`   | Registers of the display, the LTDC and its clock                                            |
+| `board/shelf`   | External flash: `bare` only for commands, `open` also as memory with the pictures           |
+| `board/tones`   | Buzzer of the surface, whose tones begin and end softly                                     |
+| `board/touch`   | Touch controller at I2C3                                                                    |
+| `board/unit`    | Transfers of the DMA2D                                                                      |
+| `logic`         | Boxes that changed, pictures for a second and tables of a tone, with tests on the host      |
+| `tasks`         | One task for each of them, and the supervisor                                               |
 
-The firmware has room for 98288 bytes.
+Each program has room for 262144 bytes:
+
+```sh
+cargo display-binary target/display.update  # starter with the packed firmware, for the radio module
+cargo display-surface                       # surface, which tools/pictures puts into the file of the pictures
+```

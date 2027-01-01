@@ -10,6 +10,7 @@
 #[cfg(test)] extern crate alloc;
 
 pub mod answer;
+pub mod desk;
 pub mod news;
 pub mod request;
 pub mod text;

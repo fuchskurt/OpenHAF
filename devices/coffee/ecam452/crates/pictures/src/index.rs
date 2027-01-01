@@ -178,6 +178,35 @@ impl Entry {
     }
 }
 
+/// Head of an index.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Head {
+    /// Bytes of the head with its entries.
+    pub length:  usize,
+    /// CRC-32/MPEG-2 of all but its own four bytes.
+    pub sum:     u32,
+    /// Version of the pictures.
+    pub version: [u8; 3],
+}
+
+impl Head {
+    /// Read the first bytes of an index, whose check value can still be wrong.
+    /// `None` if they are not such ones.
+    #[inline]
+    #[must_use = "the head is only read"]
+    pub fn read(bytes: &Bytes) -> Option<Self> {
+        let (&sum, rest) = bytes.split_first_chunk::<4>()?;
+        let &[m0, m1, m2, m3, major, minor, patch, 0, low, high, ..] = rest else { return None };
+        let count = usize::from(u16::from_le_bytes([low, high]));
+        let length = count.checked_add(1)?.checked_mul(ENTRY)?;
+        ([m0, m1, m2, m3] == MAGIC && count <= MOST).then_some(Self {
+            length,
+            sum: u32::from_le_bytes(sum),
+            version: [major, minor, patch],
+        })
+    }
+}
+
 /// Index whose check value is right.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Index<'flash> {
@@ -197,14 +226,10 @@ impl<'flash> Index<'flash> {
     #[inline]
     #[must_use = "the index is only read"]
     pub fn read(room: &'flash [u8; ROOM], checksum: &mut dyn Checksum) -> Option<Self> {
-        let (head, entries) = room.as_chunks::<ENTRY>().0.split_first()?;
-        let (&sum, rest) = head.split_first_chunk::<4>()?;
-        let (&magic, told) = rest.split_first_chunk::<4>()?;
-        let &[major, minor, patch, 0, low, high, ..] = told else { return None };
-        let used = entries.get(..usize::from(u16::from_le_bytes([low, high])))?;
-        let end = used.len().checked_add(1)?.checked_mul(ENTRY)?;
-        let is_whole = magic == MAGIC && checksum.crc32(room.get(4..end)?) == u32::from_le_bytes(sum);
-        is_whole.then_some(Self { entries: used, version: [major, minor, patch] })
+        let (first, entries) = room.as_chunks::<ENTRY>().0.split_first()?;
+        let Head { length, sum, version } = Head::read(first)?;
+        let used = entries.get(..length.checked_div(ENTRY)?.checked_sub(1)?)?;
+        (checksum.crc32(room.get(4..length)?) == sum).then_some(Self { entries: used, version })
     }
 
     /// Get the entry of a `part` with its place in the index.

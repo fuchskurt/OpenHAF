@@ -46,13 +46,15 @@ jobs:
   display:
     runs-on: ubuntu-24.04
     env:
-      PROGRAMS: -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader
+      PROGRAMS: -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader -p ecam452-display-start
     steps:
       - uses: actions/checkout@v7
       - run: cargo clippy --locked $PROGRAMS --target thumbv7em-none-eabi
+      - run: cargo clippy --locked -p ecam452-display --features surface --target thumbv7em-none-eabi
       - run: cargo install --locked flip-link
       - run: cargo display-installer display-loader.bin display-install.elf
       - run: cargo display-binary display.update
+      - run: cargo display-surface --locked
       - name: Check the documentation
         env:
           RUSTDOCFLAGS: -D warnings

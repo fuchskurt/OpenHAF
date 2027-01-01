@@ -1,38 +1,54 @@
 //! Setup of the hardware and start of the tasks.
 
+#![expect(unsafe_code, reason = "the seal has a fixed place in the flash")]
+
+#[cfg(not(feature = "surface"))]
+use crate::board::lamps::Buzzer;
 use crate::{
     board::{
         Irqs,
-        checksum::Checker,
-        lamps::{Backlight, Buzzer, Keys},
+        areas,
+        clocks,
+        lamps::{Backlight, Keys},
         link::{self, Link},
         memory,
         painter::Painter,
         panel::{Lines, Registers},
+        shelf::Shelf,
         touch,
     },
     tasks,
     wires::Wires,
 };
-use cortex_m::peripheral::SCB;
-use cortex_m_rt::entry;
-use embassy_executor::{Executor, SpawnError, SpawnToken, Spawner};
-use embassy_stm32::{
-    Config,
-    Peripherals,
-    exti::ExtiInput,
-    gpio::Pull,
-    rcc::{APBPrescaler, LsConfig, Pll, PllDiv, PllMul, PllPreDiv, PllSource, SupplyConfig, VoltageScale, mux::Saisel},
-    wdg::IndependentWatchdog,
+#[cfg(feature = "surface")]
+use crate::{
+    board::{
+        heat::Sensor,
+        tones::{self, Buzzer},
+    },
+    tasks::supervisor::health::Health,
 };
-use static_cell::StaticCell;
+use core::ptr::with_exposed_provenance;
+use cortex_m::peripheral::{Peripherals as Core, SCB};
+use cortex_m_rt::entry;
+#[cfg(feature = "surface")]
+use ecam_display::trial::Trial;
+use ecam_display::{
+    seal::{FIRMWARE, Label, SEAL, Word},
+    trial::Program,
+};
+use ecam_pictures::sector::{Content, LENGTH};
+use ecam_screen::client::Vitals;
+#[cfg(feature = "surface")]
+use ecam452_display_chip::mark;
+use ecam452_display_chip::{checksum::Checker, flash::Flash, supply};
+use embassy_executor::{Executor, SpawnError, SpawnToken, Spawner};
+use embassy_stm32::{Peripherals, exti::ExtiInput, gpio::Pull, wdg::IndependentWatchdog};
+use static_cell::{ConstStaticCell, StaticCell};
 
-/// Version of the firmware.
-const VERSION: [u8; 3] = [
-    number(env!("CARGO_PKG_VERSION_MAJOR")),
-    number(env!("CARGO_PKG_VERSION_MINOR")),
-    number(env!("CARGO_PKG_VERSION_PATCH")),
-];
+/// Clocks of the fast bus for one of the external flash, which takes 104 MHz.
+#[cfg(feature = "surface")]
+const DIVIDER: u8 = 4;
 
 /// Timeout of the watchdog in µs. The loader has started it with about as much.
 const TIMEOUT: u32 = 4_000_000;
@@ -40,8 +56,29 @@ const TIMEOUT: u32 = 4_000_000;
 /// Executor of all tasks.
 static EXECUTOR: StaticCell<Executor> = StaticCell::new();
 
+/// Sector that is written into the external flash.
+static CONTENT: ConstStaticCell<Content> = ConstStaticCell::new([0; LENGTH]);
+
 /// What the tasks share.
 static WIRES: StaticCell<Wires> = StaticCell::new();
+
+/// What the start has set up before the peripherals.
+struct Start {
+    /// CRC unit.
+    checker: Checker,
+    /// Caches, for the strip.
+    #[cfg(feature = "surface")]
+    scb:     SCB,
+    /// External flash.
+    shelf:   Shelf,
+    /// Trial of this start.
+    #[cfg(feature = "surface")]
+    trial:   Trial,
+    /// Version of the firmware.
+    version: [u8; 3],
+    /// What the board knows of itself.
+    vitals:  Vitals,
+}
 
 /// Spawn `task`.
 fn begin<S>(executor: Spawner, task: Result<SpawnToken<S>, SpawnError>) {
@@ -50,63 +87,74 @@ fn begin<S>(executor: Spawner, task: Result<SpawnToken<S>, SpawnError>) {
     }
 }
 
-/// Get the clocks: 64 MHz from the HSI as after a reset, half of it for the
-/// peripherals, and PLL3 with 11 MHz for the points of the display.
-fn clocks() -> Config {
-    let mut config = Config::default();
-    let rcc = &mut config.rcc;
-    rcc.apb1_pre = APBPrescaler::Div2;
-    rcc.apb2_pre = APBPrescaler::Div2;
-    rcc.apb3_pre = APBPrescaler::Div2;
-    rcc.apb4_pre = APBPrescaler::Div2;
-    rcc.hsi48 = None;
-    rcc.ls = LsConfig::off();
-    // SPI2 has the HSI.
-    rcc.mux.spi123sel = Saisel::Per;
-    rcc.pll3 = Some(Pll {
-        source: PllSource::Hsi,
-        prediv: PllPreDiv::Div32,
-        mul:    PllMul::Mul88,
-        divp:   None,
-        divq:   None,
-        divr:   Some(PllDiv::Div16),
-        fracn:  None,
-    });
-    // This is the state after a reset. The register takes only one write until
-    // the supply is lost, and a wrong one stops the chip.
-    rcc.supply_config = SupplyConfig::Default;
-    // Embassy has no wait states of the flash for the scales 2 and 3 of this
-    // chip and stops with them.
-    rcc.voltage_scale = VoltageScale::Scale1;
-    config
-}
-
-/// Set up the hardware and run the tasks.
+/// Run the program, which the starter has brought into the RAM.
 #[entry]
-fn main() -> ! { start(embassy_stm32::init(clocks())) }
-
-/// Get the number of a version.
-const fn number(text: &str) -> u8 {
-    let number = u8::from_str_radix(text, 10);
-    assert!(number.is_ok(), "a byte has each number of the version");
-    if let Ok(value) = number { value } else { 0 }
+fn main() -> ! {
+    let Some(mut core) = Core::take() else { SCB::sys_reset() };
+    areas::set_up(&mut core);
+    let is_full = supply::set_up();
+    #[cfg(feature = "surface")]
+    let trial = mark::read().unwrap_or(Trial::cooler());
+    #[cfg(feature = "surface")]
+    let (program, clocks, divider) = if is_full && trial.program() == Program::Fast {
+        (Program::Fast, clocks::fast(), DIVIDER)
+    } else {
+        (Program::Steady, clocks::steady(), 1)
+    };
+    #[cfg(not(feature = "surface"))]
+    let (program, clocks, divider) = (Program::Plain, clocks::steady(), 1);
+    let chip = embassy_stm32::init(clocks);
+    let checker = Checker::new();
+    let flash = Flash::open(divider);
+    #[cfg(feature = "surface")]
+    let shelf = Shelf::new(flash, checker, core.MPU);
+    #[cfg(not(feature = "surface"))]
+    let shelf = Shelf::new(flash, checker);
+    let vitals = Vitals { frame: None, heat: None, needs_plug: !is_full, pictures: shelf.version(), program, rate: 0 };
+    start(chip, Start {
+        checker,
+        #[cfg(feature = "surface")]
+        scb: core.SCB,
+        shelf,
+        #[cfg(feature = "surface")]
+        trial,
+        version: version(),
+        vitals,
+    })
 }
 
 /// Start the tasks.
-fn start(chip: Peripherals) -> ! {
+fn start(chip: Peripherals, parts: Start) -> ! {
     let mut watchdog = IndependentWatchdog::new(chip.IWDG1, TIMEOUT);
     watchdog.pet();
     let backlight = Backlight::new(chip.TIM3, chip.PB5);
-    let buzzer = Buzzer::new(chip.TIM2, chip.PA5);
     let keys = Keys::new((chip.PE4, chip.PE5, chip.PE6, chip.PC13));
-    let Some(buffers) = memory::take() else { SCB::sys_reset() };
+    let Some(memory) = memory::take() else { SCB::sys_reset() };
+    #[cfg(not(feature = "surface"))]
+    let buzzer = Buzzer::new(chip.TIM2, chip.PA5);
+    #[cfg(feature = "surface")]
+    let buzzer = Buzzer::new(
+        tones::Parts {
+            channels: (chip.DMA1_CH2, chip.DMA1_CH3),
+            clocks:   (chip.TIM7, chip.TIM6),
+            pin:      chip.PA5,
+            timer:    chip.TIM2,
+        },
+        &mut memory.buffers.tones,
+    );
+    #[cfg(not(feature = "surface"))]
+    let painter = Painter::new(chip.DMA2D, memory.points);
+    #[cfg(feature = "surface")]
+    let painter = Painter::new(chip.DMA2D, memory.dots, memory.points, parts.scb);
+    #[cfg(feature = "surface")]
+    let health = Health::new(Sensor::new(chip.DTS), parts.trial);
     let link = Link::new(
         link::Parts {
             channels: (chip.DMA1_CH0, chip.DMA1_CH1),
             pins:     (chip.PB13, chip.PB14, chip.PB15),
             spi:      chip.SPI2,
         },
-        &mut buffers.blocks,
+        &mut memory.buffers.blocks,
     );
     let touch = touch::Parts {
         bus:     chip.I2C3,
@@ -121,17 +169,27 @@ fn start(chip: Peripherals) -> ! {
     );
     let screen = tasks::screen::Parts {
         lines,
-        painter: Painter::new(chip.DMA2D, &buffers.points),
+        painter,
         registers: Registers::new(chip.PA1, chip.PD0, chip.PC10, chip.PC11, chip.PD7),
     };
-    let checker = Checker::new(chip.CRC);
-    let wires: &'static Wires = WIRES.init_with(|| Wires::new(VERSION));
+    let wires: &'static Wires = WIRES.init_with(|| Wires::new(parts.version, parts.shelf, parts.vitals));
     EXECUTOR.init(Executor::new()).run(|executor| {
+        #[cfg(not(feature = "surface"))]
         begin(executor, tasks::supervisor::run(watchdog, wires));
-        begin(executor, tasks::link::run(link, checker, wires));
+        #[cfg(feature = "surface")]
+        begin(executor, tasks::supervisor::run(watchdog, health, wires));
+        begin(executor, tasks::link::run(link, parts.checker, wires));
         begin(executor, tasks::light::run(backlight, keys, wires));
         begin(executor, tasks::sound::run(buzzer, wires));
+        begin(executor, tasks::store::run(CONTENT.take(), parts.checker, wires));
         begin(executor, tasks::touch::run(touch, wires));
         begin(executor, tasks::screen::run(screen, wires));
     })
+}
+
+/// Get the version in the seal of the firmware, which the loader has checked.
+fn version() -> [u8; 3] {
+    let place = with_exposed_provenance::<Word>(FIRMWARE.saturating_add(SEAL).saturating_cast());
+    // SAFETY: the address is in the flash of the processor.
+    Label::from_seal(unsafe { place.read() }).map_or([0; 3], Label::version)
 }

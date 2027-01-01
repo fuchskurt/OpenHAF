@@ -4,6 +4,8 @@
 use crate::board::memory::Half;
 use core::{iter, ptr::with_exposed_provenance};
 use ecam_screen::scene::{HEIGHT, WIDTH};
+#[cfg(feature = "surface")]
+use embassy_stm32::pac::rcc::vals::{Plldiv, Plln};
 use embassy_stm32::{
     Peri,
     gpio::{Input, Level, Output, Pull, Speed},
@@ -28,6 +30,10 @@ const ATTEMPTS: u8 = 3;
 /// Bytes of a line of the picture.
 const PITCH: u16 = HEIGHT.strict_mul(2);
 
+/// Looks at PLL3 until a change has failed, 1 ms at least.
+#[cfg(feature = "surface")]
+const LOOKS: u32 = 50_000;
+
 /// Lines of the LTDC.
 pub type Lines = Ltdc<'static, peripherals::LTDC, Rgb565>;
 
@@ -47,6 +53,16 @@ enum Kind {
     Narrow,
     /// Long ones.
     Wide,
+}
+
+/// Pictures for a second.
+#[cfg(feature = "surface")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Rate {
+    /// 60.
+    Fast,
+    /// About 50, with which each start begins.
+    Slow,
 }
 
 /// Lines to the registers of the controller.
@@ -173,11 +189,40 @@ impl Registers {
 pub struct Panel {
     /// Lines to the registers, which keep their levels.
     _registers: Registers,
+    /// Kind of the display.
+    #[cfg(feature = "surface")]
+    kind:       Kind,
     /// LTDC.
     lines:      Lines,
+    /// Pictures for a second.
+    #[cfg(feature = "surface")]
+    rate:       Rate,
 }
 
 impl Panel {
+    /// Change the pictures for a second. If the clock for them does not come,
+    /// the display has the slow one again.
+    #[cfg(feature = "surface")]
+    pub fn change(&mut self, rate: Rate) {
+        self.lines.disable();
+        self.rate = rate;
+        if set_clock(self.kind, rate).is_none() {
+            self.rate = Rate::Slow;
+            let _may_fail = set_clock(self.kind, Rate::Slow);
+        }
+        self.lines.enable();
+    }
+
+    /// Get the pictures for a second.
+    #[cfg(feature = "surface")]
+    pub const fn hertz(&self) -> u8 {
+        match (self.rate, self.kind) {
+            (Rate::Fast, _) => 60,
+            (Rate::Slow, Kind::Narrow) => 51,
+            (Rate::Slow, Kind::Wide) => 48,
+        }
+    }
+
     /// Show a picture from the next frame on.
     pub async fn show(&mut self, half: Half) {
         for _ in 0..ATTEMPTS {
@@ -190,7 +235,8 @@ impl Panel {
 
     /// Set the display up with a picture.
     pub async fn start(mut registers: Registers, mut lines: Lines, half: Half) -> Self {
-        let (h_sync, h_back_porch) = match registers.set_up().await {
+        let kind = registers.set_up().await;
+        let (h_sync, h_back_porch) = match kind {
             Kind::Narrow => (30, 45),
             Kind::Wide => (50, 50),
         };
@@ -225,7 +271,14 @@ impl Panel {
             line.set_cfbll(PITCH.saturating_add(7));
             line.set_cfbp(PITCH);
         });
-        let mut panel = Self { _registers: registers, lines };
+        let mut panel = Self {
+            #[cfg(feature = "surface")]
+            kind,
+            _registers: registers,
+            lines,
+            #[cfg(feature = "surface")]
+            rate: Rate::Slow,
+        };
         panel.show(half).await;
         panel
     }
@@ -233,3 +286,23 @@ impl Panel {
 
 /// Get the place of a picture for the driver.
 const fn place(half: Half) -> *const () { with_exposed_provenance(half.address()) }
+
+/// Set PLL3, which makes the clock of the points, `None` if it does not run.
+#[cfg(feature = "surface")]
+fn set_clock(kind: Kind, rate: Rate) -> Option<()> {
+    // A clock of 2 MHz, 433 or 458 clocks for a line, and 496 lines.
+    let (factor, divider) = match (rate, kind) {
+        (Rate::Slow, _) => (88_u16, 16_u8),
+        (Rate::Fast, Kind::Narrow) => (129, 20),
+        (Rate::Fast, Kind::Wide) => (150, 22),
+    };
+    let until = |is_ready: bool| (0..LOOKS).any(|_| pac::RCC.cr().read().pllrdy(2) == is_ready).then_some(());
+    pac::RCC.cr().modify(|control| control.set_pllon(2, false));
+    until(false)?;
+    pac::RCC.plldivr(2).modify(|dividers| {
+        dividers.set_plln(Plln::from_bits(factor.saturating_sub(1)));
+        dividers.set_pllr(Plldiv::from_bits(divider.saturating_sub(1)));
+    });
+    pac::RCC.cr().modify(|control| control.set_pllon(2, true));
+    until(true)
+}

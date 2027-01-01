@@ -32,18 +32,20 @@ for features in "" mechanics heater; do
     cargo clippy --locked -p ecam452-power --target thumbv6m-none-eabi --no-default-features --features "$features"
 done
 cargo clippy --locked -p ecam452-loader --target thumbv6m-none-eabi
-cargo clippy --locked -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader --target thumbv7em-none-eabi
+cargo clippy --locked -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader -p ecam452-display-start --target thumbv7em-none-eabi
+cargo clippy --locked -p ecam452-display --features surface --target thumbv7em-none-eabi
 export RUSTDOCFLAGS="-D warnings"
 cargo doc --locked --workspace --no-deps
 cargo doc --locked --no-deps -p ecam452-power -p ecam452-loader --target thumbv6m-none-eabi
-cargo doc --locked --no-deps -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader --target thumbv7em-none-eabi
+cargo doc --locked --no-deps -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader -p ecam452-display-start --target thumbv7em-none-eabi
 cargo test --locked --workspace
 cargo run --locked --release --manifest-path ../../../tools/arith-check/Cargo.toml -- boards crates tools
 cargo loader --locked
 cargo image --locked
 cargo image --locked --no-default-features
 cargo display-loader --locked
-cargo display-image --locked
+cargo display-binary target/display.update
+cargo display-surface --locked
 cargo display-install --locked
 ```
 

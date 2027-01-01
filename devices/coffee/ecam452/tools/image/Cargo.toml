@@ -10,6 +10,7 @@ publish = false
 ecam-display = { path = "../../crates/display" }
 ecam-loader = { path = "../../crates/loader" }
 ecam-model = { path = "../../crates/model" }
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["encoder", "std"] }
 probe-rs = { version = "0.32", optional = true, default-features = false, features = ["builtin-targets", "cmsisdap_v1"] }
 object = { version = "0.37", default-features = false, features = ["elf", "read_core", "std"] }
 

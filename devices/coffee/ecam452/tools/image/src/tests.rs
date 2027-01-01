@@ -195,11 +195,29 @@ fn the_loader_starts_the_firmware_of_the_tool() {
 fn the_linker_has_the_layout_of_the_display_board() {
     assert_eq!(display::LOADER, 0x0800_0000..0x0800_8000, "four sectors");
     assert_eq!(display::ROOM, 0x0800_8000..0x0801_FFF0, "up to the seal");
-    for (file, part) in
-        [("boards/display-loader/memory.x", display::LOADER), ("boards/display/memory.x", display::ROOM)]
-    {
+    for (file, part) in [
+        ("boards/display/memory.x", display::PROGRAM),
+        ("boards/display-loader/memory.x", display::LOADER),
+        ("boards/display-start/memory.x", display::ROOM),
+    ] {
         assert_eq!(memory(file, "FLASH"), Some([part.start, part.end.strict_sub(part.start)]), "{file}");
         assert_eq!(memory(file, "RAM"), Some([0x2000_0000, 0x2_0000]), "{file}");
+    }
+}
+
+#[test]
+fn a_firmware_is_packed_for_its_starter() {
+    let mut seed = 1_u32;
+    let mut noise = Vec::new();
+    for _ in 0..40_000_u16 {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let [.., byte] = seed.to_le_bytes();
+        noise.push(if seed.is_multiple_of(5) { byte } else { byte & 3 });
+    }
+    for length in [0, 1, 7, 4_096, 40_000] {
+        let firmware = noise.get(..length).unwrap_or_default();
+        let packed = display::pack(firmware).unwrap_or_default();
+        assert!(!packed.is_empty() && packed.len() < length.strict_add(40), "{length}: {}", packed.len());
     }
 }
 

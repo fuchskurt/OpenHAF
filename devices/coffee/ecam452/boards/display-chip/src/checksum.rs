@@ -7,17 +7,24 @@ use embassy_stm32::pac::{CRC, RCC, crc::vals::Polysize};
 /// Polynomial of the CRC-32/MPEG-2.
 const CRC32: u32 = 0x04C1_1DB7;
 
-/// Unit.
-#[derive(Debug)]
+/// Unit. Each value is calculated in one go, so several tasks can have it.
+#[derive(Clone, Copy, Debug)]
 pub struct Checker(());
 
 impl Checker {
     /// Turn the unit on.
-    pub(crate) fn new() -> Self {
+    #[inline]
+    #[must_use = "the unit is only turned on"]
+    pub fn new() -> Self {
         RCC.ahb1enr().modify(|clocks| clocks.set_crcen(true));
         let _enabled = RCC.ahb1enr().read();
         Self(())
     }
+}
+
+impl Default for Checker {
+    #[inline]
+    fn default() -> Self { Self::new() }
 }
 
 impl Checksum for Checker {

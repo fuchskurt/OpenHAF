@@ -7,29 +7,37 @@ each start it says Hello and gets everything. [Protocol](protocol.md) has the me
 
 ## Programs
 
-There are two programs from the same crates. The loader only knows the first one:
+There are three programs. The loader only knows the first one:
 
 | Program  | Place                                                  | Shows                                             |
 | -------- | ------------------------------------------------------ | ------------------------------------------------- |
-| Firmware | Flash of the processor, at most 98288 bytes            | All pages in both languages with plain areas and small fonts |
-| Surface  | [Part](display-pictures.md) of the external flash, at most 256 KB. It runs in the AXI SRAM | The same pages with pictures, films and large fonts, tiles of Home Assistant and the test of the beans |
+| Starter  | Flash of the processor, with the packed firmware at most 98288 bytes | Nothing. It brings one of the others into the AXI SRAM |
+| Firmware | Packed in the starter                                  | All pages in both languages with plain areas and small fonts |
+| Surface  | [Part](display-pictures.md) of the external flash      | The same pages with pictures, films and large fonts, tiles of Home Assistant and the test of the beans |
 
-Both have the link, the answers to an update, the touch panel, the watchdog and the installation of the pictures. So an update of either is
-possible while either runs. Both tell the version that is in the seal of the firmware.
+Firmware and surface are two builds of `boards/display`. Both run at `240C0000` and have at most 256 KB. Both have the link, the answers to an
+update, the touch panel, the watchdog and the installation of the pictures. So an update of either is possible while either runs. Both tell the
+version that is in the seal of the starter.
+
+The firmware is packed with LZMA (lc 0, lp 1, pb 1, no head and no end mark) behind its length and its CRC-32/MPEG-2. The tool
+[image](../tools/image/src/display.rs) packs it, and `crates/display/src/unpack.rs` unpacks it.
 
 ### Start
 
-1. The loader starts the firmware with 64 MHz and a running watchdog, as [always](display-update.md#start).
-2. Before anything else the firmware reads the mark of the last start and takes the program from `Trial::begin`.
-3. For the surface it turns the external flash on, checks the index, copies the program to `240C0000`, checks its CRC-32, writes the new
-   mark, resets the external interface and its pins and jumps. Without a whole surface it goes on itself.
-4. The surface raises the clock only if the mark says so.
+1. The loader starts the starter with 64 MHz and a running watchdog, as [always](display-update.md#start).
+2. The starter chooses the supply, as the RAM is written only with a right one. Then it reads the mark of the last start, and takes the program
+   from `Trial::begin`.
+3. For the surface it turns the external flash on, checks the index, copies the program to `240C0000` and checks its CRC-32. Without a
+   whole surface, or for the firmware, it unpacks the firmware to this place and checks it.
+4. It writes the new mark, resets the external interface with its pins and the CRC unit, and jumps.
+5. The program sets the areas of the memory, the caches and its clocks. The surface raises the clock only if the mark says so.
 
-The mark has 8 bytes at `240BFFE0`, which no program, buffer or loader uses. It outlasts each reset and is gone without the supply.
+The mark has 8 bytes at `240BFFE0`, which no program, buffer or loader uses. It outlasts each reset. After a loss of the supply, which
+`RCC_RSR` tells, it does not count, also if the RAM has kept it.
 
 | Last start                                               | This start                                          |
 | -------------------------------------------------------- | --------------------------------------------------- |
-| None, or a wanted restart, which erases the mark         | Surface with 280 MHz                                |
+| None, a wanted restart, or one without a whole surface   | Surface with 280 MHz                                |
 | The power board did not answer for 10 s without a break  | The next simpler: surface with 64 MHz, then firmware |
 | It did, and then a fault or the watchdog came            | The same program, and the next simpler one at the third time |
 | Firmware                                                 | Firmware, until a wanted restart or the plug        |
@@ -54,14 +62,15 @@ Values from RM0455 revision 13, DS13196 revision 7 and ES0478 revision 12:
 | ------------------------ | --------------------------------- | ------------------------------------------------------------ |
 | Source                   | HSI 64 MHz                        | PLL1: HSI / 8 = 8 MHz, × 70 = 560 MHz, / 2. Limits: input 2 to 16 MHz, VCO 128 to 560 MHz |
 | Processor, AXI, AHB      | 64 MHz                            | 280 MHz                                                      |
-| APB1 to APB4             | 32 MHz                            | 140 MHz                                                      |
+| APB1 to APB3             | 32 MHz                            | 140 MHz                                                      |
+| APB4                     | 16 MHz                            | 70 MHz, as the sensor of the temperature takes at most 127 MHz |
 | Voltage                  | Scale 1, up to 225 MHz            | Scale 0, up to 280 MHz and 105 °C in the chip                |
 | Flash of the processor   | 1 wait state, `WRHIGHFREQ` 0      | 6 wait states, `WRHIGHFREQ` 3                                |
 | External flash           | 64 MHz                            | 280 / 4 = 70 MHz. Limit of the W25Q128FV: 104 MHz            |
 | SPI2                     | HSI / 32 = 2 MHz                  | The same                                                     |
 
 - **`PWR_CR3`:** the chip in the LQFP100 has no step-down converter. Its only supply without an external one is the LDO: `LDOEN` 1, `SMPSEN` 0
-  and `BYPASS` 0, the value 2. Both programs write it. The register takes one write until the supply is lost, and locks itself also if the
+  and `BYPASS` 0, the value 2. The starter writes it. The register takes one write until the supply is lost, and locks itself also if the
   combination is not valid.
 - **After version 0.3.0:** it writes the value 6, which is not valid and locks the register. So 280 MHz need `PWR_CR3` to read as 2 in its
   lowest byte. Otherwise the surface stays at 64 MHz, tells it to the radio module and shows that the plug has to be pulled once.
@@ -90,18 +99,19 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 
 | Place                    | Size    | Firmware                                | Surface                                     | Cache                 |
 | ------------------------ | ------- | --------------------------------------- | ------------------------------------------- | --------------------- |
-| `08008000` to `0801FFEF` | 98288   | Program with the small fonts            | Not used                                    | Instructions          |
+| `08008000` to `0801FFEF` | 98288   | Starter with the packed firmware        | Not used                                    | Instructions          |
 | `24000000`               | 307200  | First picture, 480 x 320 of RGB565      | The same                                    | None                  |
 | `2404B000`               | 307200  | Second picture                          | The same                                    | None                  |
-| `24096000`               | 61440   | Blocks, fonts, sectors on their way     | Strip: 480 x 32 points of ARGB8888          | Written back, surface |
-| `240A5000`               | 110560  | Free                                    | Blocks, sectors on their way, tones         | None                  |
+| `24096000`               | 40960   | Blocks                                  | Blocks, tables of a tone                    | None                  |
+| `240A0000`               | 65536   | Free                                    | Strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
+| `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | The same                         | None                  |
 | `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
-| `240C0000` to `240FFFFF` | 262144  | Copy of the surface before its start    | Program with its constants, never written   | Both                  |
-| `90000000`               | 16 MB   | No access but for the check of the index | Pictures, only read                        | Data, without writing |
-| DTCM                     | 131072  | Stack and variables                     | The same                                    | Not needed            |
+| `240C0000` to `240FFFFF` | 262144  | Program with its constants, never written | The same                                  | Both                  |
+| `90000000`               | 16 MB   | No access                               | Pictures, only read                         | Data, without writing |
+| DTCM                     | 131072  | Stack, variables, sector that is written | The same, and the depth of the strip       | Not needed            |
 
 - The DTCM cannot be reached by the DMA, except by the MDMA, so each buffer of a transfer is in the AXI SRAM.
-- The MPU of the surface makes these areas. While the external flash is written, and before it is set up, its area forbids each access. The
+- The MPU makes these areas. While the external flash is written, and before it is set up, its area forbids each access. The
   processor reads ahead there otherwise, and would wait for a bus that is not there.
 - No area is written through: the Cortex-M7 and its DMA see one content either without a cache or after a clean or an invalidation.
 
@@ -145,16 +155,18 @@ masks with a colour, areas.
 1. **What changed:** the layers that differ from those of this half, which was drawn two pictures ago, give up to 8 boxes. Boxes that
    overlap become one.
 2. **Strip:** the processor writes the glow of a box into the strip, from a table of the rows, one of the columns and 256 colours.
-3. **Blending:** the DMA2D blends each layer in the box into the strip. It reads pictures from the external flash and never scales them.
-4. **Surfaces and depth:** the processor draws the surface of a liquid, which is scaled, and the parts with a depth, which have to be
-   compared point by point.
+3. **Blending:** the DMA2D blends each picture with more than 2000 points in the box into the strip, if its colours are not multiplied with
+   alpha. It reads the picture from the external flash.
+4. **Everything else:** the processor draws what the DMA2D cannot: light that is added, surfaces, rings and steam, which are scaled, and the
+   parts with a depth, which are compared point by point. It also draws characters and small pictures, for which a transfer takes longer.
 5. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of
    RGB565 stay as they are.
 
-The cache is cleaned between 2 and 3, and the strip is invalidated between 3 and 4.
+The cache of the strip is cleaned before the DMA2D writes, and is invalid afterwards. `crates/pictures/src/canvas.rs` has the drawing of the
+processor.
 
 - **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 5 is measured
-  by the cycle counter. If more than one of 100 pictures needs over 14 ms, this page has every second picture until it is left, so
+  by a timer with 1 µs. If more than one of 100 pictures needs over 14 ms, this page has every second picture until it is left, so
   that it runs evenly. The page of the information shows the longest time and the pictures for a second.
 - **Without pictures:** a layer whose part is not there, or whose CRC-32 is wrong, is drawn as a plain shape of the same size, and a font that
   is not there as the next smaller one of the firmware. A part is checked when a page uses it for the first time.
