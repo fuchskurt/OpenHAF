@@ -74,7 +74,7 @@ pub const TORN: Words =
 
 /// Alarms in the order of their weight, each with a short text and what the
 /// user has to do.
-const ALARMS: [(Alarm, Words, Words); 17] = [
+const ALARMS: [(Alarm, Words, Words); 18] = [
     (
         Alarm::BoilerSensor,
         Words("Heizung gestört", "Heater fault"),
@@ -89,6 +89,11 @@ const ALARMS: [(Alarm, Words, Words); 17] = [
         Alarm::TankMissing,
         Words("Wassertank fehlt", "Water tank missing"),
         Words("Wassertank einsetzen", "Insert the water tank"),
+    ),
+    (
+        Alarm::DrawerMissing,
+        Words("Satzbehälter fehlt", "Grounds container missing"),
+        Words("Satzbehälter und Abtropfschale einsetzen", "Insert the grounds container and the drip tray"),
     ),
     (
         Alarm::WaterLow,

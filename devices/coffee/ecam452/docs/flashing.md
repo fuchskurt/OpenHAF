@@ -124,7 +124,7 @@ Do one step after the other, and go on only when everything is as expected.
    build: compare tank, grounds container, accessory and the temperature of the boiler with the machine.
 3. **Mechanics, cold.** Use `cargo make flash-mechanics`. Switch on, rinse, cold water. Pull the tank and the grounds container during each
    movement: everything has to stop within a second. When they are back, coffee and rinses go on by themselves. So does the grinder, with
-   the rest of the dose. Hot water and milk end.
+   the rest of the dose. Hot water and milk go on, too.
 4. **Heater.** Use `cargo make flash`. Stay next to the machine with a hand at the plug, and measure the boiler with a second thermometer.
    Begin with switching on and hot water. Steam comes last. The thermal fuses
    of the thermoblock are the last protection.

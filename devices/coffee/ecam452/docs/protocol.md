@@ -191,6 +191,7 @@ Bits begin with the lowest one, and words have two bytes. A later version may ad
 | 6   | Service needed              | 20  | Program waits for coffee                      |
 | 7   | Boiler or its sensor broken | 26  | Radio module silent for 120 s                 |
 | 8   | Too much coffee             | 29  | EEPROM keeps no changes                       |
+| 15  | Grounds container missing   |     |                                               |
 
 The machine has no sensor for its beans. The radio module counts them and sends Beans after each Hello and each change. The alarm of few beans
 is set for both clients while the machine is ready, until the next report, until somebody has filled the hopper up at the display, or until

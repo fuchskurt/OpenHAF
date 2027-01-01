@@ -19,7 +19,7 @@ pub const HOT: Reading = Reading::at(Temperature::from_degrees(145));
 /// Temperature for cold foam.
 const COOL: Reading = Reading::at(Temperature::from_degrees(135));
 /// Shortest milk time in tenths of a second.
-const SHORTEST: u16 = 25;
+pub const SHORTEST: u16 = 25;
 /// Longest milk time in tenths of a second. The guard takes a longer steam for
 /// a fault.
 const LONGEST: u16 = 750;
@@ -82,7 +82,7 @@ impl Milk {
 
     /// Get the demand of the step.
     pub fn phase(self, seen: &Context) -> Phase {
-        let Times { fade, froth, tail } = Times::new(seen.beverage.recipe.milk);
+        let Times { fade, froth, tail } = Times::new(seen.beverage.recipe.milk.saturating_sub(seen.served));
         let heat = Heat::Steam(seen.steam);
         match self {
             Self::Chill(Valves { boiler: _, outlet }) => Phase::wait(CHILLING)

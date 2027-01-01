@@ -100,6 +100,8 @@ pub struct Context {
     pub pumped:           Millilitres,
     /// Higher target of the last heat-up for steam.
     pub raised:           Option<Reading>,
+    /// Milk in tenths of a second before a pause.
+    pub served:           u16,
     /// Present target of the steam.
     pub steam:            Reading,
     /// Temperature setting of the coffee.

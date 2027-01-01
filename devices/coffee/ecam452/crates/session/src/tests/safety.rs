@@ -482,16 +482,6 @@ fn each_program_goes_on_or_ends_when_the_tank_is_back() {
         machine.set_closed(true);
         machine.step(None);
         match code {
-            // Hot water, steam and milk end. Coffee that is already ground is
-            // thrown away.
-            0x0F | 0x28 => {
-                machine.run_until(&name, |seen| {
-                    let is_over = seen.view.function == Function::Ready;
-                    let is_idle = seen.demand.pump.is_none() && seen.demand.heat == Heat::Off;
-                    assert!(is_over || is_idle, "{name}: nothing more");
-                    is_over
-                });
-            },
             // These wait for a command.
             0x6E | 0x71 | 0x74 | 0x75 => {
                 machine.idle(120_000);
