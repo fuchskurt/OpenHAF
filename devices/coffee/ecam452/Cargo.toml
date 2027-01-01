@@ -19,6 +19,7 @@ ecam-loader = { path = "crates/loader" }
 ecam-messages = { path = "crates/messages" }
 ecam-model = { path = "crates/model" }
 ecam-protocol = { path = "crates/protocol" }
+ecam-screen = { path = "crates/screen" }
 ecam-session = { path = "crates/session" }
 ecam-settings = { path = "crates/settings" }
 ecam452-display-chip = { path = "boards/display-chip" }
@@ -27,7 +28,6 @@ embassy-futures = { git = "https://github.com/embassy-rs/embassy", branch = "mai
 embassy-stm32 = { git = "https://github.com/embassy-rs/embassy", branch = "main", default-features = false }
 embassy-sync = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
 embassy-time = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
-embedded-graphics = { git = "https://github.com/embedded-graphics/embedded-graphics", branch = "master" }
 portable-atomic = { git = "https://github.com/taiki-e/portable-atomic", branch = "main" }
 rtt-target = { git = "https://github.com/probe-rs/rtt-target", branch = "master" }
 static_cell = { git = "https://github.com/embassy-rs/static-cell", branch = "main" }

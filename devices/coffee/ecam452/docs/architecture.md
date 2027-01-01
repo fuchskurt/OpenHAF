@@ -10,6 +10,7 @@
 | `crates/protocol`  | Link of the power board to the display board and the radio module            |
 | `crates/control`   | Filters, actuators, boiler control and the guard                             |
 | `crates/display`   | Blocks between both boards, and the loader and the updates of the display    |
+| `crates/screen`    | Pages of the display, and its talk with the power board                      |
 | `crates/session`   | Programs of the machine                                                      |
 | `crates/loader`    | Checks the firmware at the start and takes a new one                         |
 | `crates/simulator` | Runs programs, actuators and guard on the PC with a simulated machine        |

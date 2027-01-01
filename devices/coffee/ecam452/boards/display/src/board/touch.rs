@@ -1,0 +1,122 @@
+//! Touch panel: a maXTouch at I2C3. It is only read.
+
+use crate::board::Irqs;
+use ecam_screen::touch::{ENTRY, Event, HEAD, MESSAGE, OBJECTS, Objects};
+use embassy_stm32::{
+    Peri,
+    exti::ExtiInput,
+    gpio::{Level, OutputOpenDrain, Speed},
+    i2c::{Config, I2c, Master},
+    mode::Async,
+    peripherals::{I2C3, PA8, PC9},
+};
+use embassy_time::{Duration, Timer};
+
+/// Address of the controller.
+const CONTROLLER: u8 = 0x4A;
+
+/// Clock pulses that complete an interrupted byte and its acknowledgement.
+const CLOCKS: u8 = 9;
+
+/// Half a clock period while the bus is freed.
+const HALF_CLOCK: Duration = Duration::from_micros(5);
+
+/// Time limit of a transfer.
+const LIMIT: Duration = Duration::from_millis(20);
+
+/// Parts of the chip for the touch panel.
+pub struct Parts {
+    /// Controller of the bus.
+    pub bus:     Peri<'static, I2C3>,
+    /// Low while a message waits.
+    pub message: ExtiInput<'static, Async>,
+    /// SCL.
+    pub scl:     Peri<'static, PA8>,
+    /// SDA.
+    pub sda:     Peri<'static, PC9>,
+}
+
+/// Touch panel whose objects are known.
+pub struct Panel {
+    /// Bus.
+    bus:      I2c<'static, Async, Master>,
+    /// Low while a message waits.
+    message:  ExtiInput<'static, Async>,
+    /// Address of the messages.
+    messages: u16,
+    /// Objects.
+    objects:  Objects,
+}
+
+impl Panel {
+    /// Wait for a message. `None` for one of another object, and for a failed
+    /// transfer.
+    pub async fn next(&mut self) -> Option<Event> {
+        self.message.wait_for_low().await;
+        let mut message = [0; MESSAGE];
+        fetch(&mut self.bus, self.messages, &mut message).await?;
+        self.objects.read(message)
+    }
+
+    /// Look for the controller again and again until it tells its objects.
+    pub async fn start(mut parts: Parts) -> Self {
+        free(&mut parts).await;
+        let mut config = Config::default();
+        config.scl_pullup = true;
+        config.sda_pullup = true;
+        config.timeout = LIMIT;
+        let Parts { bus: controller, message, scl, sda } = parts;
+        let mut bus = I2c::new_no_dma(controller, scl, sda, Irqs, config);
+        loop {
+            if let Some((objects, messages)) = find(&mut bus).await {
+                return Self { bus, message, messages, objects };
+            }
+            Timer::after_secs(1).await;
+        }
+    }
+}
+
+/// Read `bytes` from an address of the controller, which wants a stop between
+/// both directions.
+async fn fetch(bus: &mut I2c<'static, Async, Master>, address: u16, bytes: &mut [u8]) -> Option<()> {
+    bus.write(CONTROLLER, &address.to_le_bytes()).await.ok()?;
+    bus.read(CONTROLLER, bytes).await.ok()
+}
+
+/// Read the table of the controller, `None` without one.
+async fn find(bus: &mut I2c<'static, Async, Master>) -> Option<(Objects, u16)> {
+    let mut head = [0; HEAD];
+    fetch(bus, 0, &mut head).await?;
+    let [.., count] = head;
+    if count > OBJECTS {
+        return None;
+    }
+    let mut objects = Objects::new();
+    for number in 0..u16::from(count) {
+        let mut entry = [0; ENTRY];
+        let place = number.saturating_mul(ENTRY.saturating_cast()).saturating_add(HEAD.saturating_cast());
+        fetch(bus, place, &mut entry).await?;
+        objects.add(entry);
+    }
+    objects.messages().map(|messages| (objects, messages))
+}
+
+/// Free the bus from a read that a reset interrupted.
+async fn free(parts: &mut Parts) {
+    let mut scl = OutputOpenDrain::new(parts.scl.reborrow(), Level::High, Speed::Low);
+    let mut sda = OutputOpenDrain::new(parts.sda.reborrow(), Level::High, Speed::Low);
+    for _ in 0..CLOCKS {
+        scl.set_low();
+        Timer::after(HALF_CLOCK).await;
+        scl.set_high();
+        Timer::after(HALF_CLOCK).await;
+    }
+    // STOP: SDA rises while SCL is high.
+    scl.set_low();
+    sda.set_low();
+    Timer::after(HALF_CLOCK).await;
+    scl.set_high();
+    Timer::after(HALF_CLOCK).await;
+    sda.set_high();
+    Timer::after(HALF_CLOCK).await;
+}

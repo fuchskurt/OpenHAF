@@ -1,0 +1,25 @@
+[package]
+name = "ecam-screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pages of the display and its talk with the power board, independent of the chip"
+build = "build/main.rs"
+
+[dependencies]
+ecam-display.workspace = true
+ecam-messages.workspace = true
+ecam-model.workspace = true
+
+[build-dependencies]
+ab_glyph = "0.2.33"
+
+[dev-dependencies]
+png = "0.18.1"
+
+[lib]
+bench = false
+
+[lints]
+workspace = true

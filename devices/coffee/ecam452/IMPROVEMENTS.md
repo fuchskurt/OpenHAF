@@ -34,6 +34,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Long coffee, rinse  | The pump works half of the time                       | 80 % of the time, 120 ml flow 14 to 24 s sooner                |
 | Steam after coffee  | Begins with a boiler that is too cool                 | As hot as without a coffee before                              |
 | **Operation**       |                                                       |                                                                |
+| Display in standby  | —                                                     | Light off after 30 s, the first touch only turns it on         |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
 | Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
@@ -57,17 +58,16 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - The machine turns itself off if nobody answers a question about the cup.
 - Switching off ends a descaling, like the power key. The next start goes on with it.
 - WLAN that is off in the settings is only told to the ESP32. Updates work all the same.
-- To allow remote control, hold the key for the favourites at the display for 5 s.
+- Remote control is a setting of the display.
+- The display has only German texts.
 - The mains need 200 V to 265 V for the boiler.
 
 ## Missing
 
 - **The original firmware of the display does not work any more.** The display board needs a new firmware, too.
   Without it the screen shows nothing of the machine, and no drink starts, not even by the radio module.
-- The recipes, profiles and pictures of the original display are gone with its firmware.
+- The recipes, profiles and pictures of the original display are gone with its firmware. The new one has symbols instead.
 - The radio module of the maker, its app and its cloud do not work.
 - The machine does not learn the amount of a drink while it flows. The recipe has the amounts.
 - There is no menu of the service and no test of single loads.
 - The original firmware cannot read the EEPROM any more. Its [way back](docs/flashing.md) needs the backup.
-- A display board with the firmware of this repository shows only its state yet, and cannot operate the machine.
-- This display stays on with its backlight, also in standby.

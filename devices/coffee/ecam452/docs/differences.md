@@ -141,9 +141,9 @@ values.
 - The radio module has a [protocol of its own](protocol.md#radio-module) with 2000000 baud. The original module does not work with this
   firmware. The module can start a drink if remote control is on, and pass updates to the display board. The setting for WLAN only
   sets PC13 and the alarm of a missing module, and there is no reset of it alone. The port stays open, so that updates always work.
-- The display board has a [loader and a firmware](display-update.md) of its own. The firmware shows its version and the state of the
-  link, and does not operate the machine. Its backlight is always on, also in standby. It can give the radio module the permission for
-  remote control, after the key for the favourites was held for 5 s.
+- The display board has a [loader and a firmware](display-update.md) of its own. The
+  [firmware](display-firmware.md) has pages of its own in German, with symbols instead of pictures. In the standby it turns its light off
+  after 30 s. Remote control is one of its settings.
 - Two executors: the guard and the loads run even if a program hangs.
 - Guard, permits and the age of each demand are separate from the programs. [safety.md](safety.md) has the limits.
 - Emptying: the pump blows again only after the brew unit is parked, 3 s later than in the original, and pauses for a moment between its
