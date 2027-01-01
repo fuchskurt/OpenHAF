@@ -19,7 +19,7 @@ All are on at a high level. During a reset the pins float, as with the original 
 | PB15 | Auxiliary supply, on for 0.1 s before the first load. Off in deep standby |
 | PC13 | Radio module, high tells it to be off                    |
 | PD0  | Valve EV2: on to the outlet, off to the expansion chamber |
-| PD1  | Valve 3, never opened                                    |
+| PD1  | Valve 3, which the ECAM452.67.G does not have            |
 | PD2  | Triac of the pump, TIM1 channel 1N                       |
 | PD3  | Triac of the grinder, TIM1 channel 2N                    |
 
@@ -39,8 +39,8 @@ thermoblock.
 | Pin                    | Signal                                                                       |
 | ---------------------- | ---------------------------------------------------------------------------- |
 | PA0                    | Mains voltage, (raw · 285 + 2500) / 1024 V with 10 bits                      |
-| PA1                    | No use, not read                                                             |
-| PB0                    | Wire to the display board over 100 Ω, not read. Its pin there is not known   |
+| PA1                    | Not connected                                                                |
+| PB0                    | Wire to the display board over 100 Ω, not read. 0.33 V with a supply of 3.3 V |
 | PA2                    | Flow meter, 0.47 ml per pulse at full power                                  |
 | PA3                    | Encoder of the brew unit, counts both edges                                  |
 | PA4                    | Boiler, NTC to the supply: 0 °C is 30, 90 °C is 538, 200 °C is 963           |
