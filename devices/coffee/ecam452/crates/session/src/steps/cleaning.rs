@@ -41,6 +41,17 @@ impl Cleaning {
         })
     }
 
+    /// Get the share of the water in percent that has flowed after `age` ms of
+    /// the step.
+    pub fn percent(self, age: u32) -> u8 {
+        match self {
+            Self::Ask | Self::Warm => 0,
+            Self::Rest => 100,
+            // nonzero: a constant.
+            Self::Wash => age.saturating_mul(100).wrapping_div(DURATION).min(100).saturating_cast(),
+        }
+    }
+
     /// Get the demand of the step.
     pub const fn phase(self) -> Phase {
         match self {

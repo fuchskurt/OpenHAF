@@ -44,6 +44,12 @@ use ecam_talk::news::News;
 
 /// Time in ms without a touch after which the drinks come back.
 const HOME: u32 = 60_000;
+/// The same for a page that tells what to do at the machine.
+const WORK: u32 = 600_000;
+/// Time in ms after a touch in which the power board begins with a test
+/// espresso.
+#[cfg(feature = "surface")]
+const BEGIN: u32 = 5_000;
 /// Time in ms for which a failure is shown.
 const NOTICE: u32 = 5_000;
 /// Time in ms after which a change is repeated while it is touched.
@@ -169,8 +175,6 @@ pub(crate) struct Look {
     pub quick:     Option<Millis>,
     /// Size of the recipe.
     pub size:      Size,
-    /// Recipe of the last drink that was started here.
-    pub started:   Option<Order>,
     /// Test espresso.
     #[cfg(feature = "surface")]
     pub tasting:   Tasting,
@@ -190,13 +194,13 @@ impl Look {
     }
 
     /// Get coffee in ml, milk in 0.1 s and water in ml of the drink that is
-    /// made. It is the one that was started here, or the usual one.
-    pub(crate) fn recipe(&self, state: &State) -> [u32; 3] {
-        let Some(drink) = state.drink else { return [0; 3] };
-        let order = self.started.filter(|own| own.key.drink == drink);
-        let size = order.map_or(Size::Medium, |own| own.key.size);
-        let recipe = order.map_or_else(|| drink.given(size), |own| own.recipe);
-        let coffee = u32::from(recipe.coffee).saturating_mul(drink.cups(size).into());
+    /// made. A power board of an earlier version does not send them, and the
+    /// usual ones count.
+    pub(crate) fn recipe(state: &State) -> [u32; 3] {
+        let ordered = state.measures.ordered.map(u32::from);
+        let Some(drink) = state.drink.filter(|_| ordered == [0; 3]) else { return ordered };
+        let recipe = drink.given(Size::Medium);
+        let coffee = u32::from(recipe.coffee).saturating_mul(drink.cups(Size::Medium).into());
         let extra = u32::from(recipe.extra).saturating_mul(STEP.into());
         match drink.extra() {
             Extra::Milk => [coffee, extra, 0],
@@ -273,6 +277,9 @@ pub struct Screen {
     tone:     Option<Tone>,
     /// Last touch.
     touched:  Millis,
+    /// Tone that the user wants to hear.
+    #[cfg(feature = "surface")]
+    tried:    Option<Tone>,
 }
 
 impl Screen {
@@ -280,8 +287,8 @@ impl Screen {
     #[cfg(feature = "surface")]
     fn adopt(&mut self, now: Millis, client: &mut Client) {
         let (Page::Test(place), Tasting::Known(time, advice)) = (self.look.page, self.look.tasting) else { return };
-        self.look.tasting = Tasting::None;
         let Some(beans) = client.store().beans(place) else { return };
+        self.look.tasting = Tasting::None;
         let thickness = client.state().map_or(0, |state| state.measures.thickness);
         let next = if advice == Advice::Keep {
             self.go(now, Page::Blend(place));
@@ -337,7 +344,7 @@ impl Screen {
             },
             Action::Pick(topic, number) => self.pick(now, topic, number, client),
             #[cfg(feature = "surface")]
-            Action::Play(tone) => self.tone = Some(tone),
+            Action::Play(tone) => self.tried = Some(tone),
             #[cfg(feature = "surface")]
             Action::Press(spot) => {
                 client.push(now, spot);
@@ -345,7 +352,6 @@ impl Screen {
             },
             #[cfg(feature = "surface")]
             Action::Quick => {
-                self.look.quick = None;
                 Self::choose(client, |own| Choices { comfort: Comfort { is_quick: true, ..own.comfort }, ..own });
                 self.go(now, Page::Topic(Topic::Rate));
             },
@@ -362,7 +368,6 @@ impl Screen {
             Action::Start => {
                 let own = self.look.order.filter(|_| self.look.is_edited).map(Brew::Own);
                 if let Some(brew) = own.or_else(|| self.key(client).map(Brew::Usual)) {
-                    self.look.started = self.look.order;
                     client.ask(Request::Brew(brew));
                 }
             },
@@ -568,7 +573,7 @@ impl Screen {
         }
     }
 
-    /// Forget a test espresso and a question of the page.
+    /// Forget a test espresso and the look at 60 pictures.
     #[cfg(feature = "surface")]
     const fn forget(&mut self) {
         self.look.quick = None;
@@ -583,6 +588,9 @@ impl Screen {
         if matches!(self.look.page, Page::Drinks) {
             self.deck = self.look.at;
         }
+        // A test and the look at 60 pictures belong to their pages.
+        #[cfg(feature = "surface")]
+        self.forget();
         self.look.page = page;
         self.look.begun = now;
         self.turn_to(now, if matches!(page, Page::Drinks) { self.deck } else { 0 });
@@ -639,15 +647,6 @@ impl Screen {
     #[must_use = "the rate is only read"]
     pub fn is_quick(&self, client: &Client) -> bool { self.look.quick.is_some() || choices(client).comfort.is_quick }
 
-    /// Whether the page waits for the machine and must not be left.
-    #[cfg(feature = "surface")]
-    const fn is_waiting(&self) -> bool { !matches!(self.look.tasting, Tasting::None) }
-
-    /// Whether the page waits for the machine and must not be left.
-    #[cfg(not(feature = "surface"))]
-    #[expect(clippy::unused_self, reason = "only the surface tests beans")]
-    const fn is_waiting(&self) -> bool { false }
-
     /// Take the taste of the test espresso.
     #[cfg(feature = "surface")]
     fn judge(&mut self, taste: Taste, client: &Client) {
@@ -691,8 +690,6 @@ impl Screen {
     /// Go back. Beans without a name have no page.
     fn leave(&mut self, now: Millis, client: &Client) {
         let page = self.look.page;
-        #[cfg(feature = "surface")]
-        self.forget();
         let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
         self.go(now, if is_new { Page::Beans } else { page.parent() });
     }
@@ -747,7 +744,6 @@ impl Screen {
             #[cfg(feature = "surface")]
             quick: None,
             size: Size::Medium,
-            started: None,
             #[cfg(feature = "surface")]
             tasting: Tasting::None,
         };
@@ -769,6 +765,8 @@ impl Screen {
             roll: Roll::new(now, 0),
             tone: None,
             touched: now,
+            #[cfg(feature = "surface")]
+            tried: None,
         }
     }
 
@@ -797,8 +795,8 @@ impl Screen {
     fn pick(&mut self, now: Millis, topic: Topic, number: u8, client: &mut Client) {
         #[cfg(feature = "surface")]
         if topic == Topic::Rate && number > 0 && !choices(client).comfort.is_quick {
-            self.look.quick = Some(now.after(QUICK));
             self.go(now, Page::Quick);
+            self.look.quick = Some(now.after(QUICK));
             return;
         }
         for setting in topic.settings(number, client.store()).into_iter().flatten() {
@@ -824,9 +822,14 @@ impl Screen {
         }
     }
 
-    /// Show the drinks of `key`, or all of them if its light is on already.
+    /// Show the drinks of `key`, or all of them if its light is on already. A
+    /// test espresso that flows keeps its page, which has a question after it.
     fn press(&mut self, now: Millis, key: Key, client: &Client) {
-        if !self.light.touch(now, client) {
+        #[cfg(feature = "surface")]
+        let is_testing = matches!(self.look.tasting, Tasting::Running(_)) && is_making(client);
+        #[cfg(not(feature = "surface"))]
+        let is_testing = false;
+        if !self.light.touch(now, client) && !is_testing {
             self.look.failure = None;
             self.tone = Some(Tone::Click);
             let is_lit = self.lit(now, client) == Some(key);
@@ -836,6 +839,15 @@ impl Screen {
             self.turn_to(now, 0);
             self.is_begun = true;
         }
+    }
+
+    /// Get the time in ms without a touch after which the drinks come back.
+    const fn rest(&self) -> u32 {
+        #[cfg(feature = "surface")]
+        if !matches!(self.look.tasting, Tasting::None) {
+            return WORK;
+        }
+        if matches!(self.look.page, Page::Ask(own) if !matches!(own, Function::Restore)) { WORK } else { HOME }
     }
 
     /// Move the slider of a recipe with the finger.
@@ -858,12 +870,17 @@ impl Screen {
         }
     }
 
-    /// Get the tone that is due, once.
+    /// Get the tone that is due, once. Without tones only an alarm and a tone
+    /// that the user tries sound.
     #[inline]
     pub fn take_tone(&mut self, client: &Client) -> Option<Sound> {
         let has_tones = client.store().switches().is_some_and(|own| own.has_tones);
         let is_soft = choices(client).comfort.is_soft;
-        let tone = self.tone.take().filter(|_| has_tones)?;
+        let due = self.tone.take().filter(|&own| has_tones || own == Tone::Alarm);
+        #[cfg(feature = "surface")]
+        let tone = self.tried.take().or(due)?;
+        #[cfg(not(feature = "surface"))]
+        let tone = due?;
         Some(Sound { is_soft: is_soft && tone != Tone::Alarm, tone })
     }
 
@@ -875,7 +892,6 @@ impl Screen {
         let key = Recipe { drink, profile: choices(client).profile, size: Size::Medium };
         let usual = drink.given(Size::Medium);
         let order = Order { key, recipe: Contents { coffee: TEST, ..usual } };
-        self.look.started = Some(order);
         self.look.tasting = Tasting::Running(place);
         client.ask(Request::Brew(Brew::Own(order)));
     }
@@ -971,7 +987,10 @@ impl Screen {
         }
         if let Some((value, begin)) = finger.slide {
             self.slide(value, begin, i32::from(to).saturating_sub(from.into()));
-        } else if !finger.wakes && self.roll.drag(now, place, pages::reach(&self.look, client)) {
+        } else if !finger.wakes
+            && pages::is_shown(&self.look, client)
+            && self.roll.drag(now, place, pages::reach(&self.look, client))
+        {
             finger.action = None;
             self.look.at = self.roll.at();
         } else {
@@ -1018,10 +1037,13 @@ impl Screen {
         }
         #[cfg(feature = "surface")]
         if self.look.quick.is_some_and(|until| now >= until) {
-            self.look.quick = None;
             self.go(now, Page::Topic(Topic::Rate));
         }
-        if now >= self.touched.after(HOME) && self.look.page != Page::Drinks && !self.is_waiting() {
+        #[cfg(feature = "surface")]
+        if matches!(self.look.tasting, Tasting::Running(_)) && !is_making(client) && now >= self.touched.after(BEGIN) {
+            self.look.tasting = Tasting::None;
+        }
+        if now >= self.touched.after(self.rest()) && self.look.page != Page::Drinks {
             self.go(now, Page::Drinks);
         }
         self.roll.update(now, pages::reach(&self.look, client));
@@ -1117,6 +1139,10 @@ fn tone(was: Past, own: Past) -> Option<Tone> {
 /// Get what is chosen for all drinks, or the usual choice before the power
 /// board has sent it.
 pub(crate) fn choices(client: &Client) -> Choices { client.store().choices().unwrap_or_default() }
+
+/// Whether a drink is made.
+#[cfg(feature = "surface")]
+fn is_making(client: &Client) -> bool { client.state().is_some_and(|state| state.function == Function::Drink) }
 
 /// Whether a place has no beans.
 fn is_free(place: Place, client: &Client) -> bool {

@@ -111,10 +111,13 @@ impl<'parts> Panel<'parts> {
 }
 
 /// Read `bytes` from an address of the controller, which wants a stop between
-/// both directions.
+/// both directions. A failed transfer leaves nothing in the peripheral.
 async fn fetch(bus: &mut I2c<'_, Async, Master>, address: u16, bytes: &mut [u8]) -> Option<()> {
-    bus.write(CONTROLLER, &address.to_le_bytes()).await.ok()?;
-    bus.read(CONTROLLER, bytes).await.ok()
+    if bus.write(CONTROLLER, &address.to_le_bytes()).await.is_ok() && bus.read(CONTROLLER, bytes).await.is_ok() {
+        return Some(());
+    }
+    bus.soft_reset();
+    None
 }
 
 /// Read the table of the controller, `None` without one.

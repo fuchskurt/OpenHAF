@@ -39,3 +39,5 @@ This draws each page in both languages as a PNG into a folder, with the code of 
 ```sh
 cargo run --release -p ecam-screen --features surface --example pages -- <folder> [flash.bin]
 ```
+
+With a third argument `film` it draws the pictures of the demo film instead, 20 for a second.

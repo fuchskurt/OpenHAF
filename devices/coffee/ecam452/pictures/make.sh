@@ -17,8 +17,7 @@ step() {
         printf 'guides.py %s\n' milkclean tank grounds milkin milkout spoutin spoutout cupin filterin descaler brewunit beansin powder circuit | run ;;
     parts) printf '%s\n' export.py finish.py | run ;;
     pages) "$PYTHON" pages.py ;;
-    demo) sh demo.sh ;;
     *) echo "unknown step $1" >&2; exit 2 ;;
     esac
 }
-for one in "${@:-textures drinks vessels care metal films parts pages demo}"; do for own in $one; do step "$own"; done; done
+for one in "${@:-textures drinks vessels care metal films parts pages}"; do for own in $one; do step "$own"; done; done

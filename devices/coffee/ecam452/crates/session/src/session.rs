@@ -12,7 +12,7 @@ use crate::{
     panel::Panel,
     phase::STORING,
     program::{Program, start},
-    running::{Amounts, Due, Exit, Jobs, Memory, Moment, NOTICE, Notice, Request, Running},
+    running::{Due, Exit, Jobs, Memory, Moment, NOTICE, Notice, Request, Running},
     steps::{
         Context,
         Step,
@@ -40,7 +40,7 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::{Millilitres, Temperature},
-    view::{Alarm, Alarms, Function, Question, Step as Shown, View, Warmth},
+    view::{Alarm, Alarms, Amounts, Function, Question, Step as Shown, View, Warmth},
 };
 
 /// Time in ms with valid mains before the machine starts.
@@ -902,7 +902,10 @@ impl Session {
             State::Ready(_) => view.function = Function::Ready,
             State::Running(running) => {
                 view.function = running.function();
-                view.drink = if view.function == Function::Drink { running.beverage().drink } else { 0 };
+                if view.function == Function::Drink {
+                    view.drink = running.beverage().drink;
+                    view.ordered = running.beverage().amounts();
+                }
                 view.progress = running.percent(now);
                 view.question = running.question(moment.is_closed());
                 view.step = running.shown();

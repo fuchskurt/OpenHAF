@@ -7,11 +7,12 @@ use embassy_stm32::{
     rcc::{APBPrescaler, LsConfig, Pll, PllDiv, PllMul, PllPreDiv, PllSource, SupplyConfig, VoltageScale, mux::Saisel},
 };
 
-/// Get the clocks with 280 MHz from PLL1.
+/// Get the clocks with 272 MHz from PLL1. The HSI can be 1.5 %
+/// too fast, and the chip takes at most 280 MHz.
 #[cfg(feature = "surface")]
 pub fn fast() -> Config {
     let mut config = steady();
-    config.rcc.pll1 = Some(Pll { divp: Some(PllDiv::Div2), ..pll(PllPreDiv::Div8, PllMul::Mul70) });
+    config.rcc.pll1 = Some(Pll { divp: Some(PllDiv::Div2), ..pll(PllPreDiv::Div8, PllMul::Mul68) });
     config.rcc.sys = Sysclk::Pll1P;
     config.rcc.voltage_scale = VoltageScale::Scale0;
     config

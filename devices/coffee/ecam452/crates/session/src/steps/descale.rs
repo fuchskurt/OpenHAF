@@ -23,6 +23,8 @@ const PAUSE: u32 = 2_000;
 const EMPTYING: u8 = 28;
 /// First place of the rinse with fresh water.
 const RINSING: u8 = 29;
+/// Share of the program in percent at the end of the solution.
+const SOLVED: u8 = 50;
 /// Least solution that counts as a descaling.
 const ENOUGH: Millilitres = Millilitres::new(456);
 /// Place from which the refills count.
@@ -332,6 +334,26 @@ impl Descale {
         })
     }
 
+    /// Get the share of the program in percent that is done: 50 for the
+    /// solution, then 28 for the entries of the rinse and 10 for each time the
+    /// tank ran empty.
+    pub fn percent(self) -> u8 {
+        let place = match self {
+            Self::Resume | Self::Start => return 0,
+            Self::Refresh(_) => return SOLVED,
+            Self::Finish | Self::Rest | Self::Store | Self::Warm => return 100,
+            Self::Dry(place) | Self::Prime(place) | Self::Refill(place) | Self::Return(place) | Self::Run(place) => {
+                place
+            },
+        };
+        let Some(rinsed) = place.index.checked_sub(RINSING) else {
+            let share = u16::from(place.index).saturating_mul(SOLVED.into());
+            return share.checked_div(RINSING.into()).unwrap_or_default().saturating_cast();
+        };
+        let rounds = place.round.saturating_sub(1).saturating_mul(10);
+        SOLVED.saturating_add(rinsed.saturating_mul(2)).saturating_add(rounds).min(99)
+    }
+
     /// Get the demand of the step.
     pub fn phase(self) -> Phase {
         let place = match self {
@@ -425,7 +447,26 @@ const fn entry(work: Work, way: Way) -> Entry { Entry { way, work } }
 
 #[cfg(test)]
 mod tests {
-    use super::{ENTRIES, LAST, Work};
+    use super::{Descale, ENTRIES, LAST, Place, ROUNDS, Solution, Work};
+    use crate::phase::Next;
+
+    #[test]
+    fn the_share_rises_to_the_end() {
+        let mut step = Descale::Start;
+        let mut last = 0;
+        for _ in 0..100_u8 {
+            let share = step.percent();
+            assert!(share >= last && share <= 100, "{share} after {last} at {step:?}");
+            last = share;
+            match step.next() {
+                Next::Go(next) => step = next,
+                Next::Abort(_) | Next::Done => break,
+            }
+        }
+        assert_eq!((step, last), (Descale::Store, 100), "the end");
+        let rinse = Descale::Refill(Place { index: LAST, round: ROUNDS });
+        assert_eq!([Descale::Refresh(Solution::Spent).percent(), rinse.percent()], [50, 98], "the questions");
+    }
 
     /// Sum up the ml of `entries`.
     fn volume(entries: &[super::Entry]) -> u16 {

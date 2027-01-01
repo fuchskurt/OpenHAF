@@ -2,6 +2,7 @@
 //! that the power board measures.
 
 use crate::{
+    hand::room,
     scene::{Scene, Shape},
     screen::Look,
     vessel,
@@ -598,12 +599,13 @@ struct Show {
     vessel: &'static Vessel,
 }
 
-/// Get how a `drink` is shown. `None` for one that has no film.
+/// Get how a `drink` is shown. `None` for one that has no film, and for two
+/// cups, as a film has one.
 fn show(drink: Drink) -> Option<Show> {
     let plain = |vessel, first| Show { first, inside: Inside::Hidden, second: None, vessel };
     let both = |vessel, first, second| Show { second: Some(second), ..plain(vessel, first) };
     Some(match drink.number() {
-        1 | 2 => plain(&SMALL, &CREMA),
+        1 => plain(&SMALL, &CREMA),
         3..=5 => plain(&LARGE, &CREMA),
         6 => both(&LARGE, &CREMA, &TEA),
         8 | 13 => both(&CUP, &MILK, &COFFEE_LATER),
@@ -625,12 +627,16 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
     match (state.function, state.step) {
         (Function::Drink, Step::Grind) => mill(now, scene),
         (Function::Drink, _) => state.drink.is_some_and(|drink| {
-            let shares = shares(film, look.recipe(state));
+            let shares = shares(film, Look::recipe(state));
             if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {
                 return true;
             }
             light_up(drink, shares, scene)
         }),
+        (Function::Cleaning, Step::Rinse) => {
+            let since = film.water.since.map_or(0, |begin| now.since(begin));
+            room::clean(since, state.progress, scene)
+        },
         (_, Step::Rinse) => {
             let share = u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100);
             let Some(bowl) = Shaped::new(&BOWL, scene).filter(|own| scene.has_part(own.vessel.empty)) else {
@@ -642,7 +648,10 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
             steam(&bowl, share, now, 70, scene);
             true
         },
-        (Function::Descaling, Step::Descale | Step::Wait) => scale(state.progress, now, scene),
+        (Function::Descaling, Step::Descale | Step::Wait) => {
+            // The solution is used up at half of the program.
+            scale(state.progress.saturating_mul(2), now, scene)
+        },
         (Function::SwitchOn, _) | (_, Step::Heat) => heat(state, now, scene),
         _ => false,
     }

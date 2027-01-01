@@ -8,7 +8,7 @@ use ecam_model::{
 };
 
 /// Length of the content.
-pub const LENGTH: usize = 44;
+pub const LENGTH: usize = 50;
 /// Number of its first bytes that tell a change at once. The measurements
 /// follow them.
 pub const TOLD: usize = 14;
@@ -113,6 +113,9 @@ pub struct Measures {
     pub losses:    [u16; 2],
     /// Milk of the drink in 0.1 s.
     pub milk:      u16,
+    /// Coffee in ml, milk in 0.1 s and water in ml that the drink that runs
+    /// gets, 0 for what it does not have.
+    pub ordered:   [u16; 3],
     /// Position of the brew unit in encoder edges above home.
     pub position:  u16,
     /// Water of the current or last pump job in ml.
@@ -218,14 +221,16 @@ impl State {
             measures.milk,
             measures.water,
         ];
-        let tail = words.into_iter().chain(measures.losses).flat_map(u16::to_le_bytes).chain([refills]);
+        let ordered = measures.ordered.into_iter().flat_map(u16::to_le_bytes);
+        let tail = words.into_iter().chain(measures.losses).flat_map(u16::to_le_bytes).chain([refills]).chain(ordered);
         let mut bytes = [0; LENGTH];
         bytes.iter_mut().zip(head.into_iter().chain(tail)).for_each(|(into, from)| *into = from);
         bytes
     }
 
     /// Read the content of a message, `None` if it is too short or has an
-    /// unknown code. Bytes behind it are those of a later version.
+    /// unknown code. An earlier version has no ordered amounts, and bytes
+    /// behind them are those of a later one.
     #[inline]
     #[must_use = "the state is only read"]
     pub fn from_bytes(content: &[u8]) -> Option<Self> {
@@ -233,7 +238,9 @@ impl State {
         let &[function, drink, step, progress, question, accessory, fittings, fault, a0, a1, a2, a3, loads, display] =
             told;
         let (&[heater, frequency, flow, thickness, expected], tail) = rest.split_first_chunk()?;
-        let (words, &[refills, ..]) = tail.split_first_chunk::<24>()? else { return None };
+        let (words, more) = tail.split_first_chunk::<24>()?;
+        let (&refills, recent) = more.split_first()?;
+        let ordered = recent.as_chunks::<2>().0.first_chunk().map_or([0; 3], |own| own.map(u16::from_le_bytes));
         let [boiler, target, voltage, position, pumped, left, until_off, coffee, milk, water, damaged, lost] =
             words.as_chunks::<2>().0.as_array::<12>()?.map(u16::from_le_bytes);
         Some(Self {
@@ -259,6 +266,7 @@ impl State {
                 left,
                 losses: [damaged, lost],
                 milk,
+                ordered,
                 position,
                 pumped,
                 target,
@@ -345,6 +353,7 @@ mod tests {
                 left:      512,
                 losses:    [3, 0x0102],
                 milk:      94,
+                ordered:   [65, 0x0109, 90],
                 position:  485,
                 pumped:    70,
                 target:    1_400,
@@ -366,7 +375,11 @@ mod tests {
         let bytes = busy().bytes();
         assert_eq!(bytes.get(..TOLD), Some(&[1, 22, 6, 40, 9, 6, 5, 0x17, 4, 0, 0, 0x20, 0xA4, 2][..]), "the changes");
         assert_eq!(bytes.get(14..21), Some(&[63, 50, 17, 44, 47, 0xAA, 5][..]), "bytes, then words");
-        assert_eq!(bytes.get(39..), Some(&[3, 0, 2, 1, 7][..]), "losses and refills");
+        assert_eq!(
+            bytes.get(39..),
+            Some(&[3, 0, 2, 1, 7, 65, 0, 9, 1, 90, 0][..]),
+            "losses, refills and what was ordered"
+        );
         assert_eq!(State::from_bytes(&bytes), Some(busy()), "both ways");
     }
 
@@ -392,11 +405,14 @@ mod tests {
     }
 
     #[test]
-    fn a_later_version_may_be_longer() {
+    fn another_version_may_be_longer_or_shorter() {
         let mut longer = [0xFF; LENGTH.strict_add(3)];
         longer.iter_mut().zip(busy().bytes()).for_each(|(into, byte)| *into = byte);
         assert_eq!(State::from_bytes(&longer), Some(busy()), "more bytes");
-        assert_eq!(longer.get(..LENGTH.strict_sub(1)).and_then(State::from_bytes), None, "too short");
+        let measures = Measures { ordered: [0; 3], ..busy().measures };
+        let earlier = Some(State { measures, ..busy() });
+        assert_eq!(longer.get(..44).and_then(State::from_bytes), earlier, "an earlier version");
+        assert_eq!(longer.get(..43).and_then(State::from_bytes), None, "too short");
         for (place, code) in [(0, 2), (2, 15), (4, 11), (5, 3), (13, 3)] {
             let mut bytes = busy().bytes();
             bytes.iter_mut().skip(place).take(1).for_each(|into| *into = code);

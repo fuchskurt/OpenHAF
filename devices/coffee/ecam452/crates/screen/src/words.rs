@@ -1,7 +1,7 @@
 //! Words in German and English for what the power board tells.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use crate::{action::Filter, client::Failure};
+use crate::{action::Filter, client::Failure, line::Line};
 use ecam_messages::{
     drink::{Drink, Page as Deck},
     recipe::{Shift, Size, Strength},
@@ -34,6 +34,15 @@ pub const SETTINGS: Words = Words("Einstellungen", "Settings");
 
 /// What a machine in standby needs.
 pub const TURN_ON: Words = Words("Maschine an der Ein-Taste einschalten", "Switch the machine on with its power key");
+
+/// What the descaling needs with a water filter, which the solution would use
+/// up.
+pub const UNFILTERED: Words = Words(
+    "Wasserfilter herausnehmen, 100 ml Entkalker und 1 l Wasser in den Tank füllen, Wasserauslauf einsetzen und ein \
+     Gefäß mit 2 l unterstellen",
+    "Take the water filter out, fill 100 ml of descaler and 1 l of water into the tank, insert the water spout and \
+     place a vessel of 2 l below",
+);
 
 /// What the cleaning of the milk container needs.
 const CLEANING: Words = Words(
@@ -196,8 +205,10 @@ pub const fn before(function: Function) -> Words {
             "Turn the knob of the milk container to Clean and place a vessel below",
         ),
         Function::Descaling => Words(
-            "Entkalker und Wasser in den Tank füllen, Wasserauslauf einsetzen und ein Gefäß mit 2 l unterstellen",
-            "Fill descaler and water into the tank, insert the water spout and place a vessel of 2 l below",
+            "100 ml Entkalker und 1 l Wasser in den Tank füllen, Wasserauslauf einsetzen und ein Gefäß mit 2 l \
+             unterstellen",
+            "Fill 100 ml of descaler and 1 l of water into the tank, insert the water spout and place a vessel of 2 l \
+             below",
         ),
         Function::Emptying => Words(
             "Wasserauslauf einsetzen und ein Gefäß unterstellen",
@@ -265,6 +276,12 @@ pub fn drink(drink: Drink) -> Words {
     Words(drink.name(), english)
 }
 
+/// Get the whole name of a `drink`, as one to go has the name of another one.
+pub fn full(own: Drink, language: Language) -> Line {
+    let name = Line::new().text(drink(own).tell(language));
+    if own.page() == Deck::ToGo { name.text(" to go") } else { name }
+}
+
 /// Get why a request has failed.
 pub fn failure(failure: Failure) -> Words {
     let (outcome, request) = match failure {
@@ -319,6 +336,24 @@ pub const fn fault(code: u8) -> Words {
         0x40 => Words("Etwas lief zu lange", "Something ran too long"),
         TANK => Words("Schalter des Wassertanks", "Switch of the water tank"),
         _ => Words("unbekannt", "unknown"),
+    }
+}
+
+/// Get what the rinse of a descaling needs. The vessel holds only one tank, and
+/// the filter comes back after the first rinse.
+const fn fresh(state: &State, has_filter: bool) -> Words {
+    if has_filter && state.progress > 50 {
+        Words(
+            "Gefäß leeren und wieder unterstellen. Wassertank ausspülen, Wasserfilter einsetzen und mit frischem \
+             Wasser füllen",
+            "Empty the vessel and put it back. Rinse the water tank, insert the water filter and fill it with fresh \
+             water",
+        )
+    } else {
+        Words(
+            "Gefäß leeren und wieder unterstellen. Wassertank ausspülen und mit frischem Wasser füllen",
+            "Empty the vessel and put it back. Rinse the water tank and fill it with fresh water",
+        )
     }
 }
 
@@ -379,7 +414,7 @@ pub const fn hardness(level: Hardness) -> Words {
 }
 
 /// Get what the program waits for, and the text of the key that confirms it.
-pub fn question(question: Question, state: &State) -> (Words, Option<Words>) {
+pub fn question(question: Question, state: &State, has_filter: bool) -> (Words, Option<Words>) {
     let next = Some(Words("Weiter", "Continue"));
     match question {
         Question::BrewUnit => (
@@ -424,7 +459,8 @@ pub fn question(question: Question, state: &State) -> (Words, Option<Words>) {
             (Words("Wassertank leeren und wieder einsetzen", "Empty the water tank and insert it again"), next)
         },
         Question::FillTank => match state.function {
-            Function::Descaling | Function::Filling => (
+            Function::Descaling => (fresh(state, has_filter), next),
+            Function::Filling => (
                 Words(
                     "Wassertank ausspülen und mit frischem Wasser füllen",
                     "Rinse the water tank and fill it with fresh water",
@@ -512,9 +548,12 @@ pub fn size(drink: Drink, size: Size) -> Words {
     }
 }
 
-/// Get the words for a `step`.
-pub const fn step(step: Step) -> Words {
-    match step {
+/// Get the words for what a program does.
+pub const fn step(state: &State) -> Words {
+    match state.step {
+        Step::Rinse if matches!(state.function, Function::Cleaning) => {
+            Words("Wasser spült den Milchbehälter", "Water rinses the milk container")
+        },
         Step::Brew => Words("Kaffee fließt", "Coffee is flowing"),
         Step::Descale => Words("Entkalker wirkt ein", "Descaler is working"),
         Step::Empty => Words("Wasser wird ausgeblasen", "Water is blown out"),

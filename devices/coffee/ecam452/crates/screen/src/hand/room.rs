@@ -451,6 +451,20 @@ const CLEAN_MILK: Reel = Reel {
     view:   OUTLET,
 };
 
+/// Water that rinses the milk container, whose knob is at Clean.
+const RINSE: Reel = Reel {
+    pieces: &[
+        piece(parts!("z_machine"), REST),
+        piece(parts!("z_unit"), REST),
+        piece(parts!("z_milknoknob"), REST),
+        piece(parts!("z_knob0"), &[(0, [0; 3], SEEN, 11)]),
+        piece(parts!("z_vessel"), REST),
+        Piece { bias: 4, keys: REST, parts: parts!("z_vesselwater"), wet: Some(VESSEL_LEVELS) },
+    ],
+    jets: &[],
+    ..CLEAN_MILK
+};
+
 /// Place a vessel while the water circuit runs empty.
 const CIRCUIT: Reel = Reel {
     pieces: &[
@@ -556,14 +570,9 @@ pub fn draw(hand: Hand, time: u32, scene: &mut Scene) -> bool {
         Hand::TankIn => &TANK_IN,
         Hand::TankOut => &TANK_OUT,
     };
-    let is_there = |piece: &Piece| piece.parts.into_iter().all(|part| part.is_some_and(|own| scene.has(own)));
-    if !reel.pieces.iter().all(is_there) {
-        return false;
-    }
     let at = time.checked_rem(reel.time).unwrap_or_default();
-    let filled = filled(reel, at);
-    for piece in reel.pieces {
-        place(piece, reel, at, filled, scene);
+    if !build(reel, at, filled(reel, at), scene) {
+        return false;
     }
     for jet in reel.jets {
         pour(jet, at, scene);
@@ -572,6 +581,36 @@ pub fn draw(hand: Hand, time: u32, scene: &mut Scene) -> bool {
         rain(at.saturating_sub(begin), end.saturating_sub(begin), reel.view, scene);
     }
     true
+}
+
+/// Draw the parts of a loop with water up to a share of 1000. Returns whether
+/// they are there.
+fn build(reel: &Reel, at: u32, level: u32, scene: &mut Scene) -> bool {
+    let is_there = |piece: &Piece| piece.parts.into_iter().all(|part| part.is_some_and(|own| scene.has(own)));
+    if !reel.pieces.iter().all(is_there) {
+        return false;
+    }
+    for piece in reel.pieces {
+        place(piece, reel, at, level, scene);
+    }
+    true
+}
+
+/// Draw the milk container while water has flowed through it for a `time` in
+/// ms, and the vessel with this percent of it. Returns whether it is there.
+pub fn clean(time: u32, percent: u8, scene: &mut Scene) -> bool {
+    let level = u32::from(percent.min(100)).saturating_mul(10);
+    let surface = between(262, 231, level).saturating_cast();
+    let jet = Jet {
+        during: [0, u32::MAX],
+        part:   const { Part::named(Family::Film, "strahl_rinse6") },
+        place:  [367, 161, surface, surface],
+    };
+    let is_there = build(&RINSE, 0, level, scene);
+    if is_there {
+        pour(&jet, time, scene);
+    }
+    is_there
 }
 
 /// Get how much of 1000 all streams have brought.

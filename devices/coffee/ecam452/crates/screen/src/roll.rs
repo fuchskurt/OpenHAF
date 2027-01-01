@@ -7,7 +7,7 @@ use ecam_model::time::Millis;
 const FINE: i32 = 16;
 
 /// Points that a finger has to move before the page follows it.
-const SLACK: u16 = 6;
+const SLACK: u16 = 12;
 
 /// Points after which a slow finger turns to the next part, too.
 const TURN: i32 = 60;

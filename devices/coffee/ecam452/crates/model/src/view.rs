@@ -2,6 +2,18 @@
 
 use crate::{fault::Fault, units::Millilitres};
 
+/// Amounts of a drink.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[expect(clippy::exhaustive_structs, reason = "all amounts of a recipe")]
+pub struct Amounts {
+    /// Coffee.
+    pub coffee: Millilitres,
+    /// Milk time in tenths of a second.
+    pub milk:   u16,
+    /// Hot water.
+    pub water:  Millilitres,
+}
+
 /// Alarm of the state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -313,6 +325,8 @@ pub struct View {
     pub function:       Function,
     /// Milk time in tenths of a second.
     pub milk:           u16,
+    /// Amounts that the drink that runs gets.
+    pub ordered:        Amounts,
     /// Progress in percent.
     pub progress:       u8,
     /// What the program waits for, `None` while it works.

@@ -1,13 +1,14 @@
-//! Touches of the display and of its keys.
-#![expect(clippy::future_not_send, reason = "a task never leaves its executor")]
+//! Touches of the display and of its keys. The task interrupts all others, so
+//! that a film never delays Stop.
 
 use crate::{
     board::touch::{Heard, Panel, Parts},
-    wires::{Wires, now},
+    wires::{Hand, now},
 };
+use core::sync::atomic::Ordering;
 use cortex_m::peripheral::SCB;
-use ecam_display::exchange::User;
 use ecam_screen::{keys::Keys, touch::Event};
+use ecam452_display_chip::mark;
 use embassy_time::{Duration, Instant, Timer};
 
 /// Time without a message after which a finger is lost, and the panel is asked
@@ -25,24 +26,25 @@ const LIMIT: Duration = Duration::from_secs(3);
 
 /// Seek the touch panel, and read its messages.
 #[embassy_executor::task]
-pub async fn run(mut parts: Parts, wires: &'static Wires) -> ! {
+pub async fn run(mut parts: Parts, hand: &'static Hand) -> ! {
     let mut trouble = Some(Instant::now());
     let mut was_found = false;
     loop {
         if let Some(panel) = Panel::find(&mut parts).await {
             was_found = true;
-            wires.client.borrow_mut().find_panel();
-            follow(panel, &mut trouble, wires).await;
-            lose(wires).await;
+            hand.panel.signal(true);
+            follow(panel, &mut trouble, hand).await;
+            lose(hand).await;
         }
         if trouble.get_or_insert_with(Instant::now).elapsed() >= LIMIT {
             if was_found {
                 // The power board ends a program without the display, and
-                // starts none until the panel works.
+                // starts none until the panel works. A simpler program does
+                // not help the panel.
+                mark::repeat();
                 SCB::sys_reset();
             }
-            wires.client.borrow_mut().miss_panel();
-            wires.changed.signal(());
+            hand.panel.signal(false);
         }
         Timer::after(AGAIN).await;
     }
@@ -50,7 +52,7 @@ pub async fn run(mut parts: Parts, wires: &'static Wires) -> ! {
 
 /// Pass the touches on until the `panel` does not answer any more. While it
 /// does, there is no `trouble`.
-async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, wires: &Wires) {
+async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, hand: &Hand) {
     let mut keys = Keys::new();
     let mut heard = Instant::now();
     loop {
@@ -58,13 +60,13 @@ async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, wires: &Wir
             Some(Heard::Touch(event)) => {
                 heard = Instant::now();
                 let is_active = matches!(event, Event::Finger(_) | Event::Keys(1..));
-                wires.user.set(if is_active { User::Active } else { User::Away });
+                hand.is_active.store(is_active, Ordering::Relaxed);
                 if let Event::Keys(fields) = event {
                     if let Some(key) = keys.take(now(), fields) {
-                        wires.touches.send(Event::Key(key)).await;
+                        hand.touches.send(Event::Key(key)).await;
                     }
                 } else {
-                    wires.touches.send(event).await;
+                    hand.touches.send(event).await;
                 }
             },
             None => return,
@@ -72,8 +74,8 @@ async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, wires: &Wir
             Some(Heard::Nothing) => {
                 heard = Instant::now();
                 keys = Keys::new();
-                if wires.user.get() == User::Active {
-                    lose(wires).await;
+                if hand.is_active.load(Ordering::Relaxed) {
+                    lose(hand).await;
                 }
                 if !panel.answers().await {
                     return;
@@ -81,14 +83,14 @@ async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, wires: &Wir
             },
         }
         if let Some(key) = keys.look(now()) {
-            wires.touches.send(Event::Key(key)).await;
+            hand.touches.send(Event::Key(key)).await;
         }
         *trouble = None;
     }
 }
 
 /// Tell that the finger is lost.
-async fn lose(wires: &Wires) {
-    wires.user.set(User::Away);
-    wires.touches.send(Event::Lost).await;
+async fn lose(hand: &Hand) {
+    hand.is_active.store(false, Ordering::Relaxed);
+    hand.touches.send(Event::Lost).await;
 }

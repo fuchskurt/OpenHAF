@@ -5,7 +5,8 @@ use crate::{
     board::link::Link,
     wires::{Wires, count, now, restart},
 };
-use ecam_display::exchange::{Message, Program, Sender};
+use core::sync::atomic::Ordering;
+use ecam_display::exchange::{Message, Program, Sender, User};
 use ecam_talk::request::Request;
 use ecam452_display_chip::checksum::Checker;
 use embassy_time::{Duration, Instant, Timer};
@@ -33,8 +34,13 @@ pub async fn run(mut link: Link, mut checker: Checker, wires: &'static Wires) ->
     let mut quick = Instant::MIN;
     loop {
         let begin = Instant::now();
+        if let Some(is_found) = wires.hand.panel.try_take() {
+            wires.client.borrow_mut().take_panel(is_found);
+            wires.changed.signal(());
+        }
         let message = wires.client.borrow_mut().next(now());
-        let sender = Sender { program: Program::Firmware, user: wires.user.get() };
+        let user = if wires.hand.is_active.load(Ordering::Relaxed) { User::Active } else { User::Away };
+        let sender = Sender { program: Program::Firmware, user };
         let block = message.to_block(sender, &mut checker);
         let answer = link.exchange(&block).await.and_then(|own| Message::read(own, &mut checker));
         let end = Instant::now();

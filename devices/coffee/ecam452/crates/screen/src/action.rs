@@ -75,6 +75,8 @@ pub(crate) enum Page {
     Blend(Place),
     /// Programs for the care.
     Care,
+    /// Question before beans are deleted.
+    Discard(Place),
     /// Drinks of a key.
     Drinks,
     /// Versions and counters.
@@ -122,7 +124,7 @@ impl Page {
             Self::Ask(_) => Self::Care,
             Self::Beans | Self::Care | Self::Information | Self::Profiles | Self::Settings => Self::Menu,
             Self::Blend(_) => Self::Beans,
-            Self::Letters(Owner::Beans(place)) => Self::Blend(place),
+            Self::Discard(place) | Self::Letters(Owner::Beans(place)) => Self::Blend(place),
             Self::Letters(Owner::User(_)) => Self::Profiles,
         }
     }

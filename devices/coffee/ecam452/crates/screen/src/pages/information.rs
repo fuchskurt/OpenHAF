@@ -106,7 +106,7 @@ fn machine(client: &Client, state: &State, scene: &Scene) -> [(Words, Line); 17]
     let fault = words::fault(client.store().get(60).unwrap_or_default().saturating_cast()).tell(language);
     let none = Line::new().text("–");
     let program = match vitals.program {
-        Program::Fast => Words("Oberfläche, 280 MHz", "Surface, 280 MHz"),
+        Program::Fast => Words("Oberfläche, 272 MHz", "Surface, 280 MHz"),
         Program::Plain => Words("einfach, 64 MHz", "plain, 64 MHz"),
         Program::Steady if vitals.needs_plug => Words("64 MHz, Stecker einmal ziehen", "64 MHz, pull the plug once"),
         Program::Steady => Words("Oberfläche, 64 MHz", "Surface, 64 MHz"),
@@ -147,7 +147,7 @@ fn machine(client: &Client, state: &State, scene: &Scene) -> [(Words, Line); 17]
 
 /// Draw a line.
 fn row(number: u16, look: &Look, name: Words, text: &Line, scene: &mut Scene) {
-    let Some(area) = list::line(number, LINE, look.at) else { return };
+    let Some(area) = list::line(number, LINE, look.at, scene) else { return };
     let width = scene.text(area, Style::new(Type::Tile).at(Align::Right), text.as_str());
     let free = area.left(area.width.saturating_sub(width).saturating_sub(10));
     scene.text(free, Style::new(Type::Tile).with(Colour::FAINT), name.tell(scene.language()));

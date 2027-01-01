@@ -28,18 +28,20 @@ The firmware is packed with LZMA (lc 0, lp 1, pb 1, no head and no end mark) beh
 2. The starter chooses the supply, as the RAM is written only with a right one. Then it reads the mark of the last start, and takes the program
    from `Trial::begin`.
 3. It writes the new mark, so that a start that hangs leads to a simpler one. For the surface it turns the external flash on, checks the
-   index, copies the program to `240C0000` and checks its CRC-32. Without a whole surface, or for the firmware, it unpacks the firmware to
-   this place and checks it.
-4. It resets the external interface with its pins and the CRC unit, and jumps. Without a whole surface it erases the mark.
+   index, copies the program to `240C0000` and checks its CRC-32. Without a whole surface, for one whose index has another version than the
+   seal of the starter, or for the firmware, it unpacks the firmware to this place and checks it. So each update of the display brings a
+   program of its own, which then gets the pictures of its version.
+4. It resets the external interface with its pins and the CRC unit, and jumps. Without a surface it erases the mark.
 5. The program sets the areas of the memory, the caches and its clocks. The surface raises the clock only if the mark says so.
 
 The mark has 8 bytes at `240BFFE0`, which no program, buffer or loader uses. It outlasts each reset. After a loss of the supply, which
-`RCC_RSR` tells, it does not count, also if the RAM has kept it.
+`RCC_RSR` tells, the RAM can have kept it. Then it counts only for a surface without a proof, as the fast clock can have broken the supply.
 
 | Last start                                               | This start                                          |
 | -------------------------------------------------------- | --------------------------------------------------- |
-| None, a wanted restart, or one without a whole surface   | Surface with 280 MHz                                |
+| None, a wanted restart, or one without a surface of this version | Surface with 272 MHz                        |
 | The power board did not answer for 10 s without a break  | The next simpler: surface with 64 MHz, then firmware |
+| The touch panel was lost                                 | The same start once more, as it is no fault of the program |
 | It did, and then a fault or the watchdog came            | The same program, and the next simpler one at the third time |
 | Firmware                                                 | Firmware, until a wanted restart or the plug        |
 
@@ -53,32 +55,35 @@ An update, new pictures and the key for it on the page of the information are wa
 - Nothing stops the watchdog that the loader has started. Each wait of the start that has no limit, such as those of Embassy for the
   supply and the PLL, ends by it after 4 s.
 - The `supervisor` feeds it only while `link` and `screen` go on. Erasing and writing the external flash takes none of their time.
+- Without a valid block of the power board for 60 s the `supervisor` resets the chip, in each program. This is longer than an update of the
+  power board. The loader then listens again, and a surface whose link does not work gives way to the next simpler program.
 - Each reset goes through the loader, which listens for 500 ms after the first valid block.
 
 ## Clocks and supply
 
 Values from RM0455 revision 13, DS13196 revision 7 and ES0478 revision 12:
 
-| What                     | Firmware, and surface with 64 MHz | Surface with 280 MHz                                         |
+| What                     | Firmware, and surface with 64 MHz | Surface with 272 MHz                                         |
 | ------------------------ | --------------------------------- | ------------------------------------------------------------ |
-| Source                   | HSI 64 MHz                        | PLL1: HSI / 8 = 8 MHz, × 70 = 560 MHz, / 2. Limits: input 2 to 16 MHz, VCO 128 to 560 MHz |
-| Processor, AXI, AHB      | 64 MHz                            | 280 MHz                                                      |
-| APB1 to APB3             | 32 MHz                            | 140 MHz                                                      |
-| APB4                     | 16 MHz                            | 70 MHz, as the sensor of the temperature takes at most 127 MHz |
+| Source                   | HSI 64 MHz                        | PLL1: HSI / 8 = 8 MHz, × 68 = 544 MHz, / 2. Limits: input 2 to 16 MHz, VCO 128 to 560 MHz |
+| Processor, AXI, AHB      | 64 MHz                            | 272 MHz. The limit is 280 MHz, and the HSI can be 1.5 % too fast |
+| APB1 to APB3             | 32 MHz                            | 136 MHz                                                      |
+| APB4                     | 16 MHz                            | 68 MHz, as the sensor of the temperature takes at most 127 MHz |
 | Voltage                  | Scale 1, up to 225 MHz            | Scale 0, up to 280 MHz and 105 °C in the chip                |
 | Flash of the processor   | 1 wait state, `WRHIGHFREQ` 0      | 6 wait states, `WRHIGHFREQ` 3                                |
-| External flash           | 64 MHz                            | 280 / 4 = 70 MHz. Limit of the W25Q128FV: 104 MHz            |
+| External flash           | 64 MHz                            | 272 / 4 = 68 MHz. Limit of the W25Q128FV: 104 MHz            |
 | SPI2                     | HSI / 32 = 2 MHz                  | The same                                                     |
 
 - **`PWR_CR3`:** the chip in the LQFP100 has no step-down converter. Its only supply without an external one is the LDO: `LDOEN` 1, `SMPSEN` 0
   and `BYPASS` 0, the value 2. The starter writes it. The register takes one write until the supply is lost, and locks itself also if the
   combination is not valid.
-- **After version 0.3.0:** it writes the value 6, which is not valid and locks the register. So 280 MHz need `PWR_CR3` to read as 2 in its
+- **After version 0.3.0:** it writes the value 6, which is not valid and locks the register. So 272 MHz need `PWR_CR3` to read as 2 in its
   lowest byte. Otherwise the surface stays at 64 MHz, tells it to the radio module and shows that the plug has to be pulled once.
 - **Order:** supply, `ACTVOSRDY`, scale, `VOSRDY`, wait states, PLL, then the clock. A wait that does not end leads to the watchdog, and the next
   start has 64 MHz.
 - **Heat:** the LDO turns 3.3 V × 196 mA, the most at 105 °C with all peripherals, into 0.65 W. With 47.4 °C/W that is 31 °C above the air
-  around the chip. The sensor in the chip is read each 10 s. From 95 °C on the surface restarts with 64 MHz as soon as no program runs.
+  around the chip. The sensor in the chip is read each 10 s, in steps of 0.4 °C. It can show up to 7 °C too little, so from 90 °C on the surface
+  restarts with 64 MHz as soon as no program runs.
 - **Standby:** the core sleeps between two interrupts. The clock stays, as all timers depend on it.
 
 ### Display
@@ -119,19 +124,20 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 
 ## Tasks
 
-The programs run on Embassy with one executor. Each peripheral belongs to one task, and every wait for hardware has a timeout. Pages,
+The programs run on Embassy with two executors: that of `touch` runs in an interrupt and breaks into all other tasks, so that a picture that
+takes long never delays Stop or loses a touch. Each peripheral belongs to one task, and every wait for hardware has a timeout. Pages,
 words, touches and the talk with the power board are in [`crates/screen`](../crates/screen/README.md), which knows no chip, and
 `boards/display` has the tasks and drivers.
 
 | Task         | Waits for                                       | Does                                                                     |
 | ------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
 | `link`       | Time of the next block, end of the DMA of SPI2  | Exchanges blocks, says Hello, repeats the request of the user until its answer comes, acknowledges changed values, answers the 07 of the radio module. While sectors come, the next block follows after 4 ms instead of 10 ms |
-| `touch`      | Low level of PE1, 10 s without a message        | Reads the message of the touch controller at I2C3, and makes a touch or a key of it. Asks a controller without a message whether it still answers |
+| `touch`      | Low level of PE1, 10 s without a message        | Reads the message of the touch controller at I2C3, and makes a touch or a key of it. Asks a controller without a message whether it still answers. A failed transfer resets the I2C |
 | `screen`     | Touch, news of the power board, 0.5 s, in a film each picture | Makes the layers of the page, draws what differs, and shows it from the next picture on |
 | `store`      | Packed sector, end of the external flash        | Checks, erases and writes one sector after the other                     |
 | `light`      | Order of `screen`                               | Brightness of the display, lights of the keys                            |
 | `sound`      | Order of `screen`                               | [Tones](#tones)                                                          |
-| `supervisor` | Time                                            | Feeds the watchdog while `link` and `screen` go on, writes the proof into the mark, reads the temperature of the chip |
+| `supervisor` | Time                                            | Feeds the watchdog while `link` and `screen` go on, resets the chip after 60 s without the power board, writes the proof into the mark, reads the temperature of the chip |
 
 - A press of Stop acts at once and replaces all requests that wait. A change is repeated while it is touched, and all others act at the
   end of the touch.
@@ -179,7 +185,7 @@ processor.
 
 The level of a drink follows the bytes 33 to 38 of the [state](protocol.md#state), not the time: the share of coffee, milk and water
 that has flowed of the recipe gives the height from the table of the vessel. Between two states it goes on with the last speed, and never
-beyond the recipe. The recipe is the one that was started at the display, else the medium one. Stream and level begin and end together: the level starts when the front of the stream lands, and ends with its tail.
+beyond the recipe. The recipe is that of the [state](protocol.md#state), also for a drink that was started elsewhere. Stream and level begin and end together: the level starts when the front of the stream lands, and ends with its tail.
 
 | Step or question                                 | Film                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -187,8 +193,8 @@ beyond the recipe. The recipe is the one that was started at the display, else t
 | Step 2                                           | Grinder                                                                  |
 | Steps 3 and 4                                    | Vessel without a stream, then single drops                               |
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
-| Step 8                                           | Water into a bowl                                                        |
-| Step 9                                           | Limescale that vanishes with the progress of the program                 |
+| Step 8                                           | Water into a bowl, and while the milk container is cleaned out of its spout into a vessel |
+| Step 9                                           | Limescale that vanishes up to half of the progress, the end of the solution |
 | Step 13, and the end                             | Full vessel, last drops, then the keys `Fertig` and plus                 |
 | Question 2, 6 with the alarm water low           | Water tank out, filled and in                                            |
 | Question 3                                       | Full water tank out, and in without water                                |
@@ -201,7 +207,8 @@ beyond the recipe. The recipe is the one that was started at the display, else t
 | Before the functions 6E, 6F, 71 and 74           | Clean the milk container, descaler, water filter, empty the circuit      |
 
 Coffee or milk comes first as in the [table of the drinks](protocol.md#drinks). The film of a pot fills the vessel in as many parts as there
-are brewings. A drink whose vessel has no film shows its finished picture, which lights up from below with the same share.
+are brewings. Films have the drinks 1, 3 to 6, 8, 9, 11, 13, 14, 17, 18, 28, 29 and 33 to 39. The others show
+their finished picture, which lights up from below with the same share.
 
 ## Fonts and symbols
 
@@ -231,7 +238,8 @@ the light off, so the display is dark during its own update.
 
 The buzzer is at the channel 1 of TIM2. Two tables in the RAM, moved by the DMA with the clock of a second timer, give the period and the
 width of the pulse each ms, so that a tone begins and ends softly without the processor. The volume is the largest width of the pulse:
-50 % of the period for normal, 8 % for soft. An alarm has the normal one also with soft tones. Without tones nothing sounds.
+50 % of the period for normal, 8 % for soft. An alarm has the normal one also with soft tones. Without tones only an alarm sounds, and a
+tone that the user tries.
 
 `crates/screen/src/tone.rs` has the notes.
 
@@ -246,7 +254,7 @@ width of the pulse each ms, so that a tone begins and ends softly without the pr
 | Alarm                               | 3520 for 180, three times, with 120 between           |
 | Update finished                     | 1760 and 2637 for 120 each                            |
 
-The page of the tones plays each of them.
+The page of the tones plays each of them, also if they are turned off.
 
 ## Beans
 
@@ -270,6 +278,9 @@ The limits are the usual ones for an espresso, not measured at this machine. Whi
 advice is `coarser` in each case. The good cup is time and thickness. If the last three espressos with 40 ml of these beans flowed
 faster or slower than it by more than a quarter, the page of the beans tells it. A single one never counts.
 
+The test belongs to its page: leaving it forgets the test. Only while its espresso flows the keys beside the display do nothing. A test that the
+power board does not begin within 5 s is given up.
+
 ## Pages
 
 Each page is in German and in English. The keys beside the display choose which drinks are shown. The light of the chosen key is on, and the page
@@ -283,13 +294,13 @@ dimmed.
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, sliders for the amounts, tea temperature, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware. A pot shows the number of its cups with the amount of one |
-| Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount, progress, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
+| Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount of the liquid that flows with a bar for its share, or the progress of a program for the care, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
 | Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
-| Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete. New beans get their name first and are then active |
+| Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete after a question. New beans get their name first and are then active |
 | Information     | Menu                          | Versions of both boards, the radio module and the pictures, each with an update that waits, program that runs, time of a picture, temperature of the chip, counters, shares for the care, last fault, damaged blocks and packets |
 | Update          | [News](display-module.md#news) of a running or announced update | Which board gets a new firmware, its progress as a ring, and that the plug has to stay in. Afterwards whether it has worked |
 | Notes           | Line with an alarm            | All alarms with what the user has to do. In the ready machine a fault has a key to acknowledge it, and few beans one for a full hopper |
@@ -302,13 +313,16 @@ dimmed.
   the display stays dark for about a minute.
 - The pages of the running program and of its question come by themselves and hide all others. After a drink its page of drinks comes back.
   The drinks stay at the part where they were left.
-- **Moving a page:** the page follows the finger from 6 points on, goes on with its speed, and comes to rest at a drink, at a part, or anywhere in
+- **Moving a page:** the page follows the finger from 12 points on, goes on with its speed, and comes to rest at a drink, at a part, or anywhere in
   a list. Behind its end it follows a third of the way and springs back. A touch of a page that moves only stops it. Drinks move to the side,
   settings, information and notes up and down. A page that the user opens comes from the right in 0.2 s. The firmware without pictures goes on
   by whole parts.
 - **Sliders:** a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.
-- After 60 s without a touch a menu goes back to the drinks.
+- After 60 s without a touch a menu goes back to the drinks. The question before a program for the care and a test espresso stay for 10
+  minutes, as the user works at the machine.
+- Drinks to go have `to go` in their name wherever they are beside others.
+- Leaving the question for 60 pictures in a second ends their trial.
 - Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the key to keep it changes the
   EEPROM. The changes stay on the page until the power board has them.
 - An outcome other than 0 is shown in words for 5 s at most. The next touch only closes it, except for Stop.
@@ -347,7 +361,8 @@ are in `crates/screen/src/words.rs` in this order, the most important one first:
 | 1, milk container              | Milchbehälter jetzt reinigen                             |
 | 1, brew unit                   | Brühgruppe herausnehmen, mit Wasser spülen und wieder einsetzen |
 | 1, others                      | Bereit für den nächsten Schritt                          |
-| 2, descaling and first filling | Wassertank ausspülen und mit frischem Wasser füllen      |
+| 2, descaling                   | Gefäß leeren und wieder unterstellen. Wassertank ausspülen und mit frischem Wasser füllen. After the first rinse of a machine with a filter it also tells to insert the filter |
+| 2, first filling               | Wassertank ausspülen und mit frischem Wasser füllen      |
 | 2, filter                      | Wassertank füllen                                        |
 | 2, others                      | Wassertank füllen, dann geht es weiter, without a key    |
 | 3                              | Wassertank leeren und wieder einsetzen                   |
@@ -368,7 +383,7 @@ are in `crates/screen/src/words.rs` in this order, the most important one first:
 | ------------------- | --------------------------------------------------------------------------------- |
 | Rinse               | Ein Gefäß unterstellen                                                            |
 | Milk container      | Regler des Milchbehälters auf Clean drehen und ein Gefäß unterstellen             |
-| Descaling           | Entkalker und Wasser in den Tank füllen, Wasserauslauf einsetzen und ein Gefäß mit 2 l unterstellen |
+| Descaling           | 100 ml Entkalker und 1 l Wasser in den Tank füllen, Wasserauslauf einsetzen und ein Gefäß mit 2 l unterstellen. With a filter first Wasserfilter herausnehmen |
 | Filter              | Filter in den Tank setzen, Wasserauslauf einsetzen und ein Gefäß unterstellen     |
 | Emptying            | Wasserauslauf einsetzen und ein Gefäß unterstellen                                |
 | Brew unit           | Die Maschine fährt die Brühgruppe so, dass sie herausgenommen werden kann         |

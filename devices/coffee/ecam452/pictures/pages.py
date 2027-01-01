@@ -2,7 +2,6 @@
 
 import sys, folders
 from pg import *
-import demo
 
 
 # --- drinks
@@ -650,8 +649,6 @@ PAGES = [
     ('10-recipe', lambda: recipe(changed=1, strength=3), -1),
     ('11-recipe-tea', recipe_tea, -1),
     ('12-recipe-pot', pot, -1),
-    ('13-making', lambda: demo.still('mid'), -1),
-    ('14-finished', lambda: demo.still('end'), -1),
     ('15-grinding', lambda: film('6-mahlen', 2), -1),
     ('16-heating', lambda: film('7-aufheizen', 3), -1),
     ('17-hot-water', lambda: film('3-heisswasser', 2), -1),

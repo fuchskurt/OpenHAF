@@ -109,7 +109,7 @@ that gets the tag 0 says Hello. The power board forgets the Hello of a display b
 | 0     | [Function](#functions)                                                                        |
 | 1     | Number of the [drink](#drinks) that runs, else 0                                              |
 | 2     | Step                                                                                          |
-| 3     | Progress in percent                                                                           |
+| 3     | Progress in percent. In the descaling 50 is the end of the solution                           |
 | 4     | Question                                                                                      |
 | 5     | Accessory: 0 none, 1 water spout, 2 hot milk, 4 hot milk in the cleaning position, 5 not recognised, 6 cold milk, 7 cold milk in the cleaning position |
 | 6     | Switches: tank in place, grounds container in place, water low, tank full, brew unit home, brew unit pressed |
@@ -123,6 +123,7 @@ that gets the tag 0 says Hello. The power board forgets the Hello of a display b
 | 33–38 | Coffee in ml, milk in 0.1 s and water in ml of this drink. They stay until the next one starts |
 | 39–42 | Damaged blocks of the display board and damaged packets of the radio module since the start, both wrapping |
 | 43    | How often the hopper was filled up at the display since the start, wrapping                  |
+| 44–49 | Coffee in ml, milk in 0.1 s and water in ml that the drink that runs gets, 0 for what it does not have. A power board before 0.4.0 does not send them |
 
 Bits begin with the lowest one, and words have two bytes. A later version may add bytes at the end.
 

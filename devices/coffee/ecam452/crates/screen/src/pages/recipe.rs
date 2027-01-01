@@ -52,7 +52,7 @@ pub fn draw(look: &Look, drink: Drink, client: &Client, scene: &mut Scene) {
             scene.picture(Layer { alpha: u8::MAX, frame: 0, paint, part, place: [left, top], window: None });
         }
     }
-    head(words::drink(drink).tell(language), scene);
+    head(words::full(drink, language).as_str(), scene);
     let star = Area::ALL.lines(0, 52).right(64);
     let colour = scene.small(star, star, Action::Favour, Colour::AMBER);
     scene.sign(star, if drinks::favourites(client).contains(drink) { Sign::Star } else { Sign::StarEmpty }, colour);

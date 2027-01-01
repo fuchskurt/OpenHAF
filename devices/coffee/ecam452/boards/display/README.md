@@ -7,7 +7,7 @@ Programs of the display board, which its [starter](../display-start/README.md) b
 | Module          | Contents                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------- |
 | `board/areas`   | Areas of the MPU and the caches                                                             |
-| `board/clocks`  | 64 MHz, and 280 MHz for the surface                                                         |
+| `board/clocks`  | 64 MHz, and 272 MHz for the surface                                                         |
 | `board/flash`   | Erasing and writing of the external flash                                                   |
 | `board/heat`    | Temperature of the chip                                                                     |
 | `board/lamps`   | Backlight, lights of the keys, and the buzzer of the firmware                               |

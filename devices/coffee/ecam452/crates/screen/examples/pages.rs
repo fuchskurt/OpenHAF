@@ -1,4 +1,5 @@
-//! Draws each page of the display into a PNG: `pages <folder>`.
+//! Draws each page of the display into a PNG, or the pictures of a demo film:
+//! `pages <folder> [flash.bin [film]]`.
 #![expect(clippy::non_ascii_literal, reason = "the display shows German texts")]
 #![feature(const_trait_impl, integer_casts)]
 
@@ -138,6 +139,9 @@ const ALARMS: [Alarm; 17] = [
     Alarm::Module,
 ];
 
+/// Time in ms from one picture of the demo film to the next one.
+const FRAME: u32 = 50;
+
 /// Columns of a strip.
 const STRIP: u16 = 48;
 
@@ -161,6 +165,8 @@ struct Player {
     album:  Option<&'static Album<'static>>,
     /// Client.
     client: Client,
+    /// Number of the next picture of the demo film, `None` for single pages.
+    film:   Option<u32>,
     /// Folder of the pictures.
     folder: PathBuf,
     /// Time.
@@ -183,7 +189,7 @@ impl Player {
                 let order = key.map(|own| Order { key: own, recipe: own.drink.given(own.size) });
                 order.map_or_else(Vec::new, |own| [vec![Outcome::Done.code()], own.bytes().to_vec()].concat())
             },
-            8 => vec![Outcome::Accessory.code()],
+            8 if self.film.is_none() => vec![Outcome::Accessory.code()],
             0 | 0xC2 => return message(STATE, 1, &self.state.bytes()),
             _ => vec![Outcome::Done.code()],
         };
@@ -192,7 +198,14 @@ impl Player {
 
     /// Let the time pass with blocks of the power board.
     fn run(&mut self, millis: u32) {
-        for _ in (0..millis).step_by(10) {
+        for time in (0..millis).step_by(10) {
+            if let Some(number) = self.film
+                && time.is_multiple_of(FRAME)
+            {
+                self.screen.draw(self.now, &self.client, &mut self.scene);
+                self.film = number.checked_add(1);
+                assert!(self.save(&format!("{number:04}")).is_ok(), "the folder takes a picture");
+            }
             self.now = self.now.after(10);
             let request = self.client.next(self.now);
             let answer = self.answer(&request);
@@ -302,6 +315,55 @@ fn alarms(all: &[Alarm]) -> Alarms {
     alarms
 }
 
+/// Play the demo film: standby, switching on, a latte macchiato, and the cold
+/// drinks.
+fn draw_demo(player: &mut Player, ready: State, language: Language) {
+    player.state = State { function: Function::Standby, ..ready };
+    player.run(1_500);
+    send_tiles(player, language);
+    player.film = Some(0);
+    player.run(2_000);
+    for boiler in (400..=1_000_u16).step_by(60) {
+        let measures = Measures { boiler, ..ready.measures };
+        player.state = State { function: Function::SwitchOn, measures, step: Step::Heat, ..ready };
+        player.run(150);
+    }
+    player.state = ready;
+    player.run(1_500);
+    player.touch(Touch::Swipe([330, 150], [190, 150], 1_500));
+    player.touch(Touch::Tap(240, 150));
+    player.run(1_200);
+    player.touch(Touch::Tap(120, 280));
+    let ordered = [60, 320, 0];
+    let making = State { drink: Drink::new(9), function: Function::Drink, ..ready };
+    let pour = |step: Step, coffee: u16, milk: u16| {
+        let measures = Measures { coffee, milk, ordered, ..ready.measures };
+        State { measures, step, ..making }
+    };
+    let poured = [
+        (Step::Milk, 50_u16, [0, 0], [0, 320]),
+        (Step::Grind, 14, [0, 0], [320, 320]),
+        (Step::Brew, 33, [0, 60], [320, 320]),
+        (Step::Finish, 8, [60, 60], [320, 320]),
+        (Step::More, 25, [60, 60], [320, 320]),
+    ];
+    for (step, length, coffee, milk) in poured {
+        for part in 0..length {
+            let [own_coffee, own_milk] = [coffee, milk].map(|[begin, end]: [u16; 2]| {
+                let way = end.saturating_sub(begin).saturating_mul(part).checked_div(length).unwrap_or_default();
+                begin.saturating_add(way)
+            });
+            player.state = pour(step, own_coffee, own_milk);
+            player.run(100);
+        }
+    }
+    player.state = ready;
+    player.run(1_000);
+    player.touch(Touch::Key(Key::Cold));
+    player.run(500);
+    player.touch(Touch::Swipe([330, 150], [190, 150], 1_500));
+}
+
 /// Show the alarms.
 fn draw_alarms(player: &mut Player, ready: State) -> Done {
     player.show("50-alarm", State { alarms: alarms(&[Alarm::GroundsFull]), ..ready })?;
@@ -330,7 +392,7 @@ fn draw_others(player: &mut Player) -> Done {
     let _is_known = player.client.receive(player.now, &message(1 | ANSWER, hello.tag(), &old.bytes()));
     player.screen.draw(player.now, &player.client, &mut player.scene);
     player.save("93-other-version")?;
-    player.client.miss_panel();
+    player.client.take_panel(false);
     player.screen.draw(player.now, &player.client, &mut player.scene);
     player.save("94-touch-panel")
 }
@@ -391,7 +453,8 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
 
 /// Draw the pages.
 fn main() -> Done {
-    let usage = "pages <folder> [flash.bin]";
+    let usage = "pages <folder> [flash.bin [film]]";
+    let is_film = env::args_os().nth(3).is_some();
     let folder = PathBuf::from(env::args_os().nth(1).ok_or(usage)?);
     let album = match env::args_os().nth(2) {
         None => None,
@@ -402,13 +465,13 @@ fn main() -> Done {
         },
     };
     for (name, language) in [("de", Language::German), ("en", Language::English)] {
-        draw_all(folder.join(name), language, album)?;
+        draw_all(folder.join(name), language, album, is_film)?;
     }
     Ok(())
 }
 
-/// Draw all pages in a `language` into a `folder`.
-fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'static>>) -> Done {
+/// Draw all pages in a `language` into a `folder`, or only the demo film.
+fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'static>>, is_film: bool) -> Done {
     create_dir_all(&folder)?;
     let now = Millis::new(1_000);
     let measures = Measures {
@@ -434,7 +497,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
         ..State::default()
     };
     let mut client = Client::new([0, 4, 0]);
-    client.find_panel();
+    client.take_panel(true);
     client.tell(Vitals {
         frame:      Some(92),
         heat:       Some(61),
@@ -445,12 +508,16 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
     });
     let mut screen = Screen::new(now);
     screen.open(album);
-    let mut player = Player { album, client, folder, now, scene: Box::default(), screen, state: ready };
+    let mut player = Player { album, client, film: None, folder, now, scene: Box::default(), screen, state: ready };
     player.screen.draw(now, &player.client, &mut player.scene);
     player.save("01-connecting")?;
     player.run(200);
     send_values(&mut player, language);
     player.run(200);
+    if is_film {
+        draw_demo(&mut player, ready, language);
+        return Ok(());
+    }
     for (touch, name) in TOUR {
         player.touch(touch);
         if !name.is_empty() {
@@ -461,7 +528,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
     draw_hands(&mut player, ready)?;
     draw_alarms(&mut player, ready)?;
     draw_programs(&mut player, ready)?;
-    draw_updates(&mut player, ready)?;
+    draw_updates(&mut player, ready, language)?;
     draw_others(&mut player)
 }
 
@@ -479,7 +546,8 @@ fn draw_films(player: &mut Player, ready: State) -> Done {
             Extra::Water => (0, u16::from(recipe.extra).saturating_mul(5)),
         };
         let whole = [(Step::Brew, u16::from(recipe.coffee)), (Step::Milk, milk), (Step::Water, water)];
-        let mut state = State { drink: Some(drink), function: Function::Drink, step: Step::Grind, ..ready };
+        let measures = Measures { ordered: whole.map(|(_, amount)| amount), ..ready.measures };
+        let mut state = State { drink: Some(drink), function: Function::Drink, measures, step: Step::Grind, ..ready };
         player.show(&format!("film-{name}-0"), state)?;
         let order: [usize; 3] = if drink.is_coffee_first() { [0, 2, 1] } else { [1, 0, 2] };
         for (count, (step, most)) in (1_u8..).zip(order.into_iter().filter_map(|place| whole.get(place).copied())) {
@@ -505,7 +573,10 @@ fn draw_films(player: &mut Player, ready: State) -> Done {
             }
         }
         player.show(&format!("film-{name}-4"), State { step: Step::Finish, ..state })?;
-        player.show(&format!("film-{name}-5"), State { step: Step::More, ..state })?;
+        player.show("", State { step: Step::More, ..state })?;
+        // The last drops have to land.
+        player.run(1_500);
+        player.save(&format!("film-{name}-5"))?;
         player.show("", ready)?;
     }
     Ok(())
@@ -552,7 +623,7 @@ fn draw_hands(player: &mut Player, ready: State) -> Done {
 }
 
 /// Show the updates and the tiles.
-fn draw_updates(player: &mut Player, ready: State) -> Done {
+fn draw_updates(player: &mut Player, ready: State, language: Language) -> Done {
     let entry = |stage: u8, percent: u8| [stage, percent, 0, 3, 0, 0, 4, 0];
     for (name, place, own) in [
         ("95-update-announced", 1_u8, entry(2, 0)),
@@ -571,25 +642,41 @@ fn draw_updates(player: &mut Player, ready: State) -> Done {
     player.state = State { function: Function::Standby, ..ready };
     player.talk(&[0xF6, 1, 0, 1, 0xCE, 1, 4, 1, 1]);
     player.show("99-standby-time", player.state)?;
-    for (place, touch, flags, symbol, name, value, unit) in [
+    send_tiles(player, language);
+    player.show("99-standby-tiles", player.state)?;
+    player.touch(Touch::Tap(360, 170));
+    player.save("99-standby-question")
+}
+
+/// Send the time and the tiles of Home Assistant.
+fn send_tiles(player: &mut Player, language: Language) {
+    // What the radio module sends for these entities.
+    let german = [
         (0, 1, 1, 0, "Wohnzimmer", "on", ""),
         (1, 0, 0, 4, "Außen", "4,2", "°C"),
         (2, 0, 0, 6, "Waschmaschine", "23", "min"),
         (3, 2, 0, 1, "Steckdose Werkstatt", "off", ""),
-        (4, 0, 3, 2, "Fenster Bad", "on", ""),
+        (4, 0, 3, 2, "Fenster Bad", "offen", ""),
         (5, 1, 0, 7, "Abend", "Szene", ""),
-    ] {
+    ];
+    let english = [
+        (0, 1, 1, 0, "Living room", "on", ""),
+        (1, 0, 0, 4, "Outside", "4.2", "°C"),
+        (2, 0, 0, 6, "Washing machine", "23", "min"),
+        (3, 2, 0, 1, "Workshop socket", "off", ""),
+        (4, 0, 3, 2, "Bathroom window", "open", ""),
+        (5, 1, 0, 7, "Evening", "Scene", ""),
+    ];
+    let tiles = if language == Language::German { german } else { english };
+    for (place, touch, flags, symbol, name, value, unit) in tiles {
         let mut content = vec![0xF6, 2, place, touch, flags, symbol];
         for text in [name, value, unit] {
-            content.push(u8::try_from(text.len())?);
+            content.push(text.len().saturating_cast());
             content.extend(text.bytes());
         }
         player.talk(&content);
     }
     player.talk(&[0xF6, 1, 0, 1, 0xCE, 1, 4, 1, 1]);
-    player.show("99-standby-tiles", player.state)?;
-    player.touch(Touch::Tap(360, 170));
-    player.save("99-standby-question")
 }
 
 /// Send settings and counters.
@@ -614,7 +701,7 @@ fn send_values(player: &mut Player, language: Language) {
             comfort: Comfort { language, ..Comfort::default() },
             ..Choices::default()
         }),
-        Setting::User(first, User { favourites, name: name("Jürgen") }),
+        Setting::User(first, User { favourites, ..User::default() }),
         Setting::User(second, User { favourites, name: name("Großmütterchen") }),
         Setting::User(third, User::default()),
         Setting::User(fourth, User::default()),

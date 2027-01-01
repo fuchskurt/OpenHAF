@@ -25,6 +25,7 @@ use ecam452_display_chip::{
     flash::{Flash, release},
     mark,
     supply,
+    version,
 };
 use embassy_stm32::pac::RCC;
 use static_cell::StaticCell;
@@ -61,11 +62,13 @@ fn is_startable(program: &[[u8; 4]], length: u32) -> bool {
         && !first.is_multiple_of(2)
 }
 
-/// Copy the surface, `None` without a whole one.
+/// Copy the surface, `None` without a whole one. It has to have the version of
+/// the starter, so that each update of the display brings a program of its own.
 fn copy(room: &mut [[u8; 4]], code: &mut [[u8; 4]], checker: &mut Checker) -> Option<()> {
     let mut flash = Flash::open(1)?;
     flash.read(0, room)?;
-    let entry = Index::read(room.as_flattened().as_array()?, checker)?.find(Part::PROGRAM)?;
+    let index = Index::read(room.as_flattened().as_array()?, checker)?;
+    let entry = index.find(Part::PROGRAM).filter(|_| version::read() == Some(index.version()))?;
     let length = entry.length.saturating_cast::<usize>();
     let used = code.get_mut(..length.div_ceil(4)).filter(|_| entry.format == Format::Program)?;
     flash.read(entry.place, used)?;

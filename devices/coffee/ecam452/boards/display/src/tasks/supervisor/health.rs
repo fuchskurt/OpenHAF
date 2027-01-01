@@ -12,8 +12,9 @@ use ecam_model::time::Millis;
 use ecam_screen::client::Vitals;
 use ecam452_display_chip::mark;
 
-/// Temperature in °C from which on the chip gets a slower clock.
-const HOT: i16 = 95;
+/// Temperature in °C from which on the chip gets a slower clock. It takes
+/// 105 °C, and the sensor can show 7 °C too little.
+const HOT: i16 = 90;
 
 /// Time in ms between two looks at the temperature.
 const PAUSE: u32 = 10_000;

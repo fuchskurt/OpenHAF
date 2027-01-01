@@ -114,7 +114,7 @@ pub struct Vitals {
     pub frame:      Option<u16>,
     /// Temperature of the chip in °C, `None` if it is not measured.
     pub heat:       Option<u8>,
-    /// Whether 280 MHz need the plug to be pulled once.
+    /// Whether 272 MHz need the plug to be pulled once.
     pub needs_plug: bool,
     /// Version of the pictures, `None` without whole ones.
     pub pictures:   Option<[u8; 3]>,
@@ -179,12 +179,13 @@ pub struct Client {
     panel:        Panel,
     /// Version of the power board.
     peer:         Peer,
-    /// Press of a tile that the radio module has not taken.
-    #[cfg(feature = "surface")]
-    push:         Option<Push>,
     /// Number of the last press.
     #[cfg(feature = "surface")]
     pushed:       NonZeroU8,
+    /// Presses of tiles that the radio module has not taken, the first one
+    /// first, and at most one for each tile.
+    #[cfg(feature = "surface")]
+    pushes:       [Option<Push>; TILES],
     /// Recipe that the power board has.
     recipe:       Option<Order>,
     /// When the display restarts with new pictures.
@@ -229,16 +230,15 @@ impl Client {
         self.waiting = [second, third, fourth, None];
     }
 
-    /// Tell that the touch panel works. Before that there is no Hello, and the
-    /// power board starts nothing.
-    #[inline]
-    pub const fn find_panel(&mut self) { self.panel = Panel::Found; }
-
     /// Answer a Look after which the press `taken` is done.
     #[cfg(feature = "surface")]
     fn glance(&mut self, now: Millis, taken: u8) -> Glance {
-        self.push = self.push.filter(|own| own.press.number.get() != taken);
-        Glance { has_tiles: self.has_tiles(now), press: self.push.map(|own| own.press), ..self.plain_glance() }
+        if self.pushes[0].is_some_and(|own| own.press.number.get() == taken) {
+            let [_, second, third, fourth, fifth, sixth] = self.pushes;
+            self.pushes = [second, third, fourth, fifth, sixth, None];
+        }
+        let press = self.pushes[0].map(|own| own.press);
+        Glance { has_tiles: self.has_tiles(now), press, ..self.plain_glance() }
     }
 
     /// Say Hello again, and forget what the power board has sent.
@@ -253,6 +253,9 @@ impl Client {
         self.store.clear();
         self.waiting = [None; ROOM];
     }
+
+    /// Whether the tank has a water filter.
+    pub(crate) fn has_filter(&self) -> bool { self.store.switches().is_some_and(|own| own.has_filter) }
 
     /// Whether the tiles can be shown: the machine is in standby, and Home
     /// Assistant is there.
@@ -299,10 +302,6 @@ impl Client {
     #[cfg(feature = "surface")]
     pub(crate) fn known(&self, key: Key) -> Option<Order> { self.recipe.filter(|own| own.key == key) }
 
-    /// Tell that the touch panel does not answer.
-    #[inline]
-    pub const fn miss_panel(&mut self) { self.panel = Panel::Broken; }
-
     /// Create the client of a firmware with this `version`.
     #[inline]
     #[must_use = "the client is only made"]
@@ -320,9 +319,9 @@ impl Client {
             panel: Panel::Sought,
             peer: Peer::Unknown,
             #[cfg(feature = "surface")]
-            push: None,
-            #[cfg(feature = "surface")]
             pushed: NonZeroU8::MIN,
+            #[cfg(feature = "surface")]
+            pushes: [None; TILES],
             recipe: None,
             renewal: Renewal::None,
             resident: Resident::new(version),
@@ -410,9 +409,13 @@ impl Client {
     /// Press a tile.
     #[cfg(feature = "surface")]
     pub(crate) fn push(&mut self, now: Millis, place: Place) {
-        let last = self.push.map_or(self.pushed, |own| own.press.number);
-        self.pushed = last.checked_add(1).unwrap_or(NonZeroU8::MIN);
-        self.push = Some(Push { press: Press { number: self.pushed, place }, since: now });
+        if self.pushes.iter().flatten().any(|own| own.press.place == place) {
+            return;
+        }
+        self.pushed = self.pushed.checked_add(1).unwrap_or(NonZeroU8::MIN);
+        if let Some(free) = self.pushes.iter_mut().find(|own| own.is_none()) {
+            *free = Some(Push { press: Press { number: self.pushed, place }, since: now });
+        }
     }
 
     /// Take the `message` of a valid block. Returns whether the pages can have
@@ -503,11 +506,19 @@ impl Client {
     /// Get how the last request or press has failed, once.
     #[cfg(feature = "surface")]
     pub(crate) fn take_failure(&mut self, now: Millis) -> Option<Failure> {
-        if self.push.is_some_and(|own| now >= own.since.after(PRESS)) {
-            self.push = None;
+        if self.pushes.iter().flatten().any(|own| now >= own.since.after(PRESS)) {
+            // Nobody takes the later ones either.
+            self.pushes = [None; TILES];
             return Some(Failure::Press);
         }
         self.failure.take()
+    }
+
+    /// Take whether the touch panel works. Before that there is no Hello, and
+    /// the power board starts nothing.
+    #[inline]
+    pub const fn take_panel(&mut self, is_found: bool) {
+        self.panel = if is_found { Panel::Found } else { Panel::Broken };
     }
 
     /// Take the state, and say Hello if the power board knows none.

@@ -11,10 +11,10 @@ const LDO: u32 = 2;
 const LOOKS: u32 = 50_000;
 
 /// Choose the supply, and wait until it is right. Returns whether it is the LDO
-/// alone, without which there are no 280 MHz. A register that is locked with
+/// alone, without which there are no 272 MHz. A register that is locked with
 /// another one keeps it until the supply is lost.
 #[inline]
-#[must_use = "280 MHz need this supply"]
+#[must_use = "272 MHz need this supply"]
 pub fn set_up() -> bool {
     PWR.cr3().modify(|supply| {
         supply.set_bypass(false);

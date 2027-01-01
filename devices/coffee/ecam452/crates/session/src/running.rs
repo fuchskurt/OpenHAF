@@ -39,7 +39,7 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::Millilitres,
-    view::{Alarm, Function, Question, Step as Shown, Warmth},
+    view::{Alarm, Amounts, Function, Question, Step as Shown, Warmth},
 };
 
 /// Thickness in encoder edges from which a low flow means too fine coffee.
@@ -224,17 +224,6 @@ enum After {
     Refill,
     /// Repair after this fault.
     Repair(Fault),
-}
-
-/// Amounts for the user.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Amounts {
-    /// Coffee.
-    pub coffee: Millilitres,
-    /// Milk time in tenths of a second.
-    pub milk:   u16,
-    /// Hot water.
-    pub water:  Millilitres,
 }
 
 /// Jobs of the current step.
@@ -1314,13 +1303,9 @@ impl Running {
                 let share = u32::from(context.pumped.get()).saturating_mul(100);
                 share.checked_div(filter::VOLUME.get().into()).unwrap_or(100).min(100).saturating_cast()
             },
-            Step::Cleaning(_)
-            | Step::Descale(_)
-            | Step::Empty(_)
-            | Step::Exercise(_)
-            | Step::Fill(_)
-            | Step::Refill(_)
-            | Step::Repair(_) => 0,
+            Step::Cleaning(step) => step.percent(self.age(now)),
+            Step::Descale(step) => step.percent(),
+            Step::Empty(_) | Step::Exercise(_) | Step::Fill(_) | Step::Refill(_) | Step::Repair(_) => 0,
         };
         let is_over = self.context.is_disposing || self.is_exhausted && !self.is_waiting();
         match self.program {

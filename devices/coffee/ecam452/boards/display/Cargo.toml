@@ -21,7 +21,7 @@ ecam-display.workspace = true
 ecam-messages.workspace = true
 ecam-model.workspace = true
 ecam-screen.workspace = true
-embassy-executor = { workspace = true, features = ["executor-thread", "platform-cortex-m"] }
+embassy-executor = { workspace = true, features = ["executor-interrupt", "executor-thread", "platform-cortex-m", "unsafe-assume-single-core"] }
 embassy-futures.workspace = true
 embassy-stm32 = { workspace = true, features = ["rt", "stm32h7b0vb", "time-driver-tim5", "unstable-pac"] }
 embassy-sync.workspace = true

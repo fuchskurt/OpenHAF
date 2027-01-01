@@ -5,7 +5,7 @@ use crate::{
     client::Client,
     face::Face,
     scene::{Area, Scene, Shape},
-    screen::Screen,
+    screen::{Look, Screen},
     tone::Tone,
     topic::Topic,
     touch::Event,
@@ -121,7 +121,7 @@ impl Bench {
     fn new() -> Self {
         let now = Millis::new(1_000);
         let (mut client, screen) = (Client::new([1, 2, 3]), Screen::new(now));
-        client.find_panel();
+        client.take_panel(true);
         let mut bench = Self {
             client,
             heard: Vec::new(),
@@ -566,6 +566,17 @@ fn tones_tell_what_happens() {
     bench.take(&Setting::Switches(Switches::default()));
     bench.tap(Action::Back);
     assert_eq!(bench.screen.take_tone(&bench.client), None, "turned off");
+    bench.show(usual);
+    bench.show(State { alarms, ..usual });
+    let alarm = bench.screen.take_tone(&bench.client);
+    assert_eq!(alarm.map(|own| (own.tone, own.is_soft)), Some((Tone::Alarm, false)), "an alarm is always loud");
+    #[cfg(feature = "surface")]
+    {
+        bench.go(Page::Sounds);
+        bench.run(700);
+        bench.tap(Action::Play(Tone::Ready));
+        assert_eq!(bench.screen.take_tone(&bench.client).map(|own| own.tone), Some(Tone::Ready), "tried by the user");
+    }
 }
 
 #[test]
@@ -775,10 +786,17 @@ fn a_question_names_what_is_missing() {
         (Question::Refresh, all(Function::SwitchOn, &[], (true, true, true)), "Wassertank f\u{fc}llen", false),
         (Question::Refresh, all(Function::SwitchOn, &[Alarm::GroundsFull], there), "leeren", false),
     ] {
-        let (found_words, answer) = words::question(question, &state);
+        let (found_words, answer) = words::question(question, &state, false);
         let found = found_words.tell(Language::German);
         assert!(found.contains(text), "{question:?} in {:?}: {found}", state.function);
         assert_eq!(answer.is_some(), is_confirmed, "{found}");
+    }
+    for (progress, has_filter, is_due) in [(50, true, false), (76, true, true), (76, false, false)] {
+        let state = State { progress, ..all(Function::Descaling, &[], there) };
+        let (text, _) = words::question(Question::FillTank, &state, has_filter);
+        let own = text.tell(Language::German);
+        assert!(own.contains("Gef\u{e4}\u{df} leeren"), "the vessel holds only one tank");
+        assert_eq!(own.contains("Wasserfilter einsetzen"), is_due, "{progress}, {has_filter}");
     }
     let mut bench = Bench::new();
     bench.show(State { question: Some(Question::Refresh), ..all(Function::SwitchOn, &[], (true, true, true)) });
@@ -800,6 +818,11 @@ fn new_beans_get_a_name_first_and_are_used() {
     bench.tap(Action::Name);
     let active = |own: &Bench| own.client.store().choices()?.beans;
     assert_eq!((bench.screen.look.page, active(&bench)), (Page::Blend(place), Some(place)), "they are active");
+    bench.tap(Action::Go(Page::Discard(place)));
+    bench.check("the question");
+    bench.tap(Action::Back);
+    assert_eq!(bench.screen.look.page, Page::Blend(place), "nothing is deleted without an answer");
+    bench.tap(Action::Go(Page::Discard(place)));
     bench.tap(Action::Delete(place));
     assert_eq!(bench.heard.last(), Some(&Request::Set(Setting::Beans(place, Beans::default()))), "the place is free");
     assert_eq!(bench.screen.look.page, Page::Beans, "back to the choice");
@@ -922,6 +945,113 @@ fn a_test_espresso_ends_with_an_advice() {
 
 #[test]
 #[cfg(feature = "surface")]
+fn a_test_espresso_belongs_to_its_page_and_to_its_drink() {
+    use crate::screen::Tasting;
+
+    let places = [0, 1].map(|number| Level::new(number).unwrap_or_default());
+    let begin = |outcome: Outcome| {
+        let mut bench = Bench::new();
+        for place in places {
+            bench.take(&Setting::Beans(place, Beans { name: Name::new("A").unwrap_or_default(), ..Beans::default() }));
+        }
+        bench.go(Page::Test(places[0]));
+        bench.run(750);
+        bench.outcome = outcome;
+        bench.tap(Action::Test(places[0]));
+        bench
+    };
+    let mut refused = begin(Outcome::Water);
+    refused.run(5_000);
+    assert_eq!(refused.screen.look.tasting, Tasting::None, "the power board has refused it");
+    brew(&mut refused, 25_000);
+    assert_eq!(refused.screen.look.tasting, Tasting::None, "another espresso");
+    refused.run(61_000);
+    assert_eq!(refused.screen.look.page, Page::Drinks, "the drinks come back");
+
+    let mut pressed = begin(Outcome::Done);
+    pressed.show(State { drink: Drink::new(1), function: Function::Drink, step: Step::Brew, ..ready() });
+    pressed.screen.touch(pressed.now, Event::Key(Key::Hot), &pressed.scene, &mut pressed.client);
+    brew(&mut pressed, 25_000);
+    assert_eq!(pressed.screen.look.page, Page::Test(places[0]), "a key does not disturb it");
+    assert!(matches!(pressed.screen.look.tasting, Tasting::Asked(_)), "the question for the taste");
+    pressed.screen.touch(pressed.now, Event::Key(Key::Hot), &pressed.scene, &mut pressed.client);
+    pressed.go(Page::Test(places[1]));
+    assert_eq!(pressed.screen.look.tasting, Tasting::None, "other beans do not get its time");
+}
+
+#[test]
+fn a_finger_that_trembles_still_answers() {
+    for state in [
+        State { drink: Drink::new(8), function: Function::Drink, question: Some(Question::PlaceCup), ..ready() },
+        State { function: Function::Rinse, question: Some(Question::TakeCup), ..ready() },
+    ] {
+        let mut bench = Bench::new();
+        bench.show(state);
+        bench.run(1_000);
+        let [x, y] = bench.place(Action::Act(Act::Confirm)).map(|own| own.strict_add(20));
+        for event in [Event::Finger([x, y]), Event::Finger([x.strict_add(16), y]), Event::Gone] {
+            bench.screen.touch(bench.now, event, &bench.scene, &mut bench.client);
+            bench.run(20);
+        }
+        assert_eq!(bench.heard, [Request::Act(Act::Confirm)], "no hidden page moves");
+        assert_eq!(bench.screen.look.at, 0_i32, "and the drinks stay");
+    }
+}
+
+#[test]
+fn a_page_for_work_at_the_machine_waits_longer() {
+    for (page, is_there) in
+        [(Page::Ask(Function::Descaling), true), (Page::Ask(Function::Restore), false), (Page::Menu, false)]
+    {
+        let mut bench = Bench::new();
+        bench.go(page);
+        bench.run(61_000);
+        assert_eq!(bench.screen.look.page == page, is_there, "{page:?}");
+        bench.run(540_000);
+        assert_eq!(bench.screen.look.page, Page::Drinks, "{page:?}: after 10 minutes");
+    }
+}
+
+#[test]
+fn the_amounts_are_those_that_the_power_board_makes() {
+    let state = |ordered: [u16; 3]| State {
+        drink: Drink::new(1),
+        function: Function::Drink,
+        measures: Measures { ordered, ..Measures::default() },
+        ..ready()
+    };
+    assert_eq!(Look::recipe(&state([60, 0, 0])), [60, 0, 0], "a recipe of a profile");
+    assert_eq!(Look::recipe(&state([0; 3])), [40, 0, 0], "a power board that does not tell it");
+}
+
+#[test]
+#[cfg(feature = "surface")]
+fn a_list_keeps_the_distance_of_its_lines() {
+    use crate::pages;
+
+    let mut bench = Bench::new();
+    let mut alarms = Alarms::default();
+    for alarm in [Alarm::BrewUnit, Alarm::BeansEmpty, Alarm::MilkDirty, Alarm::Descale, Alarm::Filter] {
+        alarms.set(alarm, true);
+    }
+    bench.show(State { alarms, ..ready() });
+    bench.go(Page::Alarms);
+    let most = pages::reach(&bench.screen.look, &bench.client).most;
+    for at in 0_i32..=most.into() {
+        bench.screen.look.at = at;
+        bench.screen.draw(bench.now.after(1_000), &bench.client, &mut bench.scene);
+        let areas = bench
+            .scene
+            .shapes()
+            .iter()
+            .filter_map(|shape| if let Shape::Fill(area, _) = *shape { Some(area) } else { None });
+        let lines: Vec<_> = areas.filter(|own| own.height == 1 && own.width == 444).map(|own| own.y).collect();
+        assert!(lines.is_sorted_by(|one, next| next.strict_sub(*one) == 86), "{lines:?} at {at}");
+    }
+}
+
+#[test]
+#[cfg(feature = "surface")]
 fn a_touch_of_a_moving_page_only_stops_it() {
     let mut bench = Bench::new();
     bench.screen.look.is_single = true;
@@ -956,6 +1086,12 @@ fn without_an_answer_60_pictures_go_away() {
     bench.run(1_000);
     assert!(!bench.screen.is_quick(&bench.client) && bench.heard.is_empty(), "back to the usual ones");
     assert_eq!(bench.screen.look.page, Page::Topic(Topic::Rate), "and to its page");
+    bench.tap(Action::Pick(Topic::Rate, 1));
+    bench.screen.touch(bench.now, Event::Key(Key::Hot), &bench.scene, &mut bench.client);
+    bench.run(1_000);
+    assert!(!bench.screen.is_quick(&bench.client), "another page ends the trial");
+    bench.run(16_000);
+    assert_eq!(bench.screen.look.page, Page::Drinks, "and stays");
 }
 
 #[test]

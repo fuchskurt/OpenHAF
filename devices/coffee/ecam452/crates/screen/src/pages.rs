@@ -67,7 +67,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         return;
     }
     match state.function {
-        _ if state.question.is_some() => machine::question(look, now, state, scene),
+        _ if state.question.is_some() => machine::question(look, now, state, client, scene),
         Function::Ready => user(look, now, client, scene),
         Function::Standby if look.page != Page::Drinks => user(look, now, client, scene),
         Function::Standby => standby(now, client, scene),
@@ -164,6 +164,15 @@ const fn place(number: u16) -> Area {
     Area::ALL.narrowed(8).lines(44, 296).row(row, 2, 0).column(column, 3, GAP)
 }
 
+/// Whether the page that the user has chosen is shown, and nothing of the
+/// machine or of an update.
+pub fn is_shown(look: &Look, client: &Client) -> bool {
+    look.ended.is_none()
+        && client.state().is_some_and(|state| {
+            state.question.is_none() && matches!(state.function, Function::Ready | Function::Standby)
+        })
+}
+
 /// Get the room of the page, in which a finger moves it.
 pub fn reach(look: &Look, client: &Client) -> Reach {
     let is_off = client.state().is_none_or(|state| state.function == Function::Standby);
@@ -219,6 +228,7 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         Page::Beans => beans::choice(client, scene),
         Page::Blend(place) => beans::blend(look, place, client, scene),
         Page::Care => care::programs(client, scene),
+        Page::Discard(place) => beans::discard(place, client, scene),
         Page::Drinks => drinks::draw(look, now, client, scene),
         Page::Information => information::draw(look, client, scene),
         Page::Letters(_) => letters::draw(look, scene),

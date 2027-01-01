@@ -5,7 +5,7 @@ use ecam_model::{
     command::Recipe,
     observation::Accessory,
     units::{Milligrams, Millilitres},
-    view::Chamber,
+    view::{Amounts, Chamber},
 };
 
 /// Codes of the cold beverages.
@@ -59,6 +59,17 @@ pub struct Beverage {
 }
 
 impl Beverage {
+    /// Get what it gives to the cup.
+    pub fn amounts(&self) -> Amounts {
+        let recipe = &self.recipe;
+        self.parts().fold(Amounts::default(), |sum, part| match part {
+            Part::Coffee => Amounts { coffee: sum.coffee.saturating_add(recipe.coffee), ..sum },
+            Part::Dilution | Part::Water => Amounts { water: recipe.water, ..sum },
+            Part::Milk => Amounts { milk: recipe.milk, ..sum },
+            Part::PreRinse => sum,
+        })
+    }
+
     /// Get the way of brewing.
     pub const fn brewing(&self) -> Brewing {
         match self.code {

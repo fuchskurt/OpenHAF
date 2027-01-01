@@ -26,14 +26,14 @@ pub fn draw(look: &Look, client: &Client, scene: &mut Scene) {
     scene.within(list::VIEW);
     let mut number = 0_u16;
     for &topic in Topic::ALL {
-        if let Some(area) = list::line(number, list::LINE, look.at) {
+        if let Some(area) = list::line(number, list::LINE, look.at, scene) {
             let value = topic.chosen(client.store()).map(|own| topic.option(own, language));
             let text = value.as_ref().map_or("", |line| line.as_str());
             list::item(area, topic.name(), text, Action::Go(Page::Topic(topic)), scene);
         }
         number = number.saturating_add(1);
     }
-    if let Some(area) = list::line(number, list::LINE, look.at) {
+    if let Some(area) = list::line(number, list::LINE, look.at, scene) {
         list::item(area, words::function(Function::Restore), "", Action::Go(Page::Ask(Function::Restore)), scene);
     }
     list::finish(reach(), look.at, scene);

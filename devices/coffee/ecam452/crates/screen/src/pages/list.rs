@@ -27,14 +27,16 @@ pub fn reach(count: u16, height: u16) -> Reach {
 }
 
 /// Get the area of the line `number` with this `height`, if the list can be
-/// seen from `at` on there.
-pub fn line(number: u16, height: u16, at: i32) -> Option<Area> {
+/// seen from `at` on there. What is drawn next moves with a line whose begin is
+/// above the display, until [`finish`].
+pub fn line(number: u16, height: u16, at: i32, scene: &mut Scene) -> Option<Area> {
     let top = i32::from(number).saturating_mul(height.into()).saturating_sub(at).saturating_add(VIEW.y.into());
     let end = i32::from(VIEW.y).saturating_add(VIEW.height.into());
     let least = i32::from(VIEW.y).saturating_sub(height.into());
     if top <= least || top >= end || !cfg!(feature = "surface") && top.saturating_add(height.into()) > end {
         return None;
     }
+    scene.move_by([0, top.min(0_i32).saturating_cast()]);
     Some(Area { height, y: top.saturating_cast(), ..VIEW })
 }
 
@@ -80,6 +82,7 @@ pub fn change(area: Area, name: Words, text: &str, value: Value, scene: &mut Sce
 /// Hide what has moved out of the view, and show which part of a longer list it
 /// is.
 pub fn finish(reach: Reach, at: i32, scene: &mut Scene) {
+    scene.move_by([0; 2]);
     scene.within(Area::ALL);
     #[cfg(feature = "surface")]
     for (from, to) in [(0, VIEW.y), (VIEW.y.saturating_add(VIEW.height), Area::ALL.height)] {

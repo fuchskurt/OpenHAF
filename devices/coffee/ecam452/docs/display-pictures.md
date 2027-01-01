@@ -31,7 +31,7 @@ endian.
 | ----------------- | ----------------------------------------------------------- |
 | 0–3               | CRC-32/MPEG-2 of all bytes behind it, up to the last entry  |
 | 4–7               | `OHP1`                                                      |
-| 8–10              | Version                                                     |
+| 8–10              | Version. The [starter](display-firmware.md#start) takes the surface only with its own one |
 | 11                | 0                                                           |
 | 12, 13            | Number of entries                                           |
 | 14–31             | 0                                                           |

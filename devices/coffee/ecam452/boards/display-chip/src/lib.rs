@@ -17,4 +17,5 @@
 #[cfg(target_arch = "arm")] pub mod parts;
 #[cfg(target_arch = "arm")] pub mod pins;
 #[cfg(target_arch = "arm")] pub mod supply;
+#[cfg(target_arch = "arm")] pub mod version;
 #[cfg(target_arch = "arm")] pub mod watchdog;

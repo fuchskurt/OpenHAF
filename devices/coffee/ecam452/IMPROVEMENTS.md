@@ -35,7 +35,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Long coffee, rinse  | The pump works half of the time                       | 80 % of the time, 120 ml flow 14 to 24 s sooner                |
 | Steam after coffee  | Begins with a boiler that is too cool                 | As hot as without a coffee before                              |
 | **Operation**       |                                                       |                                                                |
-| Display             | Pictures of the maker                                 | Films of each drink with the measured level                    |
+| Display             | Pictures of the maker                                 | Films of 21 drinks with the measured level, the others fill a picture |
 | Drink keys          | Each key has its drinks                               | The same, and a second press shows all 50                      |
 | Beans               | —                                                     | Four beans with roast, test espresso and advice for the dial   |
 | Help with the care  | —                                                     | A film of each hand movement                                   |
@@ -68,6 +68,8 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - Switching off ends a descaling, like the power key. The next start goes on with it.
 - WLAN that is off in the settings is only told to the ESP32. Updates work all the same.
 - Remote control is a setting of the display.
+- An alarm sounds also if the tones are turned off.
+- The display tells the amount of descaler, and to empty the vessel before each rinse.
 - The display has German and English texts.
 - The pictures come over the network. Until they are there the display has plain pages with all functions.
 - The mains need 200 V to 265 V for the boiler.

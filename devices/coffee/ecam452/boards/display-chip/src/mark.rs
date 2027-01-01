@@ -13,6 +13,9 @@ pub const PLACE: usize = 0x240B_FFE0;
 #[inline]
 pub fn erase() { set([0; 2]); }
 
+/// Write the mark of `trial`, or erase it.
+fn keep(trial: Option<Trial>) { trial.map_or_else(erase, write); }
+
 /// Get the trial of this supply that began last.
 #[inline]
 #[must_use = "the trial is only read"]
@@ -33,13 +36,16 @@ fn set(mark: Mark) {
     asm::dsb();
 }
 
-/// Forget a mark that is left from another supply, as a RAM can keep its
-/// content for a moment without one.
+/// Let the next start be this one once more.
+#[inline]
+pub fn repeat() { keep(read().and_then(Trial::before)); }
+
+/// Keep what counts after a loss of the supply, if this start follows one.
 #[inline]
 pub fn take_supply() {
     let cause = RCC.rsr().read();
     if cause.porrstf() || cause.borrstf() {
-        erase();
+        keep(Trial::after_supply(read()));
     }
     RCC.rsr().modify(|flags| flags.set_rmvf(true));
 }

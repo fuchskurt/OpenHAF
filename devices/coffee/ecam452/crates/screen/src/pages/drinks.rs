@@ -13,7 +13,12 @@ use crate::{
     symbol::Sign,
     words::{self, Words},
 };
-use ecam_messages::{drink::Drink, recipe::Profile, setting::Favourites, state::State};
+use ecam_messages::{
+    drink::{Drink, Page as Deck},
+    recipe::Profile,
+    setting::Favourites,
+    state::State,
+};
 use ecam_model::time::Millis;
 #[cfg(feature = "surface")]
 use {
@@ -91,13 +96,17 @@ fn head(look: &Look, client: &Client, scene: &mut Scene) {
     scene.sign(menu, Sign::Menu, ink);
     #[cfg(feature = "surface")]
     view(look, scene);
+    let own = name(client, choices(client).profile, scene);
     #[cfg(feature = "surface")]
-    let user = if look.is_single { area.without(310).left(48) } else { area.without(214).left(144) };
-    #[cfg(not(feature = "surface"))]
-    let user = area.without(214).left(188);
+    if look.is_single {
+        // A tall glass has the middle, so the name is below the title.
+        let faint = scene.touch(area.left(210), Action::Go(Page::Profiles), Colour::PALE);
+        scene.text(Area::ALL.without(20).left(130).lines(42, 64), Style::new(Type::Tile).with(faint), own.as_str());
+        return;
+    }
+    let user = area.without(214).left(if cfg!(feature = "surface") { 144 } else { 188 });
     let faint = scene.touch(user, Action::Go(Page::Profiles), Colour::PALE);
-    let style = Style::new(Type::Tile).at(Align::Right).with(faint);
-    scene.text(user, style, name(client, choices(client).profile, scene).as_str());
+    scene.text(user, Style::new(Type::Tile).at(Align::Right).with(faint), own.as_str());
 }
 
 /// Draw six small drinks for each part.
@@ -110,18 +119,29 @@ fn six(look: &Look, client: &Client, state: &State, scene: &mut Scene) {
         if shift.unsigned_abs() >= Area::ALL.width.into() {
             continue;
         }
-        scene.move_by(shift.saturating_cast());
+        scene.move_by([shift.saturating_cast(), 0]);
         let is_star = look.filter != Filter::Favourites && favourites.contains(drink);
-        tile(place(rest), drink, drink.fits(state.accessory), is_star, scene);
+        let name = name_of(look.filter, drink, scene);
+        tile(place(rest), drink, name.as_str(), [drink.fits(state.accessory), is_star], scene);
     }
-    scene.move_by(0);
+    scene.move_by([0; 2]);
 }
 
-/// Draw a small drink with its name.
-fn tile(area: Area, drink: Drink, fits: bool, is_star: bool, scene: &mut Scene) {
+/// Get the name of a drink among the drinks of a `filter`. Only those to go do
+/// not need their whole one.
+fn name_of(filter: Filter, drink: Drink, scene: &Scene) -> Line {
+    if filter == Filter::Deck(Deck::ToGo) {
+        Line::new().text(words::drink(drink).tell(scene.language()))
+    } else {
+        words::full(drink, scene.language())
+    }
+}
+
+/// Draw a small drink with its name, whether its accessory `fits` and whether
+/// it is a favourite.
+fn tile(area: Area, drink: Drink, text: &str, [fits, is_star]: [bool; 2], scene: &mut Scene) {
     let action = Action::Go(Page::Recipe(drink));
     let usual = if fits { Colour::TEXT } else { Colour::PALE };
-    let text = words::drink(drink).tell(scene.language());
     let style = Style::new(Type::Tile).at(Align::Middle);
     #[cfg(feature = "surface")]
     if let Some(part) = vessel::part(drink, Size::Tile)
@@ -209,11 +229,10 @@ fn single(look: &Look, count: u16, client: &Client, state: &State, scene: &mut S
     if distance.saturating_abs() > 50_i32 {
         return;
     }
-    let language = scene.language();
     let is_star = look.filter != Filter::Favourites && favourites(client).contains(drink);
     let name = Area::ALL.narrowed(60).lines(238, 272);
     let style = Style::new(Type::Name).at(Align::Middle);
-    let length = scene.text(name, style, words::drink(drink).tell(language));
+    let length = scene.text(name, style, name_of(look.filter, drink, scene).as_str());
     let side = centred(name, [length.saturating_add(64), name.height]);
     star(side.left(26), is_star, scene);
     let text = amounts(drink, client, scene);

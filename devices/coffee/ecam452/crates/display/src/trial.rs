@@ -16,7 +16,7 @@ pub type Mark = [u32; 2];
 /// Program of the display board.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Program {
-    /// Surface with 280 MHz.
+    /// Surface with 272 MHz.
     Fast,
     /// Firmware in the flash of the processor with 64 MHz.
     Plain,
@@ -68,6 +68,30 @@ pub struct Trial {
 }
 
 impl Trial {
+    /// Get the trial that counts after a loss of the supply, as a RAM can keep
+    /// its content for a moment without one. The fast clock can have broken the
+    /// supply of a surface that was not proven, so this one still counts.
+    #[inline]
+    #[must_use = "the program has to start"]
+    pub fn after_supply(last: Option<Self>) -> Option<Self> {
+        last.filter(|own| !own.is_proven && own.program != Program::Plain)
+    }
+
+    /// Get the trial from which this one begins once more, for a restart that
+    /// is no fault of the program. `None` is a start as with a new supply.
+    #[inline]
+    #[must_use = "the mark has to be written"]
+    pub const fn before(self) -> Option<Self> {
+        let Self { is_proven: _, program, resets } = self;
+        let earlier = match (resets.checked_sub(1), program) {
+            (Some(count), _) => return Some(Self { is_proven: true, program, resets: count }),
+            (None, Program::Fast) => return None,
+            (None, Program::Steady) => Program::Fast,
+            (None, Program::Plain) => Program::Steady,
+        };
+        Some(Self::new(earlier))
+    }
+
     /// Get the trial for this start from the one before. `None` is a start with
     /// a new supply or after a wanted restart.
     #[inline]
@@ -148,6 +172,30 @@ mod tests {
         }
         assert_eq!(Trial::begin(Some(trial)).program(), Program::Steady, "no proof after a fault");
         assert_eq!(Trial::begin(Some(trial.proven())).program(), Program::Steady, "the third fault");
+    }
+
+    #[test]
+    fn a_restart_that_is_no_fault_begins_the_same_trial() {
+        let mut trial = Trial::begin(None);
+        for _ in 0..12_u8 {
+            assert_eq!(Trial::begin(trial.before()), trial, "without a proof");
+            assert_eq!(Trial::begin(trial.proven().before()), trial, "with one");
+            trial = Trial::begin(Some(trial.proven()));
+        }
+        assert_eq!(trial.program(), Program::Plain, "each program was there");
+    }
+
+    #[test]
+    fn a_loss_of_the_supply_keeps_only_a_surface_without_a_proof() {
+        let fast = Trial::begin(None);
+        assert_eq!(Trial::after_supply(Some(fast)), Some(fast), "the clock can have caused it");
+        let steady = Trial::begin(Trial::after_supply(Some(fast)));
+        assert_eq!(steady.program(), Program::Steady, "the next simpler one");
+        let plain = Trial::begin(Some(steady));
+        for own in [fast.proven(), steady.proven(), plain, plain.proven()] {
+            assert_eq!(Trial::after_supply(Some(own)), None, "{own:?}: the plug");
+        }
+        assert_eq!(Trial::after_supply(None), None, "no mark");
     }
 
     #[test]

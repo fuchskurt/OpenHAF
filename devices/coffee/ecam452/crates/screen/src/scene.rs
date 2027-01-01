@@ -154,11 +154,21 @@ impl Area {
         Self { height, y: self.y.saturating_add(offset), ..self }
     }
 
-    /// Get its part on the display `way` points farther to the right.
-    fn shifted(self, way: i16) -> Option<Self> {
-        let [left, right] = [self.x, self.x.saturating_add(self.width)]
-            .map(|x| i32::from(x).saturating_add(way.into()).clamp(0_i32, WIDTH.into()).saturating_cast::<u16>());
-        (right > left).then_some(Self { width: right.saturating_sub(left), x: left, ..self })
+    /// Get its part on the display `across` points farther to the right and
+    /// `down` points farther down.
+    fn shifted(self, [across, down]: [i16; 2]) -> Option<Self> {
+        let moved = |from: u16, length: u16, way: i16, most: u16| {
+            [from, from.saturating_add(length)]
+                .map(|own| i32::from(own).saturating_add(way.into()).clamp(0_i32, most.into()).saturating_cast::<u16>())
+        };
+        let [left, right] = moved(self.x, self.width, across, WIDTH);
+        let [top, end] = moved(self.y, self.height, down, HEIGHT);
+        (right > left && end > top).then_some(Self {
+            height: end.saturating_sub(top),
+            width:  right.saturating_sub(left),
+            x:      left,
+            y:      top,
+        })
     }
 
     /// Get its part on the display.
@@ -347,8 +357,8 @@ pub struct Scene {
     frame:     Frame,
     /// Shapes, the lowest one first.
     shapes:    [Shape; SHAPES],
-    /// Points by which the next shapes move to the right.
-    shift:     i16,
+    /// Points by which the next shapes move to the right and down.
+    shift:     [i16; 2],
     /// Number of the used areas.
     touchable: usize,
     /// Areas that can be touched.
@@ -367,7 +377,8 @@ impl Scene {
     pub(crate) fn add(&mut self, shape: Shape) {
         let opacity = self.frame.share;
         let rest = COMING.saturating_mul(u8::MAX.saturating_sub(opacity).into()).wrapping_shr(8);
-        if let Some(own) = arriving(shape, self.shift.saturating_add(rest), opacity) {
+        let [across, down] = self.shift;
+        if let Some(own) = arriving(shape, [across.saturating_add(rest), down], opacity) {
             self.push(own);
         }
     }
@@ -418,7 +429,7 @@ impl Scene {
         self.count = 0;
         self.touchable = 0;
         self.frame = frame;
-        self.shift = 0;
+        self.shift = [0; 2];
         #[cfg(feature = "surface")]
         self.add(Shape::Glow(frame.glow, Area::ALL));
         #[cfg(not(feature = "surface"))]
@@ -551,8 +562,9 @@ impl Scene {
         }
     }
 
-    /// Move all that comes from now on by this many points to the right.
-    pub(crate) const fn move_by(&mut self, shift: i16) { self.shift = shift; }
+    /// Move all that comes from now on by this many points to the right and
+    /// down.
+    pub(crate) const fn move_by(&mut self, shift: [i16; 2]) { self.shift = shift; }
 
     /// Create an empty drawing.
     #[cfg_attr(feature = "surface", expect(clippy::large_stack_arrays, reason = "the board makes it in its place"))]
@@ -573,7 +585,7 @@ impl Scene {
                 share: u8::MAX,
             },
             shapes:    [Shape::Fill(Area::ALL, Colour::BACK); SHAPES],
-            shift:     0,
+            shift:     [0; 2],
             touchable: 0,
             zones:     [(Area::ALL, Action::Back); ZONES],
         }
@@ -816,13 +828,13 @@ impl Scene {
 
     /// Let an area be touched.
     fn zone(&mut self, own: Area, action: Action) {
-        let top = own.y.max(self.clip.y);
-        let end = own.y.saturating_add(own.height).min(self.clip.y.saturating_add(self.clip.height));
-        let whole = Area { height: end.saturating_sub(top), y: top, ..own };
-        if let Some(area) = whole.shifted(self.shift)
+        let Some(moved) = own.shifted(self.shift) else { return };
+        let top = moved.y.max(self.clip.y);
+        let end = moved.y.saturating_add(moved.height).min(self.clip.y.saturating_add(self.clip.height));
+        if end > top
             && let Some(place) = self.zones.get_mut(self.touchable)
         {
-            *place = (area, action);
+            *place = (Area { height: end.saturating_sub(top), y: top, ..moved }, action);
             self.touchable = self.touchable.saturating_add(1);
         }
     }
@@ -845,17 +857,17 @@ fn around(area: Area, picture: &Picture<'_>) -> [i16; 2] {
     [x, y]
 }
 
+/// Get a shape while its page comes or moves, `way` points from its place and
+/// with this opacity. `None` if it is beside the display.
 #[cfg(feature = "surface")]
-/// Get a shape while its page comes, `way` points from its place and with this
-/// `share` of its opacity. `None` if it is beside the display.
-#[cfg(feature = "surface")]
-fn arriving(shape: Shape, way: i16, opacity: u8) -> Option<Shape> {
-    if way == 0 && opacity == u8::MAX {
+fn arriving(shape: Shape, way: [i16; 2], opacity: u8) -> Option<Shape> {
+    if way == [0; 2] && opacity == u8::MAX {
         return Some(shape);
     }
-    let arrived = |[across, y]: [i16; 2]| {
-        let left = across.saturating_add(way);
-        (left > -480_i16 && left < 480_i16).then_some([left, y])
+    let [across, down] = way;
+    let arrived = |[x, y]: [i16; 2]| {
+        let left = x.saturating_add(across);
+        (left > -480_i16 && left < 480_i16).then_some([left, y.saturating_add(down)])
     };
     let faded = |alpha: u8| u16::from(alpha).saturating_mul(opacity.into()).wrapping_shr(8).saturating_cast::<u8>();
     Some(match shape {
@@ -869,8 +881,8 @@ fn arriving(shape: Shape, way: i16, opacity: u8) -> Option<Shape> {
             Shape::Letter(Letter { alpha: faded(own.alpha), place, ..own })
         },
         Shape::Mask([x, y], glyph, colour) => {
-            let left = x.checked_add_signed(way).filter(|&left| left < WIDTH)?;
-            Shape::Mask([left, y], glyph, colour)
+            let left = x.checked_add_signed(across).filter(|&left| left < WIDTH)?;
+            Shape::Mask([left, y.checked_add_signed(down)?], glyph, colour)
         },
         Shape::Body(_) | Shape::Glow(..) | Shape::Rings(_) | Shape::Solid(_) | Shape::Steam(_) | Shape::Surface(_) => {
             shape
@@ -931,7 +943,7 @@ mod tests {
         scene.begin(FRAME);
         for (shift, expected) in [(0, Some((400, 60))), (50, Some((450, 30))), (-420, Some((0, 40))), (100, None)] {
             scene.begin(FRAME);
-            scene.move_by(shift);
+            scene.move_by([shift, 0]);
             scene.fill(Area::new([400, 0], [60, 10]), Colour::TEXT);
             let found = scene.shapes().iter().find_map(|shape| {
                 if let Shape::Fill(area, Colour::TEXT) = *shape { Some((area.x, area.width)) } else { None }

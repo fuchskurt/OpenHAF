@@ -16,7 +16,7 @@ pub fn draw(client: &Client, scene: &mut Scene) {
     title(words::PROFILES, scene);
     let active = choices(client).profile;
     for (number, profile) in (0..).zip((0..Profile::COUNT).filter_map(Profile::new)) {
-        let Some(area) = list::line(number, list::LINE, 0) else { continue };
+        let Some(area) = list::line(number, list::LINE, 0, scene) else { continue };
         let name = drinks::name(client, profile, scene);
         list::choice(area.left(370), name.as_str(), profile == active, Action::User(profile), scene);
         let edit = area.right(64);

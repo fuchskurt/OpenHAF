@@ -4,6 +4,7 @@
 use super::{ABOVE, COLUMN, KEY, KEYS, key, round};
 use crate::{
     action::Action,
+    client::Client,
     font::Type,
     hand::Hand,
     line::Line,
@@ -13,7 +14,7 @@ use crate::{
     words::{self, Words},
 };
 #[cfg(not(feature = "surface"))]
-use crate::{action::Page, client::Client, pages::drinks};
+use crate::{action::Page, pages::drinks};
 #[cfg(feature = "surface")]
 use crate::{film, hand::room};
 use ecam_messages::{
@@ -134,9 +135,9 @@ fn accent(state: &State) -> Colour {
 }
 
 /// Draw what the program waits for.
-pub fn question(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
+pub fn question(look: &Look, now: Millis, state: &State, client: &Client, scene: &mut Scene) {
     let Some(own) = state.question else { return };
-    let (text, answer) = words::question(own, state);
+    let (text, answer) = words::question(own, state, client.has_filter());
     let has_film = hands(asked(own, text, state), look, now, scene);
     let area = column(has_film);
     let below = title(state, area, scene);
@@ -195,17 +196,15 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let colour = accent(state);
     let style = Style::new(Type::State).with(colour);
     let is_done = state.step == Step::More;
-    let text = if is_done { Words("Ist fertig", "Is ready") } else { words::step(state.step) };
+    let text = if is_done { Words("Ist fertig", "Is ready") } else { words::step(state) };
     scene.paragraph(
         area.lines(below, 124.max(below.saturating_add(28))),
         style,
         Flow::Top,
         text.tell(scene.language()),
     );
-    amounts(look, state, scene);
-    let bar = COLUMN.left(KEY).lines(226, 234);
-    if !is_done {
-        scene.bar(bar, u32::from(state.progress).saturating_mul(10), colour);
+    if let Some(share) = amounts(look, state, scene) {
+        scene.bar(COLUMN.left(KEY).lines(226, 234), share, colour);
     }
     let Some((metal, words, action)) = leave(state) else { return };
     if is_done {
@@ -216,32 +215,39 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     }
 }
 
-/// Draw the amount of what flows now, or the share of the program.
-fn amounts(look: &Look, state: &State, scene: &mut Scene) {
+/// Draw the amount of what flows now, or the share of the program. Returns the
+/// share of 1000 that it has of its whole, if that is known.
+fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     let language = scene.language();
     let (coffee, milk, water) = look.flowed(state);
-    let whole = look.recipe(state);
+    let whole = Look::recipe(state);
     let of = Words("von ", "of ").tell(language);
-    let ml =
-        |now: u32, most: u32| (Line::new().number(now), "ml", most > 0, Line::new().text(of).number(most).text(" ml"));
+    // More than the recipe has no whole.
+    let share = |now: u32, most: u32| now.saturating_mul(1_000).checked_div(most).filter(|&own| own <= 1_000);
+    let ml = |now: u32, most: u32| {
+        (Line::new().number(now), "ml", share(now, most), Line::new().text(of).number(most).text(" ml"))
+    };
     let drink = state.drink.filter(|_| state.function == Function::Drink);
-    let (line, unit, has_whole, all) = match (drink, state.step) {
+    let (line, unit, part, all) = match (drink, state.step) {
         (Some(_), Step::Milk) => (
             Line::new().tenths(milk, language),
             "s",
-            whole[1] > 0,
+            share(milk, whole[1]),
             Line::new().text(of).tenths(whole[1], language).text(" s"),
         ),
         (Some(_), Step::Water) => ml(water, whole[2]),
         (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Water => {
-            (Line::new().number(coffee.saturating_add(water)), "ml", false, Line::new())
+            (Line::new().number(coffee.saturating_add(water)), "ml", None, Line::new())
         },
         (Some(own), _) if own.has_coffee() && (coffee > 0 || state.step == Step::Brew) => ml(coffee, whole[0]),
         (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => {
-            (Line::new().tenths(milk, language), "s", false, Line::new())
+            (Line::new().tenths(milk, language), "s", None, Line::new())
         },
-        (None, _) if state.progress > 0 => (Line::new().number(state.progress.into()), "%", false, Line::new()),
-        _ => return,
+        (None, _) if state.progress > 0 => {
+            let percent = u32::from(state.progress);
+            (Line::new().number(percent), "%", share(percent, 100), Line::new())
+        },
+        _ => return None,
     };
     let width = scene.text(COLUMN.lines(120, 190), Style::new(Type::Amount), line.as_str());
     let faint = Style::new(Type::Unit).with(Colour::FAINT);
@@ -249,11 +255,13 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) {
     let small = Style::new(Type::Side).with(Colour::FAINT);
     if state.step == Step::More {
         scene.text(COLUMN.lines(196, 220), small, Words("Guten Genuss", "Enjoy").tell(language));
-    } else if has_whole {
-        scene.text(COLUMN.lines(196, 220), small, all.as_str());
-    } else {
-        // A program of the care has only its share.
+        return None;
     }
+    // A program of the care has only its share.
+    if part.is_some() {
+        scene.text(COLUMN.lines(196, 220), small, all.as_str());
+    }
+    part
 }
 
 /// Draw that the power board does not answer.
@@ -285,7 +293,10 @@ pub fn standby(now: Millis, client: &Client, scene: &mut Scene) {
 /// Write what the machine does. Returns the line below it.
 fn title(state: &State, area: Area, scene: &mut Scene) -> u16 {
     let drink: Option<Drink> = state.drink.filter(|_| state.function == Function::Drink);
-    let name = drink.map_or_else(|| words::function(state.function), words::drink);
-    let text = name.tell(scene.language());
-    scene.paragraph(area.lines(16, 82), Style::new(Type::Title), Flow::Top, text).saturating_add(4)
+    let language = scene.language();
+    let name = drink.map_or_else(
+        || Line::new().text(words::function(state.function).tell(language)),
+        |own| words::full(own, language),
+    );
+    scene.paragraph(area.lines(16, 82), Style::new(Type::Title), Flow::Top, name.as_str()).saturating_add(4)
 }

@@ -1,6 +1,6 @@
 //! Setup of the hardware and start of the tasks.
 
-#![expect(unsafe_code, reason = "the seal has a fixed place in the flash")]
+#![expect(unsafe_code, reason = "an executor runs in an interrupt")]
 
 #[cfg(not(feature = "surface"))]
 use crate::board::lamps::Buzzer;
@@ -18,7 +18,7 @@ use crate::{
         touch,
     },
     tasks,
-    wires::Wires,
+    wires::{Hand, Wires},
 };
 #[cfg(feature = "surface")]
 use crate::{
@@ -28,22 +28,25 @@ use crate::{
     },
     tasks::supervisor::health::Health,
 };
-use core::ptr::with_exposed_provenance;
 use cortex_m::peripheral::{Peripherals as Core, SCB};
 use cortex_m_rt::entry;
+use ecam_display::trial::Program;
 #[cfg(feature = "surface")]
 use ecam_display::trial::Trial;
-use ecam_display::{
-    seal::{FIRMWARE, Label, SEAL, Word},
-    trial::Program,
-};
 use ecam_pictures::sector::{Content, LENGTH};
 use ecam_screen::client::Vitals;
 #[cfg(feature = "surface")]
 use ecam452_display_chip::mark;
-use ecam452_display_chip::{checksum::Checker, flash::Flash, supply};
-use embassy_executor::{Executor, SpawnError, SpawnToken, Spawner};
-use embassy_stm32::{Peripherals, exti::ExtiInput, gpio::Pull, wdg::IndependentWatchdog};
+use ecam452_display_chip::{checksum::Checker, flash::Flash, supply, version};
+use embassy_executor::{Executor, InterruptExecutor, SpawnError, SpawnToken, Spawner};
+use embassy_stm32::{
+    Peripherals,
+    exti::ExtiInput,
+    gpio::Pull,
+    interrupt,
+    interrupt::{InterruptExt as _, Priority},
+    wdg::IndependentWatchdog,
+};
 use static_cell::{ConstStaticCell, StaticCell};
 
 /// Clocks of the fast bus for one of the external flash, which takes 104 MHz.
@@ -53,8 +56,17 @@ const DIVIDER: u8 = 4;
 /// Timeout of the watchdog in µs. The loader has started it with about as much.
 const TIMEOUT: u32 = 4_000_000;
 
-/// Executor of all tasks.
-static EXECUTOR: StaticCell<Executor> = StaticCell::new();
+/// Priority of [`HIGH`], below all interrupts of the drivers.
+const BELOW_DRIVERS: Priority = Priority::P8;
+
+/// Executor of the touch panel, which interrupts the other one.
+static HIGH: InterruptExecutor = InterruptExecutor::new();
+
+/// Executor of all other tasks.
+static LOW: StaticCell<Executor> = StaticCell::new();
+
+/// What the touch panel tells.
+static HAND: Hand = Hand::new();
 
 /// Sector that is written into the external flash.
 static CONTENT: ConstStaticCell<Content> = ConstStaticCell::new([0; LENGTH]);
@@ -85,6 +97,13 @@ fn begin<S>(executor: Spawner, task: Result<SpawnToken<S>, SpawnError>) {
     if let Ok(token) = task {
         executor.spawn(token);
     }
+}
+
+/// Poll the executor [`HIGH`]. This UART is not used.
+#[interrupt]
+fn UART8() {
+    // SAFETY: only the interrupt that `HIGH` was started with calls this.
+    unsafe { HIGH.on_interrupt() }
 }
 
 /// Run the program, which the starter has brought into the RAM.
@@ -118,7 +137,7 @@ fn main() -> ! {
         shelf,
         #[cfg(feature = "surface")]
         trial,
-        version: version(),
+        version: version::read().unwrap_or_default(),
         vitals,
     })
 }
@@ -172,8 +191,12 @@ fn start(chip: Peripherals, parts: Start) -> ! {
         painter,
         registers: Registers::new(chip.PA1, chip.PD0, chip.PC10, chip.PC11, chip.PD7),
     };
-    let wires: &'static Wires = WIRES.init_with(|| Wires::new(parts.version, parts.shelf, parts.vitals));
-    EXECUTOR.init(Executor::new()).run(|executor| {
+    let wires: &'static Wires = WIRES.init_with(|| Wires::new(parts.version, parts.shelf, parts.vitals, &HAND));
+    interrupt::UART8.set_priority(BELOW_DRIVERS);
+    if let Ok(token) = tasks::touch::run(touch, &HAND) {
+        HIGH.start(interrupt::UART8).spawn(token);
+    }
+    LOW.init(Executor::new()).run(|executor| {
         #[cfg(not(feature = "surface"))]
         begin(executor, tasks::supervisor::run(watchdog, wires));
         #[cfg(feature = "surface")]
@@ -182,14 +205,6 @@ fn start(chip: Peripherals, parts: Start) -> ! {
         begin(executor, tasks::light::run(backlight, keys, wires));
         begin(executor, tasks::sound::run(buzzer, wires));
         begin(executor, tasks::store::run(CONTENT.take(), parts.checker, wires));
-        begin(executor, tasks::touch::run(touch, wires));
         begin(executor, tasks::screen::run(screen, wires));
     })
-}
-
-/// Get the version in the seal of the firmware, which the loader has checked.
-fn version() -> [u8; 3] {
-    let place = with_exposed_provenance::<Word>(FIRMWARE.saturating_add(SEAL).saturating_cast());
-    // SAFETY: the address is in the flash of the processor.
-    Label::from_seal(unsafe { place.read() }).map_or([0; 3], Label::version)
 }

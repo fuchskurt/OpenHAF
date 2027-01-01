@@ -168,6 +168,7 @@ impl Machine<'_> {
             left: report.tank.left.get(),
             losses,
             milk: view.milk,
+            ordered: [view.ordered.coffee.get(), view.ordered.milk, view.ordered.water.get()],
             position: report.position.unwrap_or_default(),
             pumped: report.dispensed.get(),
             target: target.map_or(0, tenths),

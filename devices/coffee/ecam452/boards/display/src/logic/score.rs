@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_short_click_is_complete() {
-        let click: Vec<Pulse> = pulses(&[(2_600, 12)], 280_000_000, 8).collect();
+        let click: Vec<Pulse> = pulses(&[(2_600, 12)], 272_000_000, 8).collect();
         assert_eq!(click.len(), 12, "its time");
         assert!(click.iter().any(|pulse| pulse.width > 8_000), "8 percent of 107692");
     }

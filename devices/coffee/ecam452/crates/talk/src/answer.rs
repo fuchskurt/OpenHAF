@@ -21,7 +21,7 @@ const REPLY: u8 = 0x80;
 const TILES: u8 = 1;
 /// Bit of a Look: the pictures are whole.
 const WHOLE: u8 = 2;
-/// Bit of a Look: 280 MHz need the plug to be pulled once.
+/// Bit of a Look: 272 MHz need the plug to be pulled once.
 const PLUG: u8 = 4;
 
 /// Bytes of the longest answer: its head and the check values.
@@ -59,7 +59,7 @@ pub struct Glance {
     /// Whether the tiles are on the display, so that the radio module looks
     /// more often.
     pub has_tiles:  bool,
-    /// Whether 280 MHz need the plug to be pulled once.
+    /// Whether 272 MHz need the plug to be pulled once.
     pub needs_plug: bool,
     /// Version of the pictures, `None` without whole ones.
     pub pictures:   Option<[u8; 3]>,

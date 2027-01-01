@@ -46,14 +46,14 @@ The radio module sends a Look every 2 s, and every 0.2 s while the tiles are on 
 
 | Byte of the answer | Content                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
-| 4                  | Program: 0 surface with 280 MHz, 1 surface with 64 MHz, 2 firmware                                |
-| 5                  | Bit 0: the tiles are on the display. Bit 1: the pictures are whole. Bit 2: 280 MHz need the plug to be pulled once |
+| 4                  | Program: 0 surface with 272 MHz, 1 surface with 64 MHz, 2 firmware                                |
+| 5                  | Bit 0: the tiles are on the display. Bit 1: the pictures are whole. Bit 2: 272 MHz need the plug to be pulled once |
 | 6–8                | Version of the pictures, 0 without whole ones                                                     |
 | 9                  | Number of the oldest press that the radio module has not taken, 1 to 255 and then 1 again, 0 for none |
 | 10                 | Place of its tile                                                                                 |
 
 The display repeats a press until a Look has its number. The radio module does each number once. A press that nobody has taken within 5 s is
-forgotten and shown as failed, so that no lamp turns on much later.
+forgotten and shown as failed with all later ones, so that no lamp turns on much later. Each tile has at most one press that waits.
 
 ## Tiles
 
@@ -72,8 +72,10 @@ The user chooses them in Home Assistant: the radio module has a text for each of
 - **Switch:** switch, light, scene, script and cover. **Only shown:** sensor and binary sensor. Locks and alarm systems are refused.
 - **Question:** a `?` behind the name lets the display ask first. A cover that is a door, a garage or a gate always asks.
 - **Symbol:** it follows the icon of the entity in Home Assistant, then its device class, then its kind.
-- The word for on and off comes from the display if the value is `on` or `off`, in its language. The radio module translates the words of a
-  cover. All other texts are shown as they come.
+- **Words and numbers:** the word for on and off comes from the display if the value is `on` or `off`, in its language. The radio module has the
+  words for a cover, for windows, doors and other device classes of a binary sensor, and for scenes and scripts. It gives a number at most two
+  decimals below 10 and one above, with the sign of the language. All other texts are shown as they come.
+- A scene or a script that was never used has no state in Home Assistant, and can be started all the same.
 - The permission for remote control of the machine has nothing to do with the tiles. Home Assistant has to allow actions of this device.
 
 ## News

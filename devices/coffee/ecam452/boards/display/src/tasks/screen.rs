@@ -62,7 +62,7 @@ fn follow(screen: &mut Screen, first: Option<Event>, [shown, next]: [&mut Scene;
     let mut event = first;
     while let Some(own) = event {
         screen.touch(now(), own, shown, &mut client);
-        event = wires.touches.try_receive().ok();
+        event = wires.hand.touches.try_receive().ok();
     }
     screen.update(now(), &mut client);
     screen.draw(now(), &client, next);
@@ -72,10 +72,10 @@ fn follow(screen: &mut Screen, first: Option<Event>, [shown, next]: [&mut Scene;
 async fn wait(screen: &Screen, wires: &Wires) -> Option<Event> {
     #[cfg(feature = "surface")]
     if screen.is_moving(now(), &wires.client.borrow()) {
-        return wires.touches.try_receive().ok();
+        return wires.hand.touches.try_receive().ok();
     }
     let time = Timer::after(if screen.is_held() { HELD } else { QUIET });
-    match select3(wires.touches.receive(), wires.changed.wait(), time).await {
+    match select3(wires.hand.touches.receive(), wires.changed.wait(), time).await {
         Either3::First(own) => Some(own),
         Either3::Second(()) | Either3::Third(()) => None,
     }

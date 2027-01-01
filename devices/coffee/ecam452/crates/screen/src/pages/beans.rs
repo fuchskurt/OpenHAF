@@ -1,13 +1,13 @@
 //! Beans, what they change, and their test.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use super::{key, list, title};
+use super::{KEYS, key, list, title};
 use crate::{
     action::{Action, Owner, Page, Value},
     client::Client,
     font::Type,
     line::Line,
-    scene::{Area, Colour, Metal, Scene, Style},
+    scene::{Area, Colour, Flow, Metal, Scene, Style},
     screen::{Look, choices},
     symbol::Sign,
     words::{self, Words},
@@ -15,10 +15,9 @@ use crate::{
 use ecam_messages::setting::Place;
 #[cfg(feature = "surface")]
 use {
-    super::{COLUMN, GAP, KEYS},
+    super::{COLUMN, GAP},
     crate::{
         advice::{Advice, Drift, Taste},
-        scene::Flow,
         screen::Tasting,
         vessel,
     },
@@ -29,6 +28,8 @@ use {
     },
 };
 
+/// Key that frees the place of beans.
+const DELETE: Words = Words("Löschen", "Delete");
 /// Height of a line on the page of some beans.
 const LINE: u16 = 39;
 /// Keys at the bottom of it.
@@ -40,8 +41,7 @@ pub fn blend(look: &Look, place: Place, client: &Client, scene: &mut Scene) {
     title(words::BEANS, scene);
     let Some(own) = client.store().beans(place) else { return };
     let language = scene.language();
-    let lines = |number: u16| list::line(number, LINE, 0);
-    if let Some(name) = lines(0) {
+    if let Some(name) = list::line(0, LINE, 0, scene) {
         let colour = scene.touch(name, Action::Go(Page::Letters(Owner::Beans(place))), Colour::AMBER);
         scene.sign(name.right(64), Sign::Pencil, Colour::FAINT);
         scene.text(name.left(370), Style::new(Type::Key).with(colour), own.name.as_str());
@@ -55,11 +55,11 @@ pub fn blend(look: &Look, place: Place, client: &Client, scene: &mut Scene) {
         (Words("Temperatur", "Temperature"), heat.tell(language), Value::BeanHeat(place)),
         (Words("Stärke", "Strength"), words::shift(own.shift).tell(language), Value::BeanShift(place)),
     ]) {
-        if let Some(area) = lines(number) {
+        if let Some(area) = list::line(number, LINE, 0, scene) {
             list::change(area, name, value, what, scene);
         }
     }
-    key(BOTTOM.right(180), Metal::Stop, Words("Löschen", "Delete"), Action::Delete(place), scene);
+    key(BOTTOM.right(180), Metal::Side, DELETE, Action::Go(Page::Discard(place)), scene);
     #[cfg(feature = "surface")]
     {
         key(BOTTOM.left(236), Metal::Side, Words("Testen", "Test"), Action::Go(Page::Test(place)), scene);
@@ -75,18 +75,34 @@ pub fn blend(look: &Look, place: Place, client: &Client, scene: &mut Scene) {
     }
 }
 
+/// Draw the question before beans are deleted.
+pub fn discard(place: Place, client: &Client, scene: &mut Scene) {
+    title(Words("Bohnen löschen?", "Delete the beans?"), scene);
+    let Some(own) = client.store().beans(place) else { return };
+    let area = Area::ALL.narrowed(18);
+    scene.text(area.lines(70, 110), Style::new(Type::Name), own.name.as_str());
+    let text = Words(
+        "Name, Röstung, Mahlgrad und die gute Tasse werden gelöscht",
+        "Name, roast, grinder dial and the good cup will be deleted",
+    );
+    let style = Style::new(Type::State).with(Colour::AMBER);
+    scene.paragraph(area.lines(120, 230), style, Flow::Top, text.tell(scene.language()));
+    key(KEYS.left(226), Metal::Stop, DELETE, Action::Delete(place), scene);
+    key(KEYS.right(208), Metal::Side, Words("Zurück", "Back"), Action::Back, scene);
+}
+
 /// Draw the choice of the beans.
 pub fn choice(client: &Client, scene: &mut Scene) {
     title(words::BEANS, scene);
     let language = scene.language();
     let active = choices(client).beans;
-    if let Some(area) = list::line(0, list::LINE, 0) {
+    if let Some(area) = list::line(0, list::LINE, 0, scene) {
         let name = Words("Keine Anpassung", "No adjustment").tell(language);
         list::choice(area, name, active.is_none(), Action::Choose(None), scene);
         list::rule(area, scene);
     }
     for (number, place) in (1..).zip((0..4).filter_map(Place::new)) {
-        let Some(area) = list::line(number, list::LINE, 0) else { continue };
+        let Some(area) = list::line(number, list::LINE, 0, scene) else { continue };
         let name = client.store().beans(place).unwrap_or_default().name;
         list::rule(area, scene);
         if name.as_str().is_empty() {

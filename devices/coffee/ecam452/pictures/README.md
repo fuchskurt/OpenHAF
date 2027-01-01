@@ -11,7 +11,7 @@ GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/f
 | Path                       | Contents                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `parts`                    | Finished parts for the [tool](../tools/pictures), which makes the file for the radio module      |
-| `preview`                  | Pages as the [firmware draws them](../crates/screen/README.md), and the demo film of `demo.py`, in German and English |
+| `preview`                  | Pages as the [firmware draws them](../crates/screen/README.md), and the demo film of the same code, in German and English |
 | `texts.py`                 | All words in both languages                                                                    |
 | `metal.py`, `controls.py`  | Keys, controls and discs of one metal under one light, and how a page puts them together       |
 | `scene.py`, `tex*.py`      | Light, glass, porcelain and liquids, and the surfaces of the liquids                           |
@@ -19,7 +19,8 @@ GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/f
 | `cups.py`, `glasses.py`, `geo.py`, `drops.py`, `steam.py`, `grind.py`, `coil.py`, `flow.py` | Vessels, streams and steam of the films |
 | `film.py`, `films.py`      | Films of the drinks                                                                            |
 | `care.py`, `view.py`, `guides.py` | Machine with its parts, and the films of the care and of the hand movements             |
-| `pg.py`, `pages.py`, `demo.py` | Pages and the demo film                                                                    |
+| `pg.py`, `pages.py`        | Drafts of the pages                                                                             |
+| `preview.py`               | Sheets and demo film from what the firmware draws                                              |
 | `finish.py`, `store.py`    | Keys, signs, fonts and tables, and how a part is written                                        |
 
 ## Making them again
@@ -33,6 +34,15 @@ PYTHON=venv/bin/python ./make.sh metal parts pages
 ```
 
 What is rendered goes to `work`, which Git ignores. A new part gets its name at the end of its list in `crates/pictures/src/names.rs` first.
+
+The firmware itself draws the preview. `<work>/pages` and `<work>/film` come from the example of
+[`crates/screen`](../crates/screen/README.md), and need `pillow` only:
+
+```sh
+cargo run --release -p ecam-screen --features surface --example pages -- <work>/pages <flash.bin>
+cargo run --release -p ecam-screen --features surface --example pages -- <work>/film <flash.bin> film
+python3 pictures/preview.py <work>
+```
 
 ## Look
 

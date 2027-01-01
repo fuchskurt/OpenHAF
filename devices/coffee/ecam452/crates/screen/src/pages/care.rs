@@ -46,7 +46,7 @@ pub fn alarms(look: &Look, client: &Client, scene: &mut Scene) {
     let language = scene.language();
     scene.within(list::VIEW);
     for (number, (alarm, short, long)) in (0..).zip(words::alarms(state.alarms)) {
-        let Some(area) = list::line(number, ALARM, look.at) else { continue };
+        let Some(area) = list::line(number, ALARM, look.at, scene) else { continue };
         scene.sign(area.left(40), Sign::Warning, Colour::AMBER);
         let confirmed = confirmation(alarm, state);
         let text = Area { width: if confirmed.is_some() { KEYED } else { UNKEYED }, ..area.without(50) };
@@ -93,10 +93,16 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
         title(name, scene);
         60
     };
-    let text = if is_ready { words::before(function) } else { words::TURN_ON };
-    let has_filter = client.store().switches().is_some_and(|own| own.has_filter);
+    let has_filter = client.has_filter();
+    let text = if !is_ready {
+        words::TURN_ON
+    } else if function == Function::Descaling && has_filter {
+        words::UNFILTERED
+    } else {
+        words::before(function)
+    };
     let is_stacked = has_film && function == Function::Filter && has_filter;
-    let area = machine::column(has_film).lines(top, if is_stacked { ABOVE.y } else { 240 });
+    let area = machine::column(has_film).lines(top, if is_stacked { ABOVE.y } else { 244 });
     scene.paragraph(area, Style::new(Type::State).with(Colour::AMBER), Flow::Top, text.tell(scene.language()));
     if !is_ready {
         return;
