@@ -2,25 +2,24 @@
 
 use super::{Machine, espresso, is_off, is_still};
 use ecam_model::{
-    command::Action,
-    demand::{Amount, Demand, Heat, Order, Pattern, Stroke, Water},
+    demand::{Amount, Auxiliary, Demand, Heat, Order, Pattern, Stroke, Water},
     observation::Accessory,
     settings::Settings,
     thermistor::Reading,
     units::{Millilitres, Temperature},
-    view::Alarm,
+    view::{Alarm, Function, Question},
 };
 
 #[test]
 fn an_unused_machine_turns_itself_off() {
     let mut machine = Machine::ready();
     machine.idle(800_000);
-    assert_eq!(machine.view.function, 0x67, "not yet");
+    assert_eq!(machine.view.function, Function::Ready, "not yet");
     machine.fit(Accessory::Spout);
     machine.idle(800_000);
-    assert_eq!(machine.view.function, 0x67, "somebody was there");
+    assert_eq!(machine.view.function, Function::Ready, "somebody was there");
     machine.idle(41_000);
-    assert_eq!(machine.view.function, 0x6B, "after 14 minutes");
+    assert_eq!(machine.view.function, Function::SwitchOff, "after 14 minutes");
 }
 
 #[test]
@@ -28,12 +27,12 @@ fn a_used_machine_stays_on() {
     let mut machine = Machine::ready();
     machine.is_used = true;
     machine.idle(12_000_000);
-    assert_eq!(machine.view.function, 0x67, "in use");
+    assert_eq!(machine.view.function, Function::Ready, "in use");
     machine.is_used = false;
     machine.idle(839_000);
-    assert_eq!(machine.view.function, 0x67, "not yet");
+    assert_eq!(machine.view.function, Function::Ready, "not yet");
     machine.idle(2_000);
-    assert_eq!(machine.view.function, 0x6B, "14 minutes later");
+    assert_eq!(machine.view.function, Function::SwitchOff, "14 minutes later");
 }
 
 #[test]
@@ -41,14 +40,14 @@ fn a_silent_control_board_starts_nothing() {
     let mut machine = Machine::ready();
     machine.is_linked = false;
     machine.idle(1_000);
-    machine.send(Action::Start, 0x02, Some(espresso()));
-    assert_eq!(machine.view.function, 0x67, "refused");
+    machine.start(0x02, Some(espresso()));
+    assert_eq!(machine.view.function, Function::Ready, "refused");
     let mut off = Machine::new(&Settings::default());
     off.idle(1_000);
     off.is_linked = false;
     off.idle(1_000);
     off.press_key();
-    assert_eq!(off.view.function, 0x69, "refused, too");
+    assert_eq!(off.view.function, Function::Standby, "refused, too");
 }
 
 #[test]
@@ -74,8 +73,8 @@ fn a_ready_boiler_is_off_only_while_the_grounds_container_is_missing() {
 #[test]
 fn a_brew_unit_that_is_not_home_goes_there_before_the_boiler_heats() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x79, None);
-    machine.run_until("the question", |seen| seen.view.step == 3);
+    machine.start(0x79, None);
+    machine.run_until("the question", Machine::is_asking);
     machine.is_linked = false;
     machine.idle(3_000);
     machine.is_linked = true;
@@ -98,18 +97,17 @@ fn an_open_machine_goes_to_standby_and_rinses_later() {
     machine.idle(100);
     machine.press_key();
     machine.idle(100);
-    assert_eq!((machine.view.function, machine.view.step), (0x69, 3), "standby");
+    assert_eq!(machine.view.function, Function::Standby, "standby");
     assert!(is_off(&machine.demand), "no movement");
-    machine.send(Action::Confirm, 0x69, None);
     machine.set_closed(true);
     machine.idle(200);
-    assert_eq!(machine.view.function, 0x6B, "it switches off as usual");
-    machine.run_until("standby", |seen| seen.view.function == 0x69);
+    assert_eq!(machine.view.function, Function::SwitchOff, "it switches off as usual");
+    machine.run_until("standby", |seen| seen.view.function == Function::Standby);
     machine.set_closed(false);
     machine.idle(100);
     machine.set_closed(true);
     machine.idle(10_000);
-    assert_eq!(machine.view.function, 0x69, "once is enough");
+    assert_eq!(machine.view.function, Function::Standby, "once is enough");
 }
 
 /// Get an open machine in standby that still has to rinse.
@@ -119,7 +117,6 @@ fn owing() -> Machine {
     machine.idle(100);
     machine.press_key();
     machine.idle(100);
-    machine.send(Action::Confirm, 0x69, None);
     machine
 }
 
@@ -129,14 +126,14 @@ fn a_machine_that_opens_before_its_rinse_stays_off() {
     machine.set_closed(true);
     machine.idle(50);
     machine.set_closed(false);
+    machine.step(None);
     for _ in 0_u32..100 {
         machine.step(None);
-        assert_eq!(machine.view.function, 0x69, "nobody has turned it on");
+        assert_eq!(machine.view.function, Function::Standby, "nobody has turned it on");
     }
     machine.set_closed(true);
-    machine.send(Action::Confirm, 0x69, None);
     machine.idle(200);
-    assert_eq!(machine.view.function, 0x6B, "the rinse follows");
+    assert_eq!(machine.view.function, Function::SwitchOff, "the rinse follows");
 }
 
 #[test]
@@ -144,38 +141,37 @@ fn the_power_key_turns_on_a_machine_that_still_has_to_rinse() {
     for is_closed_first in [false, true] {
         let mut machine = owing();
         machine.idle(11_000);
-        assert!(!machine.session.supply(), "asleep");
-        machine.is_linked = false;
-        machine.idle(5_000);
-        machine.set_closed(is_closed_first);
-        machine.press_key();
-        machine.set_closed(true);
+        assert_eq!(machine.session.supply(), Auxiliary::Off, "asleep");
+        machine.observation.inputs.key = true;
         machine.idle(100);
-        machine.is_linked = true;
+        machine.set_closed(is_closed_first);
+        machine.idle(50);
+        machine.observation.inputs.key = false;
+        machine.observation.inputs.is_clicked = true;
+        machine.step(None);
+        machine.observation.inputs.is_clicked = false;
+        machine.set_closed(true);
         machine.idle(1_000);
-        assert_eq!(machine.view.function, 0x6A, "on, closed first: {is_closed_first}");
+        assert_eq!(machine.view.function, Function::SwitchOn, "on, closed first: {is_closed_first}");
     }
 }
 
 #[test]
-fn standby_shows_that_it_is_open() {
-    let mut machine = Machine::new(&Settings::default());
-    machine.idle(1_000);
-    machine.send(Action::Confirm, 0x69, None);
-    machine.idle(11_000);
-    assert!(!machine.session.supply(), "asleep");
+fn a_rinse_that_a_silent_display_board_has_ended_follows_later() {
+    let mut machine = Machine::ready();
+    machine.start(0x6D, None);
+    machine.run_until("the movement", |seen| seen.demand.brew.is_some());
+    machine.press_key();
     machine.set_closed(false);
-    machine.step(None);
-    let shown = |seen: &Machine| (seen.view.step, seen.view.progress, seen.view.sub_state);
-    assert_eq!((shown(&machine), machine.session.supply()), ((0, 100, 4), true), "open");
-    let mut forgotten = machine.clone();
-    forgotten.idle(839_000);
-    assert_eq!(shown(&forgotten), (0, 100, 4), "not yet");
-    forgotten.idle(2_000);
-    assert_eq!(shown(&forgotten), (3, 0, 5), "after the time of the settings");
+    machine.is_linked = false;
+    machine.idle(20_000);
+    assert_eq!(machine.view.function, Function::Standby, "standby");
     machine.set_closed(true);
-    machine.idle(20);
-    assert_eq!(shown(&machine), (3, 0, 5), "closed");
+    machine.idle(20_000);
+    assert!(is_off(&machine.demand), "nothing moves without the display board");
+    machine.is_linked = true;
+    machine.idle(200);
+    assert_eq!(machine.view.function, Function::SwitchOff, "the rinse follows");
 }
 
 #[test]
@@ -185,12 +181,12 @@ fn switching_on_waits_for_the_tank() {
     machine.set_closed(false);
     machine.press_key();
     machine.idle(60_000);
-    assert_eq!((machine.view.function, machine.view.step), (0x6A, 0), "it waits");
+    assert_eq!((machine.code(), machine.is_asking()), (0x6A, true), "it waits");
     assert!(machine.view.alarms.contains(Alarm::TankMissing), "the user sees why");
     machine.set_closed(true);
     machine.idle(100);
     assert!(machine.demand.brew.is_some(), "it goes on by itself");
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
 }
 
 #[test]
@@ -212,20 +208,20 @@ fn an_open_machine_begins_to_switch_on_again() {
     machine.set_closed(true);
     machine.idle(20);
     assert_eq!(machine.demand.brew.map(|order| order.task), Some(Stroke::Home), "the water is left out");
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
 }
 
 #[test]
 fn a_question_has_the_time_of_the_settings() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(espresso()));
+    machine.start(0x02, Some(espresso()));
     machine.run_until("pressing", |seen| seen.demand.brew.is_some_and(|order| order.task == Stroke::Press));
     machine.loaded = 5;
-    machine.run_until("waiting", |seen| seen.view.step == 6);
+    machine.run_until("waiting", |seen| seen.view.question == Some(Question::Coffee));
     machine.idle(839_000);
-    assert_eq!(machine.view.function, 0x02, "not yet");
+    assert_eq!(machine.view.function, Function::Drink, "not yet");
     machine.idle(2_000);
-    assert_eq!(machine.view.function, 0x6B, "then off");
+    assert_eq!(machine.view.function, Function::SwitchOff, "then off");
 }
 
 /// Let `machine` turn off, and get the lowest temperature of the boiler with
@@ -233,8 +229,8 @@ fn a_question_has_the_time_of_the_settings() {
 fn turn_off(machine: &mut Machine, is_broken: bool) -> (Option<Temperature>, bool) {
     let mut coldest = None;
     let mut has_heated = false;
-    machine.run_until("switching off", |seen| seen.view.function == 0x6B);
-    while machine.view.function != 0x69 {
+    machine.run_until("switching off", |seen| seen.view.function == Function::SwitchOff);
+    while machine.view.function != Function::Standby {
         if is_broken {
             machine.set_boiler(Reading::at(Temperature::from_degrees(30)));
         }
@@ -252,7 +248,7 @@ fn turn_off(machine: &mut Machine, is_broken: bool) -> (Option<Temperature>, boo
 #[test]
 fn an_open_machine_that_turns_off_stops_heating_and_heats_before_its_rinse() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(espresso()));
+    machine.start(0x02, Some(espresso()));
     machine.run_until("half of the coffee", |seen| seen.view.coffee >= Millilitres::new(20));
     let mut hot = machine.clone();
     machine.set_closed(false);
@@ -270,7 +266,7 @@ fn an_open_machine_that_turns_off_stops_heating_and_heats_before_its_rinse() {
     assert!(has_heated && coldest >= Some(Temperature::from_degrees(50)), "warm water: {coldest:?}");
     let (cold, _) = turn_off(&mut broken, true);
     assert_eq!(cold, broken.report.boiler, "a boiler that stays cold does not keep the machine on");
-    hot.run_until("ready", |seen| seen.view.function == 0x67);
+    hot.run_until("ready", |seen| seen.view.function == Function::Ready);
     for (degrees, is_cold) in [(90, false), (50, false), (41, false), (39, true)] {
         let mut rested = hot.clone();
         rested.press_key();
@@ -284,19 +280,19 @@ fn an_open_machine_that_turns_off_stops_heating_and_heats_before_its_rinse() {
 #[test]
 fn a_beverage_without_its_tank_ends_when_it_is_back() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(espresso()));
+    machine.start(0x02, Some(espresso()));
     machine.run_until("water", |seen| seen.demand.pump.is_some());
     machine.set_closed(false);
     machine.idle(839_000);
-    assert_eq!((machine.view.function, machine.view.step), (0x02, 0x0A), "it waits");
+    assert_eq!((machine.code(), machine.view.question), (0x02, Some(Question::Refit)), "it waits");
     machine.idle(2_000);
-    assert_eq!(machine.view.function, 0x6B, "the machine shall turn off");
+    assert_eq!(machine.view.function, Function::SwitchOff, "the machine shall turn off");
     assert!(is_still(&machine.demand), "not while it is open");
     machine.set_closed(true);
     machine.idle(20);
     machine.run_until("standby", |seen| {
         assert!(seen.demand.pump.is_none_or(|order| order.task.pattern == Pattern::Full), "no more coffee");
-        seen.view.function == 0x69
+        seen.view.function == Function::Standby
     });
     assert_eq!(machine.loaded, 0, "the coffee is ejected");
 }
@@ -306,7 +302,7 @@ fn a_key_that_is_held_does_nothing() {
     let mut machine = Machine::ready();
     machine.observation.inputs.key = true;
     machine.idle(60_000);
-    assert_eq!(machine.view.function, 0x67, "only the release counts");
+    assert_eq!(machine.view.function, Function::Ready, "only the release counts");
 }
 
 #[test]
@@ -314,10 +310,10 @@ fn no_mains_keep_the_machine_from_starting() {
     let mut machine = Machine::new(&Settings::default());
     machine.observation.mains.half_wave = None;
     machine.idle(60_000);
-    assert_eq!(machine.view.function, 0, "no mains");
+    assert_eq!(machine.view.function, Function::Start, "no mains");
     machine.observation.mains.half_wave = Some(10_000);
     machine.idle(300);
-    assert_eq!(machine.view.function, 0x69, "mains");
+    assert_eq!(machine.view.function, Function::Standby, "mains");
 }
 
 #[test]
@@ -326,11 +322,11 @@ fn a_command_during_a_press_of_the_key_counts_once() {
     machine.idle(1_000);
     machine.observation.inputs.key = true;
     machine.idle(100);
-    machine.send(Action::Start, 0x6A, None);
+    machine.start(0x6A, None);
     machine.idle(1_000);
     machine.observation.inputs.key = false;
     machine.idle(1_000);
-    assert_eq!(machine.view.function, 0x6A, "the release does not turn it off again");
+    assert_eq!(machine.view.function, Function::SwitchOn, "the release does not turn it off again");
 }
 
 #[test]
@@ -338,8 +334,8 @@ fn a_repeated_command_to_turn_off_changes_nothing() {
     let mut machine = Machine::ready();
     machine.press_key();
     for _ in 0_u32..3 {
-        machine.send(Action::Start, 0x6B, None);
-        assert_eq!(machine.view.function, 0x6B, "still turning off");
+        machine.start(0x6B, None);
+        assert_eq!(machine.view.function, Function::SwitchOff, "still turning off");
     }
-    machine.run_until("standby", |seen| seen.view.function == 0x69);
+    machine.run_until("standby", |seen| seen.view.function == Function::Standby);
 }

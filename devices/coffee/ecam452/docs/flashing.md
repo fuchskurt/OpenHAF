@@ -50,7 +50,7 @@ sudo cmp original-eeprom.bin /sys/bus/i2c/devices/1-0050/eeprom
 | Build | Loads |
 | --- | --- |
 | `cargo image` | All, including the heater |
-| `cargo image --no-default-features` | None, standby |
+| `cargo image --no-default-features` | None, standby. The auxiliary supply stays on for the measurements |
 | `cargo image --no-default-features --features mechanics` | Brew unit, grinder, pump and valves, cold |
 
 Cargo features are additive. Selecting `mechanics` alone leaves the default heater enabled.

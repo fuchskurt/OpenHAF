@@ -1,7 +1,7 @@
 //! Water through the empty brew unit: rinses and the water of a long coffee.
 
 use crate::{
-    phase::{Abort, BREW_PATH, CLOSED, Codes, Next, Phase, Until},
+    phase::{Abort, BREW_PATH, CLOSED, Next, Phase, Until},
     steps::{
         Context,
         NEGLIGIBLE,
@@ -14,6 +14,7 @@ use ecam_model::{
     demand::{Amount, Heat, Pattern, Stroke, Valves},
     thermistor::Reading,
     units::{Millilitres, Temperature},
+    view::Step as Shown,
 };
 
 /// Longest wait for the boiler in ms when the machine is switched on or off.
@@ -107,54 +108,6 @@ pub struct Flush {
 }
 
 impl Flush {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        let (sub, usual) = match self.purpose {
-            Purpose::Dilution => match self.step {
-                Position::Ask | Position::Drawer | Position::Home(_) => (2, Codes::PREPARING),
-                Position::Press(_) => (3, Codes::PREPARING),
-                Position::Open => (4, Codes::PREPARING),
-                Position::Extra | Position::Pump => (7, 0x0B),
-                Position::Drip => (8, Codes::FINISHING),
-                Position::Return | Position::Remove | Position::Rest => (9, Codes::FINISHING),
-            },
-            Purpose::PreRinse => match self.step {
-                Position::Ask | Position::Drawer => (15, 5),
-                Position::Home(_) => (2, 0x0D),
-                Position::Press(_) => (3, 0x0D),
-                Position::Open => (4, 0x0D),
-                Position::Extra | Position::Pump => (7, 0x0D),
-                Position::Drip => (8, 0x0D),
-                Position::Return | Position::Rest => (9, 0x0D),
-                Position::Remove => (16, 7),
-            },
-            Purpose::Rinse => match self.step {
-                Position::Ask | Position::Drawer | Position::Home(_) => (1, 0x0A),
-                Position::Press(_) => (2, 0x0A),
-                Position::Open => (3, 0x0A),
-                Position::Extra | Position::Pump => (4, 0x0A),
-                Position::Drip => (5, 0x0A),
-                Position::Return | Position::Remove => (8, 0x0A),
-                Position::Rest => (14, Codes::FINISHING),
-            },
-            Purpose::SwitchOff => match self.step {
-                Position::Ask | Position::Drawer | Position::Home(_) => (3, 0x0A),
-                Position::Press(_) => (4, 0x0A),
-                Position::Open => (5, 0x0A),
-                Position::Extra | Position::Pump | Position::Drip => (6, 0x0B),
-                Position::Return | Position::Remove | Position::Rest => (7, 0x0A),
-            },
-            Purpose::SwitchOn => match self.step {
-                Position::Drawer => (0, 0),
-                Position::Ask | Position::Home(_) => (1, 0x0A),
-                Position::Press(_) | Position::Open => (2, 0x0A),
-                Position::Extra | Position::Pump => (5, 0x0B),
-                Position::Drip | Position::Return | Position::Remove | Position::Rest => (6, Codes::FINISHING),
-            },
-        };
-        Codes::new(usual, sub)
-    }
-
     /// Whether the water does not pass the boiler valve.
     fn is_cold(self, seen: &Context) -> bool {
         matches!(self.purpose, Purpose::Dilution | Purpose::PreRinse) && seen.beverage.is_cold()
@@ -325,6 +278,18 @@ impl Flush {
                     Phase::moving(Stroke::Home).with_heat(hold).with_valves(valves)
                 },
             },
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self.step {
+            Position::Ask | Position::Drawer | Position::Remove => Shown::Wait,
+            Position::Drip | Position::Rest | Position::Return => Shown::Finish,
+            Position::Extra | Position::Pump if matches!(self.purpose, Purpose::Dilution) => Shown::Water,
+            Position::Extra | Position::Pump => Shown::Rinse,
+            Position::Home(_) | Position::Press(_) => Shown::Move,
+            Position::Open => Shown::Heat,
         }
     }
 

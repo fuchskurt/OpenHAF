@@ -56,9 +56,6 @@ impl Grounds {
         is_nearly_full
     }
 
-    /// Take the `content` that a request has set.
-    pub const fn correct(&mut self, content: u16) { self.content = content; }
-
     /// Treat the container as full.
     pub fn fill(&mut self, ledger: &mut Ledger) {
         self.content = FORCED;

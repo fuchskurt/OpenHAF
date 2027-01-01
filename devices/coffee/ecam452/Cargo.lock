@@ -195,6 +195,7 @@ name = "ecam-protocol"
 version = "0.1.0"
 dependencies = [
  "ecam-display",
+ "ecam-messages",
  "ecam-model",
  "ecam-settings",
 ]

@@ -7,6 +7,7 @@
 
 #[cfg(test)] extern crate alloc;
 
+pub mod groups;
 pub mod id;
 pub mod image;
 pub mod page;

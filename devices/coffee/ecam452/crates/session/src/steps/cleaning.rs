@@ -1,10 +1,11 @@
 //! Cleaning of the milk circuit with hot water.
 
-use crate::phase::{Codes, Next, OUTLET_PATH, Phase};
+use crate::phase::{Next, OUTLET_PATH, Phase};
 use ecam_model::{
     demand::{Amount, Heat, Pattern},
     thermistor::Reading,
     units::Temperature,
+    view::Step as Shown,
 };
 
 /// Temperature of the water, and of the boiler during the question.
@@ -30,16 +31,6 @@ pub enum Cleaning {
 }
 
 impl Cleaning {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Ask => Codes::new(Codes::WAITING, 0),
-            Self::Warm => Codes::new(Codes::PREPARING, 1),
-            Self::Wash => Codes::new(0x0A, 3),
-            Self::Rest => Codes::new(Codes::FINISHING, 4),
-        }
-    }
-
     /// Get what follows the step.
     pub const fn next(self) -> Next<Self> {
         Next::Go(match self {
@@ -59,6 +50,16 @@ impl Cleaning {
             Self::Wash => Phase::pump(Pattern::Clean, Amount::Time(DURATION))
                 .with_heat(Heat::Flow(TARGET))
                 .with_valves(OUTLET_PATH),
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Ask => Shown::Wait,
+            Self::Rest => Shown::Finish,
+            Self::Warm => Shown::Heat,
+            Self::Wash => Shown::Rinse,
         }
     }
 }

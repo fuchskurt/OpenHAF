@@ -38,6 +38,8 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
 | Settings            | Damage of the second copy is not noticed              | Each value is stored twice and repaired at the next start      |
+| Recipes, profiles   | Only on the display                                   | In the power board, the same for display and smart home        |
+| Standby             | Sensors off when the display asks for it              | Sensors off after 10 s by itself                               |
 | **Smart home**      |                                                       |                                                                |
 | Connection          | Cloud and app of the maker                            | Local, with ESPHome and Home Assistant                         |
 | Measurements        | —                                                     | Temperature, power, flow, mains, loads and the last fault      |
@@ -53,6 +55,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - A drink to go or with a temperature of its own counts as the drink itself.
 - A fault of the boiler stays until the plug is pulled.
 - The machine turns itself off if nobody answers a question about the cup.
+- Switching off ends a descaling, like the power key. The next start goes on with it.
 - WLAN that is off in the settings is only told to the ESP32. Updates work all the same.
 - To allow remote control, hold the key for the favourites at the display for 5 s.
 - The mains need 200 V to 265 V for the boiler.
@@ -63,6 +66,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
   Without it the screen shows nothing of the machine, and no drink starts, not even by the radio module.
 - The recipes, profiles and pictures of the original display are gone with its firmware.
 - The radio module of the maker, its app and its cloud do not work.
+- The machine does not learn the amount of a drink while it flows. The recipe has the amounts.
 - There is no menu of the service and no test of single loads.
 - The original firmware cannot read the EEPROM any more. Its [way back](docs/flashing.md) needs the backup.
 - A display board with the firmware of this repository shows only its state yet, and cannot operate the machine.

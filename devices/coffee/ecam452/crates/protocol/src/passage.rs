@@ -1,10 +1,8 @@
 //! Request of the radio module that the display board answers.
 
-use crate::{
-    message::{ANSWER, Outcome, PASS},
-    packet::Packet,
-};
+use crate::packet::Packet;
 use ecam_display::exchange::Message;
+use ecam_messages::request::{ANSWER, Outcome, PASS};
 use ecam_model::time::Millis;
 
 /// Time in milliseconds for the answer of the display board.

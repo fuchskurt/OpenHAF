@@ -25,14 +25,14 @@ use super::support::{
 };
 use crate::{bench::Bench, boiler::Build, defect::Defect, machine::Model, random::Random};
 use ecam_model::{
-    command::{Action, Recipe},
+    command::{Command, Recipe},
     demand::{Heat, Pattern, Stroke},
     observation::Accessory,
     record::Record,
     settings::Storage,
     thermistor::Reading,
     units::{Milligrams, Millilitres, Temperature},
-    view::Alarm,
+    view::{Alarm, Function, Question, Step},
 };
 
 /// Highest temperature of a boiler without a defect, the limit of the guard.
@@ -70,7 +70,7 @@ fn every_machine_runs_all_programs() {
         for case in &CASES {
             let before = bench.pumped();
             launch(&mut bench, case);
-            assert_eq!(bench.view().function, case.code, "{} starts on machine {seed}", case.name);
+            assert_eq!(bench.view().function, case.function(), "{} starts on machine {seed}", case.name);
             assert!(bench.run_until(400_000, Bench::is_idle), "{} ends on machine {seed}", case.name);
             let end = if case.name == "switching off" { STANDBY } else { READY };
             assert_eq!(bench.view().function, end, "{} ends well on machine {seed}", case.name);
@@ -142,6 +142,7 @@ fn a_machine_that_waits_stays_warm_and_turns_itself_off() {
         let off = bench.now();
         bench.run(60_000);
         assert!(bench.last().loads() <= off, "nothing happens in standby");
+        assert!(!bench.is_supplied(), "the auxiliary supply is off");
         check(&bench, "waiting");
     }
 }
@@ -155,7 +156,7 @@ fn every_machine_runs_all_long_programs() {
             bench.fill();
             launch(&mut bench, case);
             let model = *bench.machine_model();
-            assert_eq!(bench.view().function, case.code, "{} starts on {model:?}", case.name);
+            assert_eq!(bench.view().function, case.function(), "{} starts on {model:?}", case.name);
             assert!(bench.run_until(LONGEST, Bench::is_idle), "{} ends on {model:?}", case.name);
             check(&bench, case.name);
             let settings = bench.settings();
@@ -183,7 +184,7 @@ fn a_new_machine_is_filled_first() {
         let mut bench = Bench::new(build, &parameters, phases(&mut random), seed);
         bench.fit(Accessory::Spout);
         bench.run(1_000);
-        bench.send(Action::Start, SWITCH_ON, None);
+        bench.start(SWITCH_ON, None);
         bench.run(100);
         assert!(!bench.is_idle(), "it asks first");
         assert!(bench.run_until(400_000, Bench::is_idle), "it ends on {build:?}");
@@ -212,8 +213,8 @@ fn the_user_gets_more_coffee() {
                 if bench.is_idle() {
                     break;
                 }
-                if is_more && bench.view().step == 4 && bench.view().coffee > Millilitres::ZERO {
-                    bench.send(Action::More, 2, None);
+                if is_more && bench.view().step == Step::More && bench.view().coffee > Millilitres::ZERO {
+                    bench.send(Command::More);
                 }
                 bench.run(200);
             }
@@ -235,7 +236,7 @@ fn the_cleaning_starts_when_the_container_is_turned() {
     assert!(bench.view().alarms.contains(Alarm::MilkDirty), "it is dirty");
     bench.fit(Accessory::HotMilkCleaning);
     bench.run(1_000);
-    assert_eq!(bench.view().function, 0x6E, "it asks");
+    assert_eq!(bench.view().function, Function::Cleaning, "it asks");
     assert!(bench.run_until(200_000, Bench::is_idle), "it ends");
     assert!(!bench.view().alarms.contains(Alarm::MilkDirty), "clean");
     check(&bench, "cleaning");
@@ -312,9 +313,9 @@ fn the_descaling_marker_survives_a_restart_from_the_first_pump() {
     let mut bench = ready(301);
     bench.fit(Accessory::Spout);
     bench.run(1_000);
-    bench.send(Action::Start, 0x6F, None);
+    bench.start(0x6F, None);
     bench.run(100);
-    assert_eq!(bench.view().function, 0x6F);
+    assert_eq!(bench.view().function, Function::Descaling);
     assert!(bench.settings().is_descaling);
     let mut early = bench.clone();
     early.damage(Defect::Hang);
@@ -326,9 +327,9 @@ fn the_descaling_marker_survives_a_restart_from_the_first_pump() {
     assert!(bench.settings().is_descaling);
     bench.leave();
     bench.run(3_000);
-    bench.send(Action::Start, SWITCH_ON, None);
+    bench.start(SWITCH_ON, None);
     bench.run(500);
-    assert_eq!((bench.view().function, bench.view().step), (0x6F, 3));
+    assert_eq!((bench.view().function, bench.view().question), (Function::Descaling, Some(Question::Confirm)));
 }
 
 #[test]
@@ -338,9 +339,9 @@ fn an_eeprom_failure_keeps_the_solution_in_the_tank() {
     bench.run(3_000);
     bench.damage(Defect::Eeprom);
     let before = bench.pumped();
-    bench.send(Action::Start, 0x6F, None);
+    bench.start(0x6F, None);
     bench.run(5_000);
-    assert_eq!(bench.view().function, 0x6F);
+    assert_eq!(bench.view().function, Function::Descaling);
     assert_eq!(bench.settings().storage, Storage::Failed);
     assert_eq!(bench.pumped(), before);
 }
@@ -351,17 +352,18 @@ fn a_reset_can_retry_after_the_eeprom_recovers() {
     bench.leave();
     bench.run(3_000);
     bench.damage(Defect::Eeprom);
-    bench.send(Action::Start, 0x72, None);
-    bench.run(5_000);
+    bench.start(0x72, None);
+    // Each of the 59 groups gets ten attempts of 10 ms.
+    bench.run(7_000);
     assert_eq!(bench.settings().storage, Storage::Failed);
-    assert_eq!((bench.view().function, bench.view().progress), (0x72, 0));
-    bench.send(Action::Stop, 0x72, None);
+    assert_eq!((bench.view().function, bench.view().progress), (Function::Restore, 0));
+    bench.send(Command::Stop);
     bench.run(100);
     bench.mend();
-    bench.send(Action::Start, 0x72, None);
+    bench.start(0x72, None);
     bench.run(5_000);
     assert_eq!(bench.settings().storage, Storage::Stored);
-    assert_eq!((bench.view().function, bench.view().progress), (0x72, 100));
+    assert_eq!((bench.view().function, bench.view().progress), (Function::Restore, 100));
 }
 
 /// Run `case` on `bench` to its end and get the hottest boiler of all moments
@@ -565,7 +567,7 @@ fn a_cold_boiler_that_is_turned_off_soon_is_not_stuck() {
             let build = Model { boiler, degrees, volts, ..Model::default() };
             let mut bench = Bench::new(build, &known(), phases(&mut Random::new(1)), 1);
             bench.run(1_000);
-            bench.send(Action::Start, SWITCH_ON, None);
+            bench.start(SWITCH_ON, None);
             bench.run(9_000);
             for second in 10_u8..=24 {
                 let mut off = bench.clone();
@@ -598,7 +600,7 @@ fn steam_that_is_started_again_with_cold_water_is_no_fault() {
             bench.run(50_000);
             for second in 50_u8..=60 {
                 let mut again = bench.clone();
-                again.send(Action::Stop, case.code, None);
+                again.send(Command::Stop);
                 assert!(again.run_until(60_000, Bench::is_idle), "it stops");
                 launch(&mut again, &case);
                 assert!(again.run_until(200_000, Bench::is_idle), "the last one ends");
@@ -619,8 +621,8 @@ fn more_of_a_pot_is_not_too_fine() {
     });
     let mut bench = ready(2);
     launch(&mut bench, &Case { code: 0x06, recipe, ..espresso });
-    assert!(bench.run_until(200_000, |seen| seen.view().step == 4), "the end of the coffee");
-    bench.send(Action::More, 0x06, None);
+    assert!(bench.run_until(200_000, |seen| seen.view().step == Step::More), "the end of the coffee");
+    bench.send(Command::More);
     assert!(bench.run_until(400_000, Bench::is_idle), "it ends");
     assert!(!bench.view().alarms.contains(Alarm::TooFine), "a good cake");
     assert!(bench.view().coffee >= Millilitres::new(280), "{:?}", bench.view().coffee);
@@ -643,7 +645,7 @@ fn a_weak_pump_finishes_the_descaling() {
 fn energy_and_coffee_are_counted_as_they_are_used() {
     let [espresso, ..] = CASES;
     let mut bench = ready(3);
-    let read = |machine: &Bench| [64_000, 64_001, 64_002, 64_003, 64_004].map(|number| machine.parameter(number));
+    let read = |machine: &Bench| [8_000, 8_001, 8_002, 8_003, 8_004].map(|number| machine.parameter(number));
     let before = read(&bench);
     for _ in 0_u8..3 {
         launch(&mut bench, &espresso);
@@ -654,7 +656,7 @@ fn energy_and_coffee_are_counted_as_they_are_used() {
     let [energy, coffee, minutes, starts, rinsed] = after;
     let [_, _, _, _, rinsed_before] = before;
     assert!((10..60).contains(&energy), "{energy} Wh for a warm-up and three coffees");
-    let grounds = bench.parameter(101).strict_mul(237).strict_div(100);
+    let grounds = bench.parameter(1_001).strict_mul(237).strict_div(100);
     assert!(grounds > 0 && grounds.abs_diff(coffee) <= 3, "{coffee} times 0.1 g, all in the grounds container");
     assert!((2..8).contains(&minutes), "{minutes} minutes");
     assert_eq!((starts, rinsed), (1, rinsed_before), "one start, and a coffee is no rinse");

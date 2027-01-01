@@ -20,6 +20,7 @@ mod running;
 mod session;
 mod statistics;
 mod steps;
+mod supply;
 
 #[cfg(test)] mod tests;
 

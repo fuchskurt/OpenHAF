@@ -2,8 +2,6 @@
 
 use ecam_model::record::Parameter;
 
-/// Variant of the machine: bit 6 saves energy.
-pub const VARIANT: Parameter = Parameter::new(2);
 /// Whether the machine has never been filled.
 pub const NEW: Parameter = Parameter::new(3);
 /// Whether the first rinse is due.
@@ -16,8 +14,6 @@ pub const GROUNDS_SHARE: Parameter = Parameter::new(0x14);
 pub const GROUNDS_LEFT: Parameter = Parameter::new(0x15);
 /// Limescale in percent.
 pub const SCALE_SHARE: Parameter = Parameter::new(0x16);
-/// Switches of the radio module.
-pub const RADIO: Parameter = Parameter::new(0x1B);
 /// Use of the water filter in percent.
 pub const FILTER_SHARE: Parameter = Parameter::new(0x1E);
 /// Limescale since the last descaling.

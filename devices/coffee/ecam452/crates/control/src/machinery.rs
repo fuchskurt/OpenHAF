@@ -153,26 +153,6 @@ impl Machinery {
         }
     }
 
-    /// Take over the learned values that a request has changed from the
-    /// settings `known` to `new` ones.
-    #[inline]
-    pub fn correct(&mut self, known: &Settings, new: &Settings) {
-        if new.strokes != known.strokes {
-            self.apply(Record::Strokes(new.strokes));
-        }
-        if new.contents != known.contents {
-            self.apply(Record::Contents(new.contents));
-        }
-        if new.coasts != known.coasts {
-            self.brew.set_coasts(new.coasts);
-            self.kept.coasts = new.coasts;
-        }
-        if new.grindings != known.grindings {
-            self.grinder.set_grindings(new.grindings);
-            self.kept.grindings = new.grindings;
-        }
-    }
-
     /// Follow the water of the boiler that evaporates.
     fn evaporate(&mut self, now: Millis, seen: &Observation, heat: Heat, pump: Option<Pattern>) {
         // The job that shows whether water flows again does not count.

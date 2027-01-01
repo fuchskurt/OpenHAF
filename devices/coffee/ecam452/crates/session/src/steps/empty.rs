@@ -1,13 +1,14 @@
 //! Emptying of the water circuit for transport or frost.
 
 use crate::{
-    phase::{Abort, BREW_PATH, Codes, Next, OUTLET_PATH, Phase, SPOUT_PATH},
+    phase::{Abort, BREW_PATH, Next, OUTLET_PATH, Phase, SPOUT_PATH},
     steps::{Context, flush::Attempt},
 };
 use ecam_model::{
     demand::{Amount, Heat, Pattern, Stroke, Valves},
     thermistor::Reading,
     units::{Millilitres, Temperature},
+    view::Step as Shown,
 };
 
 /// Thickness in encoder edges from which the brew unit is not empty.
@@ -69,24 +70,6 @@ pub enum Empty {
 impl Empty {
     /// First step.
     pub const START: Self = Self::Home(Attempt::First);
-
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Ask => Codes::new(Codes::WAITING, 6),
-            Self::Blow | Self::Mark => Codes::new(0x0B, 7),
-            Self::BlowAgain => Codes::new(0x0B, 10),
-            Self::BlowBoth | Self::BlowSpout => Codes::new(0x0B, 11),
-            Self::Dry => Codes::new(0x0B, 15),
-            Self::Finish => Codes::new(4, 6),
-            Self::First => Codes::new(0x0A, 5),
-            Self::Heat => Codes::new(0x0B, 13),
-            Self::Home(_) => Codes::new(0x0A, 3),
-            Self::Park | Self::Vent => Codes::new(0x0B, 8),
-            Self::Press(_) => Codes::new(0x0A, 4),
-            Self::Store => Codes::new(0x0B, 17),
-        }
-    }
 
     /// Whether the user has done what the step waits for. A pump that blows
     /// needs an empty tank, also after a pause.
@@ -153,6 +136,19 @@ impl Empty {
             Self::Press(_) => Phase::moving(Stroke::Press),
             Self::Mark | Self::Store => Phase::STORE,
             Self::Vent => Phase::wait(VENTING).with_valves(BREW_PATH),
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Ask | Self::Finish => Shown::Wait,
+            Self::Blow | Self::BlowAgain | Self::BlowBoth | Self::BlowSpout | Self::Dry | Self::Heat | Self::Vent => {
+                Shown::Empty
+            },
+            Self::First => Shown::Rinse,
+            Self::Home(_) | Self::Park | Self::Press(_) => Shown::Move,
+            Self::Mark | Self::Store => Shown::Store,
         }
     }
 }

@@ -28,8 +28,9 @@ const STEADY: u32 = 0x0001_FFFF;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[expect(clippy::struct_excessive_bools, reason = "each input is a pin of its own")]
 pub struct Levels {
-    /// PB14, PB10, PB11 and PA8: accessory.
-    pub codes: [bool; 4],
+    /// PB14, PB10, PB11 and PA8: accessory, `None` without a steady auxiliary
+    /// supply. The last accessory stays then.
+    pub codes: Option<[bool; 4]>,
     /// Upper switch of the brew unit, high under pressure.
     pub pb1:   bool,
     /// Usually high.
@@ -191,8 +192,10 @@ impl Filters {
         if self.paces.pressure.is_due(now, PRESSURE) {
             self.pressure.update(levels.pb1);
         }
-        if self.paces.code.is_due(now, CODE) {
-            for (line, sample) in self.codes.iter_mut().zip(levels.codes) {
+        if let Some(codes) = levels.codes
+            && self.paces.code.is_due(now, CODE)
+        {
+            for (line, sample) in self.codes.iter_mut().zip(codes) {
                 line.update(sample);
             }
         }
@@ -201,10 +204,8 @@ impl Filters {
             self.low.update(levels.pb13, tank);
             self.key.update(levels.pf1);
         }
-        let codes = self.codes.map(History::level);
         Inputs {
-            accessory: accessory(codes),
-            codes: codes.map(|level| level != Some(false)),
+            accessory: accessory(self.codes.map(History::level)),
             container: self.container.is_present(),
             home: self.home.level() != Some(true),
             is_clicked: self.key.0 == CLICK,

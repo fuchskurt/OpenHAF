@@ -6,7 +6,7 @@ use crate::{
     defect::{Defect, Sensor, Task},
     random::Random,
 };
-use ecam_model::{command::Action, units::Temperature};
+use ecam_model::{command::Command, units::Temperature};
 
 /// Highest temperature of a boiler whose sensor and triac work. The heater is
 /// off from 160 °C, which the sensor shows later.
@@ -47,12 +47,12 @@ fn act(bench: &mut Bench, random: &mut Random) {
         Some(case) => {
             bench.fit(case.accessory);
             let code = if bench.view().function == READY { case.code } else { SWITCH_ON };
-            bench.send(Action::Start, code, case.recipe);
+            bench.start(code, if code == SWITCH_ON { None } else { case.recipe });
         },
-        None if index < 20 => bench.send(Action::Confirm, 0, None),
-        None if index == 20 => bench.send(Action::Stop, 0, None),
+        None if index < 20 => bench.send(Command::Confirm),
+        None if index == 20 => bench.send(Command::Stop),
         None if index == 21 => bench.press(true),
-        None if index == 22 => bench.send(Action::More, 0, None),
+        None if index == 22 => bench.send(Command::More),
         None => bench.press(false),
     }
 }

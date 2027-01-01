@@ -16,7 +16,7 @@ All are on at a high level. During a reset the pins float, as with the original 
 | PA15 | Valve EV1: on to the thermoblock, off past it             |
 | PB3  | Triac of the brew unit motor, TIM1 channel 2             |
 | PB4  | Triac of the thermoblock, 1400 W, TIM3 channel 1         |
-| PB15 | Auxiliary supply, on for 0.1 s before the first load. Off in deep standby |
+| PB15 | [Auxiliary supply](architecture.md#auxiliary-supply), on for 0.1 s before the first load. Off in standby after 10 s |
 | PC13 | Radio module, high tells it to be off                    |
 | PD0  | Valve EV2: on to the outlet, off to the expansion chamber |
 | PD1  | Valve 3, which the ECAM452.67.G does not have            |
@@ -73,7 +73,7 @@ An open sensor of the boiler reads 0 and looks cold. A shorted one reads 1023.
 | PA5–PA7   | SPI1, slave of the control board, mode 3, without a chip select                                  |
 | PA9, PA10 | Service port, not used                                                                           |
 | PB6, PB7  | I2C1, EEPROM 24C32 with 4 KB at address 0x50, 16-bit places, usually at most 10 ms for a write    |
-| PB8, PB9  | USART3, radio module, 500000 baud                                                                |
+| PB8, PB9  | USART3, radio module, 2000000 baud, for the loader 500000                                         |
 | PA13, PA14| SWD                                                                                              |
 
 ## To measure
@@ -86,5 +86,5 @@ firmware does not rely on it:
 - both valves have three ways: EV1 off leads the water past the thermoblock, EV2 off leads the pressure to the expansion chamber
 - what else the auxiliary supply at PB15 feeds. The board (spare part AS00008656) has only two relays, those of the brew unit, so a
   transistor switches it. On an ECAM452.67.G the flow meter and
-  the encoder change their level when it turns off. Mains voltage, zero crossings, boiler sensor and control board go on
+  the encoder change their level when it turns off. Mains voltage, zero crossings, boiler sensor and display board go on
 - the offset between the edges at PF0 and the zero crossing of the mains

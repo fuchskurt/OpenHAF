@@ -25,10 +25,10 @@ values.
 | The watchdog is fed without a check | Only while all critical tasks run |
 | A long telegram of the radio module overwrites the memory | Rejected |
 | The radio module can switch single loads | No request switches a single load |
-| The radio module can change the serial number | Only the display board can |
+| The radio module can change the serial number and the counters | No request can |
 | A stop is lost while another telegram waits, while a coffee drips or is ejected, and at the filter while the tank is out | Commands come first, and a stop acts as soon as it can |
 | A recipe is valid if its last value is valid, and a new one overwrites the running one | Every value is checked, and the running recipe stays |
-| A repeated command may start a beverage with another action | Only the action for a start does |
+| A repeated command may start a beverage with another action | Each request has one meaning and is done once |
 | Unknown telegrams make the answers longer and longer | All blocks have the same length, and an unknown request has no answer |
 | After a false edge of the clock or a rejected byte the SPI of the control board starts anew after 2 ms, also in the middle of a telegram | It starts anew after each block, and after 10 to 15 ms without a byte in one that has begun |
 | Any first position counts as the learned stroke of the brew unit | Only one that an empty unit can have |
@@ -69,8 +69,8 @@ values.
   of a part. The next coffee or its water still follows. The original ends them early.
 - **Rinse after switching on:** it is left out within 14 minutes after the user has turned the machine off, too, if the boiler has 48 °C
   and the coffee was rinsed off. The original does so only after it has turned itself off.
-- **Start of another program:** it changes nothing in a descaling or an emptying. Only their own start and the command to switch off
-  begin them anew.
+- **Start of another program:** it is refused while one runs. A descaling, an emptying and the rinse of the filter go on with a confirmation
+  after a pause.
 - **Restart:** the first time the machine is switched on, the brew unit presses once to find old coffee. The original does so only with a cold
   boiler or without a learned stroke.
 - **Hot machine:** once the brew unit has lost its heat, about 5 to 17 minutes after the last coffee, the next one is brewed as hot as in a
@@ -84,13 +84,19 @@ values.
 - **Questions about the cup:** the machine turns itself off if nobody answers them. The original keeps the boiler hot for good.
 - **Rinse before switching off:** a boiler below 40 °C heats up to 50 °C first, for at most 60 s. The original rinses with any
   temperature.
-- **Control board or its cable fails:** after 0.5 s nothing starts, after 2.5 s the program ends, and after 10 s the machine is in standby.
+- **Display board or its cable fails:** after 0.5 s nothing starts, after 2.5 s the program ends, and after 10 s the machine is in standby.
   The original goes on with the program.
 - **Faults of the boiler:** they stay until the plug is pulled. Only the 5 ml of cold water during milk still flow, as in the original.
 - **Descaling with little solution:** it rinses the circuit, but below 456 ml it does not count, and the reminder stays. After a
   power cut it always counts.
 - **Milk reminder:** it stays over standby while the container stays at the outlet, but not over a power cut. A container
-  that comes and goes while the control board sleeps still counts as dirty.
+  that comes and goes while the auxiliary supply is off still counts as dirty.
+- **Auxiliary supply:** the power board turns the supply of flow meter, encoder and accessory off after 10 s in standby. In the original
+  the display board asks for it.
+- **Rinse that was put off:** it follows as soon as tank and grounds container are back in a machine that was turned off without them.
+- **Amounts of a drink:** the user sets them in its recipe. The original can also learn them, when the user ends each part.
+- **Recipe that needs too much:** a drink starts only if water and grounds container are enough. Only one that needs more than a full tank
+  starts and asks for water.
 - **Temperature of water:** the boiler follows a model of its own temperature instead of its late sensor. Coffee and hot water have
   the target of their setting as far as the power of the heater reaches, while the original starts an espresso some degrees above it. The setting of the
   temperature makes it hotter.
@@ -117,22 +123,24 @@ values.
   `75` and `7A`. The values that only the service reads, such as those of the last coffee and of the last four descalings, do not change
   any more.
 - **Statistics:** a drink with temperatures of its own or to go counts as the drink itself. The counters for sizes, strengths, learned amounts
-  and ground coffee do not change any more. Energy, coffee, time and starts have [counters](protocol.md#parameters) instead.
+  and ground coffee do not change any more. Energy, coffee, time and starts have [counters](protocol.md#counters-and-shares) instead.
 - **Beans:** the display reports few beans while the radio module counts less than its limit. The original only reports a drink without
   coffee.
-- **Power key and switching off:** the command to switch off also ends a beverage. In the original only the key does.
+- **Power key and switching off:** the command to switch off does the same as the key. In the original it ends no beverage, and a descaling or
+  an emptying begins anew.
 
 ## Technical structure
 
 - Rust with Embassy: tasks and interrupts instead of one large loop, 64 MHz instead of 32 MHz.
 - The display board has a [link of its own](display-update.md) with blocks of 192 bytes and a CRC-32, every 10 ms, and the same messages as the
-  radio module. The original firmware of the display board does not work with this firmware. Questions, settings and recipes are the task
-  of the new one.
+  radio module. The original firmware of the display board does not work with this firmware.
+- Recipes, profiles, beans, favourites and settings are in the EEPROM of the power board, which sends each change to both other boards. In
+  the original the display board has the recipes and profiles.
 - The power board does a command once, also if its answer gets lost and the display board repeats it.
 - There is no service port. A loader of its own takes [updates](update.md) from the radio module.
-- The radio module has a [protocol of its own](protocol.md#radio-module) with 500000 baud. The original module does not work with this
-  firmware. The module can start a beverage if remote control is on, and pass messages to the display board. The setting for WLAN only
-  sets PC13 and the alarm of a missing module. The port stays open, so that updates always work.
+- The radio module has a [protocol of its own](protocol.md#radio-module) with 2000000 baud. The original module does not work with this
+  firmware. The module can start a drink if remote control is on, and pass updates to the display board. The setting for WLAN only
+  sets PC13 and the alarm of a missing module, and there is no reset of it alone. The port stays open, so that updates always work.
 - The display board has a [loader and a firmware](display-update.md) of its own. The firmware shows its version and the state of the
   link, and does not operate the machine. Its backlight is always on, also in standby. It can give the radio module the permission for
   remote control, after the key for the favourites was held for 5 s.

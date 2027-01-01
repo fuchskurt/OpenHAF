@@ -50,8 +50,10 @@ The flow meter, the encoder and the code of the accessory need the auxiliary sup
 message does:
 
 - On while the machine is not in standby, and in standby until nothing has moved, flowed or waited for the EEPROM for 10 s.
-- On again before a program starts. The program begins 100 ms later, and no load may be on before.
-- While it is off and for 100 ms after it is on, no edge of the flow meter and the encoder counts, and the accessory keeps its last value.
+- On again before a program starts, which then begins 120 ms later.
+- While it is off and for 110 ms after it is on again, no load may be on, no edge of the flow meter and the encoder counts, and the
+  accessory keeps its last value.
+- A build without loads measures all the time and keeps it on.
 
 The display board and the radio module have another supply and always answer.
 
@@ -73,11 +75,11 @@ The display board and the radio module have another supply and always answer.
 | `measured`     | converter  | control, guard |
 | `permit`       | guard      | power          |
 | `snapshot`     | control    | office, storage |
-| `supplied`     | control    | power, office  |
+| `supplied`     | control    | encoder, flow meter, office, power, switches |
 | `switched`     | power      | guard          |
 
 `asked`, `inputs` and `measured` expire after 300 ms. An expired demand turns all loads off, and expired inputs count as an open machine.
-Loads need `supplied` for 100 ms.
+Loads need a steady `supplied`.
 
 | Event or queue     | From           | To             |
 | ------------------ | -------------- | -------------- |
@@ -88,4 +90,3 @@ Loads need `supplied` for 100 ms.
 | `radio`            | office         | radio          |
 | `records`          | control        | storage        |
 | `settings`         | office         | control        |
-| `written`          | office         | control        |

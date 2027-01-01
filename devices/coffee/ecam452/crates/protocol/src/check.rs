@@ -1,7 +1,7 @@
 //! Check whether water and grounds container are enough for a recipe.
 
 use crate::machine::Machine;
-use core::ops::RangeInclusive;
+use ecam_messages::request::Outcome;
 use ecam_model::{
     command::Recipe,
     units::{Milligrams, Millilitres},
@@ -9,15 +9,6 @@ use ecam_model::{
 };
 use ecam_settings::{id::Id, parameters::Parameters};
 
-/// The water in the tank may not be enough.
-pub const WATER_LOW: u8 = 0x02;
-/// The grounds do not fit into the container.
-pub const GROUNDS_FULL: u8 = 0x04;
-/// The recipe needs more water than the tank holds.
-pub const TOO_LARGE: u8 = 0x10;
-
-/// Codes of the cold beverages.
-const COLD: RangeInclusive<u8> = 0x32..=0x36;
 /// Dose in milligrams for one encoder edge of thickness.
 const DOSE_PER_EDGE: u16 = 237;
 /// Thickness in encoder edges that is assumed for ground coffee.
@@ -39,14 +30,11 @@ const RESERVE: u16 = 250;
 /// The same if the coffee comes before milk.
 const RESERVE_FOR_MILK: u16 = 160;
 
-/// Get the errors of a valid `recipe`, the rule 0x0800351A of the original.
-pub fn errors(recipe: &Recipe, machine: &Machine<'_>, parameters: &Parameters) -> u8 {
-    let mut errors = 0;
-    let total = need(recipe, machine.view.chamber, machine.view.function);
+/// Check whether the tank and the grounds container are enough for `recipe`.
+/// One that needs more than a full tank starts and asks for water.
+pub fn check(recipe: &Recipe, machine: &Machine<'_>, parameters: &Parameters) -> Outcome {
+    let total = need(recipe, machine.view.chamber);
     let edges = recipe.dose.map_or(POWDER, thickness);
-    if recipe.coffee > Millilitres::ZERO && !has_room(parameters.get(Id::GROUNDS), recipe.cups, edges) {
-        errors |= GROUNDS_FULL;
-    }
     let tank = machine.report.tank;
     let (left, room) = (tank.left.get(), tank.capacity.get());
     let is_short = if left > RESERVE {
@@ -55,12 +43,12 @@ pub fn errors(recipe: &Recipe, machine: &Machine<'_>, parameters: &Parameters) -
         total > RESERVE || left < total && total > RESERVE_FOR_MILK && recipe.milk > 0 && recipe.coffee_first
     };
     if machine.observation.inputs.is_full_sure && left < room && is_short {
-        errors |= WATER_LOW;
+        Outcome::Water
+    } else if recipe.coffee > Millilitres::ZERO && !has_room(parameters.get(Id::GROUNDS), recipe.cups, edges) {
+        Outcome::Grounds
+    } else {
+        Outcome::Done
     }
-    if room < total {
-        errors |= TOO_LARGE;
-    }
-    errors
 }
 
 /// Whether `cups` with a thickness of `edges` fit into a container with
@@ -84,15 +72,14 @@ fn is_small(recipe: &Recipe) -> bool {
     (1..SMALL).contains(&cup.saturating_mul(recipe.cups.into()))
 }
 
-/// Get the water in millilitres that `recipe` takes from the tank while the
-/// machine runs the `function`.
-fn need(recipe: &Recipe, chamber: Chamber, function: u8) -> u16 {
+/// Get the water in millilitres that `recipe` takes from the tank.
+fn need(recipe: &Recipe, chamber: Chamber) -> u16 {
     let extra = |amount: Millilitres, more: u16| {
         if amount == Millilitres::ZERO { 0 } else { amount.get().saturating_add(more) }
     };
     let edges = recipe.dose.map_or(POWDER, thickness);
     let coffee = extra(recipe.coffee, held(edges).saturating_add(LOST)).saturating_mul(recipe.cups.into());
-    let rinse = match (recipe.pre_rinse, COLD.contains(&function), chamber) {
+    let rinse = match (recipe.pre_rinse, recipe.is_fixed, chamber) {
         (true, true, Chamber::Hot) => COLD_RINSE,
         (true, false, Chamber::Cold) if is_small(recipe) => HOT_RINSE,
         (true | false, ..) => 0,
@@ -108,21 +95,19 @@ const fn thickness(dose: Milligrams) -> u16 { dose.get().wrapping_div(DOSE_PER_E
 
 #[cfg(test)]
 mod tests {
-    use super::{Chamber, Milligrams, Millilitres, Recipe, errors};
+    use super::{Chamber, Milligrams, Millilitres, Outcome, Recipe, check};
     use crate::test_support::Bench;
     use ecam_model::report::Tank;
     use ecam_settings::{id::Id, parameters::Parameters};
 
-    /// Get the errors of `recipe` with `left` ml of 710 ml and `grounds` in
-    /// the container.
-    fn check(recipe: &Recipe, left: u16, grounds: u32, (chamber, function): (Chamber, u8)) -> u8 {
+    /// Check `recipe` with `left` ml of 710 ml and `grounds` in the container.
+    fn outcome(recipe: &Recipe, left: u16, grounds: u32) -> Outcome {
         let mut bench = Bench::default();
-        bench.view.chamber = chamber;
-        bench.view.function = function;
+        bench.view.chamber = Chamber::Warm;
         bench.report.tank = Tank { capacity: Millilitres::new(710), left: Millilitres::new(left) };
         let mut parameters = Parameters::default();
         assert_eq!(parameters.set(Id::GROUNDS, grounds), Ok(()), "some grounds");
-        errors(recipe, &bench.machine(), &parameters)
+        check(recipe, &bench.machine(), &parameters)
     }
 
     /// Get a coffee with 44 edges, which holds 12 ml and loses 11 ml.
@@ -133,58 +118,60 @@ mod tests {
 
     #[test]
     fn a_coffee_takes_more_than_its_volume() {
-        let ready = (Chamber::Warm, 0x67);
-        for (volume, cups, left, expected) in [
-            (277, 1, 301, 0),
-            (278, 1, 300, 2),
-            (227, 1, 250, 0),
-            (228, 1, 250, 2),
-            (227, 1, 0, 0),
-            (102, 2, 249, 0),
-            (103, 2, 249, 2),
-            (330, 2, 710, 0),
-            (333, 2, 710, 0x10),
+        for (volume, cups, left, is_enough) in [
+            (277, 1, 301, true),
+            (278, 1, 300, false),
+            (227, 1, 250, true),
+            (228, 1, 250, false),
+            (227, 1, 0, true),
+            (102, 2, 249, true),
+            (103, 2, 249, false),
+            (330, 2, 710, true),
+            (333, 2, 710, true),
+            (333, 2, 709, false),
         ] {
-            assert_eq!(check(&coffee(volume, cups), left, 0, ready), expected, "{cups} x {volume} ml, {left} ml left");
+            let found = outcome(&coffee(volume, cups), left, 0);
+            let expected = if is_enough { Outcome::Done } else { Outcome::Water };
+            assert_eq!(found, expected, "{cups} x {volume} ml, {left} ml left");
         }
     }
 
     #[test]
     fn milk_after_coffee_needs_more_reserve() {
-        let ready = (Chamber::Warm, 0x67);
         let latte = Recipe { coffee_first: true, milk: 320, ..coffee(118, 1) };
-        assert_eq!(check(&latte, 160, 0, ready), 2, "161 ml with 20 ml for the steam");
-        assert_eq!(check(&latte, 161, 0, ready), 0, "it is enough");
-        assert_eq!(check(&Recipe { coffee_first: false, ..latte }, 160, 0, ready), 0, "milk first");
-        assert_eq!(check(&Recipe { milk: 304, ..latte }, 0, 0, ready), 0, "160 ml are the reserve");
+        assert_eq!(outcome(&latte, 160, 0), Outcome::Water, "161 ml with 20 ml for the steam");
+        assert_eq!(outcome(&latte, 161, 0), Outcome::Done, "it is enough");
+        assert_eq!(outcome(&Recipe { coffee_first: false, ..latte }, 160, 0), Outcome::Done, "milk first");
+        assert_eq!(outcome(&Recipe { milk: 304, ..latte }, 0, 0), Outcome::Done, "160 ml are the reserve");
     }
 
     #[test]
     fn a_rinse_takes_water_only_if_it_is_needed() {
-        let small = Recipe { pre_rinse: true, water: Millilitres::ZERO, ..coffee(40, 1) };
+        let small = Recipe { pre_rinse: true, ..coffee(40, 1) };
         let large = Recipe { pre_rinse: true, ..coffee(68, 1) };
-        for (recipe, state, takes) in [
-            (small, (Chamber::Cold, 0x67), 50),
-            (small, (Chamber::Warm, 0x67), 0),
-            (small, (Chamber::Hot, 0x67), 0),
-            (small, (Chamber::Hot, 0x32), 40),
-            (small, (Chamber::Cold, 0x36), 0),
-            (large, (Chamber::Cold, 0x67), 0),
-            (Recipe { pre_rinse: false, ..small }, (Chamber::Cold, 0x67), 0),
+        let cold = Recipe { is_fixed: true, ..small };
+        for (recipe, chamber, takes) in [
+            (small, Chamber::Cold, 50),
+            (small, Chamber::Warm, 0),
+            (small, Chamber::Hot, 0),
+            (cold, Chamber::Hot, 40),
+            (cold, Chamber::Cold, 0),
+            (large, Chamber::Cold, 0),
+            (Recipe { pre_rinse: false, ..small }, Chamber::Cold, 0),
         ] {
-            let need = super::need(&recipe, state.0, state.1);
-            assert_eq!(need.strict_sub(recipe.coffee.get()).strict_sub(23), takes, "{state:?}");
+            let need = super::need(&recipe, chamber);
+            assert_eq!(need.strict_sub(recipe.coffee.get()).strict_sub(23), takes, "{chamber:?}");
         }
     }
 
     #[test]
     fn grounds_need_their_place() {
-        let ready = (Chamber::Warm, 0x67);
-        assert_eq!(check(&coffee(40, 1), 710, 561, ready), 0, "a container with a little room takes 59 edges");
-        assert_eq!(check(&coffee(40, 1), 710, 562, ready), 4, "a full one takes nothing");
-        assert_eq!(check(&coffee(40, 2), 710, 532, ready), 0, "88 of 89 edges");
-        assert_eq!(check(&coffee(40, 2), 710, 533, ready), 4, "88 of 88 edges");
+        for (cups, grounds, has_room) in [(1, 561, true), (1, 562, false), (2, 532, true), (2, 533, false)] {
+            let expected = if has_room { Outcome::Done } else { Outcome::Grounds };
+            assert_eq!(outcome(&coffee(40, cups), 710, grounds), expected, "{cups} cups with {grounds}");
+        }
         let water = Recipe { water: Millilitres::new(100), ..Recipe::default() };
-        assert_eq!(check(&water, 710, 563, ready), 0, "hot water needs none");
+        assert_eq!(outcome(&water, 710, 563), Outcome::Done, "hot water needs none");
+        assert_eq!(outcome(&coffee(300, 1), 100, 562), Outcome::Water, "water comes first");
     }
 }

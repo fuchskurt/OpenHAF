@@ -2,12 +2,17 @@
 
 #[cfg(test)] mod tests;
 
+use crate::client::Sign;
+use ecam_messages::setting::Radio;
 use ecam_model::time::Millis;
-use ecam_settings::parameters::Parameters;
+use ecam_settings::{id::Id, parameters::Parameters};
 
 /// Time in milliseconds without a packet after which the module is missing. It
 /// may load a new firmware for itself meanwhile.
 const SILENCE: u32 = 120_000;
+/// Time in milliseconds without a packet after which the module is asked for
+/// one.
+const QUIET: u32 = 60_000;
 
 /// Supervision of the radio module.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -48,9 +53,14 @@ impl Supervisor {
         }
     }
 
+    /// Whether the module has to give a sign of life.
+    pub(crate) const fn sign(&self, now: Millis) -> Sign {
+        if matches!(*self, Self::On(last) if now.since(last) >= QUIET) { Sign::Wanted } else { Sign::Known }
+    }
+
     /// Handle the time and the settings.
     pub(crate) fn step(&mut self, now: Millis, parameters: &Parameters) {
-        if !parameters.settings().is_wireless {
+        if Radio::from_value(parameters.get(Id::RADIO)) == Radio::Off {
             *self = Self::Off;
             return;
         }

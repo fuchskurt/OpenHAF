@@ -1,10 +1,10 @@
-use super::{LONGEST, Packet, Parser, WIRE};
+use super::{Damaged, LONGEST, Packet, Parser, WIRE};
 use alloc::{vec, vec::Vec};
 use ecam_model::checksum::Software;
 
 /// Get the packets in `bytes`.
 fn feed(parser: &mut Parser, bytes: &[u8]) -> Vec<Packet> {
-    bytes.iter().filter_map(|&byte| parser.receive(byte, &mut Software)).collect()
+    bytes.iter().filter_map(|&byte| parser.receive(byte, &mut Software).ok().flatten()).collect()
 }
 
 /// Get a packet with `content`.
@@ -72,4 +72,19 @@ fn noise_and_lost_ends_cost_one_packet() {
     assert_eq!(feed(&mut parser, bytes.get(..5).unwrap_or_default()), Vec::new(), "a part");
     parser.reset();
     assert_eq!(feed(&mut parser, &bytes), vec![packet], "after a line error");
+}
+
+#[test]
+fn each_damaged_packet_counts_once() {
+    let bytes = wire(&packet_of(4, 9, &[1, 2]));
+    let count = |parser: &mut Parser, list: &[u8]| {
+        list.iter().filter(|&&byte| parser.receive(byte, &mut Software) == Err(Damaged)).count()
+    };
+    let mut parser = Parser::default();
+    assert_eq!(count(&mut parser, &[7, 8, 0, 0, 0]), 0, "nothing has begun before the first zero");
+    assert_eq!(count(&mut parser, &bytes), 0, "a whole one");
+    let mut damaged = bytes;
+    damaged.iter_mut().skip(3).take(1).for_each(|byte| *byte ^= 1);
+    assert_eq!(count(&mut parser, &damaged), 1, "one of them");
+    assert_eq!(count(&mut parser, &[1; 1_000]), 1, "one that is too long");
 }

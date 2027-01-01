@@ -10,6 +10,7 @@
     clippy::exhaustive_structs,
     reason = "both boards build and match these types: a new field concerns each of them"
 )]
+#![expect(clippy::pub_use, reason = "function and step are parts of the state")]
 
 #[cfg(test)] extern crate alloc;
 

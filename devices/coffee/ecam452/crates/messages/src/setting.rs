@@ -363,6 +363,11 @@ impl Setting {
     }
 }
 
+/// Get the number of the first value of the beans at a `place`.
+#[inline]
+#[must_use = "the number is only computed"]
+pub fn first_of_beans(place: Place) -> u16 { number(BEANS, place.get()) }
+
 /// Get the bit of `drink`.
 const fn bit(drink: Drink) -> u64 { 1_u64.wrapping_shl(drink.number().saturating_sub(1).saturating_cast()) }
 

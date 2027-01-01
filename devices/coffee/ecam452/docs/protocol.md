@@ -81,9 +81,10 @@ An answer has the tag of its request and the kind plus 80. Numbers are little en
   07 always work.
 - **Run:** 6A needs the standby, 6B only a machine that is on, and all others the ready machine. 6E needs a milk container in the cleaning
   position.
-- **Act:** it needs a running program.
+- **Act:** it needs a running program, or a fault of the ready machine, which it acknowledges: alarm 6, 9 or 12.
+- **Fault of the ready machine:** a Run or Brew has the outcome 6 and acknowledges the fault, so that the next one starts.
 - **Brew:** the first outcome that applies is 4, 6, 7, 8 or 9. Water and grounds count as in
-  [the check](../crates/protocol/src/recipe/errors.rs). A recipe that needs more than a full tank starts and asks for water. An unfinished
+  [the check](../crates/protocol/src/check.rs). A recipe that needs more than a full tank starts and asks for water. An unfinished
   descaling goes on instead of a drink.
 - **Display:** its content is an [update of the display board](display-update.md#messages-of-an-update), one request at a time.
 
@@ -122,7 +123,7 @@ Bits begin with the lowest one, and words have two bytes. A later version may ad
 | `01` | Makes a drink                |     |
 | `67` | Ready                        |     |
 | `69` | Standby                      |     |
-| `6A` | Switches on                  | yes |
+| `6A` | Switches on, also while the auxiliary supply starts | yes |
 | `6B` | Switches off                 | yes |
 | `6C` | First filling                |     |
 | `6D` | Rinse                        | yes |
@@ -154,15 +155,15 @@ Bits begin with the lowest one, and words have two bytes. A later version may ad
 | Question | The program waits for                            | Act 1 |
 | -------- | ------------------------------------------------ | ----- |
 | 0        | Nothing                                          |       |
-| 1        | A confirmation                                   | yes   |
-| 2        | Fresh water in the tank                          | yes   |
+| 1        | A confirmation, also after a pause of descaling, emptying and filter | yes   |
+| 2        | Fresh water in the tank. A coffee that waits for it goes on by itself | yes   |
 | 3        | An empty tank                                    | yes   |
 | 4        | An empty cup under the outlet                    | yes   |
 | 5        | No cup                                           | yes   |
 | 6        | A full tank and an empty grounds container       |       |
 | 7        | Coffee: beans, or ground coffee                  | yes   |
 | 8        | The brew unit, which is behind the tank          |       |
-| 9        | Tank, grounds container or accessory in its place |      |
+| 9        | Tank, grounds container or accessory in its place. The program goes on by itself, or asks question 1, 2 or 3 |      |
 | 10       | A look at the end of a program that is done      | yes   |
 
 ### Alarms

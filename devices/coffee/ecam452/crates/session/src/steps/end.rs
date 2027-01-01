@@ -1,6 +1,6 @@
 //! Early end of a part: the pressure falls, then the brew unit goes home.
 
-use crate::phase::{BREW_PATH, Codes, Next, Phase};
+use crate::phase::{BREW_PATH, Next, Phase};
 use ecam_model::{
     demand::{Amount, Pattern, Stroke, Valves},
     thermistor::Reading,
@@ -56,9 +56,6 @@ pub enum End {
 }
 
 impl End {
-    /// Numbers of the steps for a coffee.
-    pub const CODES: Codes = Codes::new(Codes::ENDED, 16);
-
     /// Get what follows the step for coffee of `thickness` and a boiler with
     /// `reading`.
     pub fn next(self, thickness: Option<u16>, reading: Option<Reading>) -> Next<Self> {

@@ -1,15 +1,16 @@
 //! Identifiers of the parameters.
 
-use crate::table::RANGES;
+use ecam_messages::setting::CHOICES;
 
-/// Identifier of a parameter inside the firmware. The messages use external
-/// identifiers.
+/// Identifier of a parameter.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub struct Id(u16);
 
 impl Id {
     /// Code for the time until the machine turns itself off, 0 to 3.
     pub const AUTO_OFF: Self = Self(17);
+    /// Active profile and beans, and the brightness of the display.
+    pub const CHOICES: Self = Self(CHOICES);
     /// Edges that the brew unit runs on after a stop on its way to the removal.
     pub const COAST: Self = Self(42);
     /// The same after a missing pressure, down to a position, and up.
@@ -71,16 +72,6 @@ impl Id {
     /// Variant of the machine: bit 6 is the default of the energy saving.
     pub const VARIANT: Self = Self(2);
 
-    /// Get the identifier for an `external` one.
-    #[inline]
-    #[must_use = "the identifier is only looked up"]
-    pub fn from_external(external: u16) -> Option<Self> {
-        RANGES.into_iter().find_map(|[first, id, count]| {
-            let offset = external.checked_sub(first).filter(|&offset| offset < count)?;
-            Some(Self(id.saturating_add(offset)))
-        })
-    }
-
     /// Get the number.
     #[inline]
     #[must_use = "the number is only read"]
@@ -90,32 +81,7 @@ impl Id {
     pub(crate) const fn is_magic(self) -> bool { self.0 <= 1 }
 
     /// Create an identifier.
-    pub(crate) const fn new(number: u16) -> Self { Self(number) }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Id;
-
-    #[test]
-    fn external_identifiers_find_their_parameter() {
-        for (external, id) in [
-            (50, Id::HARDNESS),
-            (61, Id::COFFEE_TEMPERATURE),
-            (62, Id::AUTO_OFF),
-            (63, Id::FLAGS),
-            (45, Id::RADIO),
-            (100, Id::SCALE),
-            (101, Id::GROUNDS),
-            (109, Id::FILTER),
-            (3_089, Id(2_079)),
-            (23_046, Id(3_034)),
-            (63_005, Id(5_005)),
-        ] {
-            assert_eq!(Id::from_external(external), Some(id), "{external}");
-        }
-        for external in [3, 29, 46, 59, 198, 2_999, 3_090, 23_069, 43_006, 63_006, u16::MAX] {
-            assert_eq!(Id::from_external(external), None, "{external} is unknown");
-        }
-    }
+    #[inline]
+    #[must_use = "the identifier is only made"]
+    pub const fn new(number: u16) -> Self { Self(number) }
 }

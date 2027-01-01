@@ -1,7 +1,7 @@
 # Protections
 
 The machine switches a 1400 W boiler, a pump, a grinder and a motor at 230 V. The firmware assumes that every sensor, every task and
-the control board can fail.
+the display board can fail.
 
 ## What the firmware cannot do
 
@@ -72,7 +72,8 @@ than about 95 s can lead to the fault `NoRise` although nothing is broken. A mil
 | Water and steam | 1818 ml, until pump and valves are off for 1 s | `LoadTime` | user |
 | Tank or grounds container missing | pump, grinder and motor after 0.5 s, steam and heat for flowing water at once | none. The program stops them at once | by itself |
 | Mains voltage | unknown, below 200 V or above 265 V: heater off | none | by itself |
-| Control board silent, or in its loader (`ecam-session`) | 0.5 s: no start, 2.5 s: the program ends, 10 s: standby | none | by itself |
+| Auxiliary supply off, or on for less than 110 ms (`power`) | no load | none | by itself |
+| Display board silent, or in its loader (`ecam-session`) | 0.5 s: no start, 2.5 s: the program ends, 10 s: standby | none | by itself |
 
 `plug` means that only the loss of the supply clears the fault. The backup registers keep it over a reset by the watchdog, by a crash or by
 the debug probe.

@@ -3,22 +3,23 @@
 use crate::{
     board::{checksum::Checker, control_board::ControlBoard, loads::HAS_MECHANICS},
     tasks::now,
-    wires::{Auxiliary, Commands, Deliveries, Event, Heard, Reader, Snapshot, Writer, Written},
+    wires::{Commands, Deliveries, Event, Heard, Reader, Snapshot, Writer},
 };
 use core::cell::RefCell;
 use ecam_control::guard::{Sample, Switched};
 use ecam_display::exchange::{Block, Message, Sender};
 use ecam_model::{
     command::Command,
+    demand::Auxiliary,
     record::Record,
-    settings::{Change, Settings, Storage},
+    settings::{Settings, Storage},
     time::Millis,
 };
 use ecam_protocol::{
-    link::{After, Link, Response, Turn},
+    link::{After, Link, Received, Response, Turn},
     machine::{Board, Machine},
     module::Supervisor,
-    packet::{Packet, Parser, Wire},
+    packet::{Damaged, Packet, Parser, Wire},
 };
 use ecam_settings::{
     parameters::Parameters,
@@ -44,12 +45,10 @@ pub struct Ports {
     pub settings:   &'static Signal<CriticalSectionRawMutex, Settings>,
     /// State of the machine.
     pub snapshot:   Reader<Snapshot>,
-    /// Supply of the other boards.
+    /// Auxiliary supply.
     pub supplied:   Reader<Auxiliary>,
     /// Loads that are on.
     pub switched:   Reader<Switched>,
-    /// Settings before and after a message has changed them.
-    pub written:    &'static Written,
 }
 
 /// Link and settings, which all messages share.
@@ -69,8 +68,8 @@ pub struct Office {
 }
 
 impl Office {
-    /// Pass a command and a change of the `old` settings on.
-    fn act(&self, command: Option<Command>, old: Option<Settings>) {
+    /// Pass a command and changed settings on.
+    fn act(&self, command: Option<Command>, is_changed: bool) {
         if let Some(wanted) = command {
             if self.ports.commands.is_full() {
                 // The newest command counts.
@@ -78,10 +77,8 @@ impl Office {
             }
             let _is_sent: bool = self.ports.commands.try_send(wanted).is_ok();
         }
-        if let Some(before) = old {
+        if is_changed {
             self.configure();
-            let change = Change { known: before, new: self.parameters.settings() };
-            self.ports.written.signal(change.after(self.ports.written.try_take()));
         }
         if self.parameters.has_changes() {
             self.ports.changed.signal(());
@@ -92,7 +89,7 @@ impl Office {
     fn board(&self) -> Board {
         Board {
             boiler:      self.ports.boiler.get().map_or(0, |sample| sample.reading.get()),
-            is_supplied: self.ports.supplied.get() == Auxiliary::On,
+            is_supplied: self.ports.supplied.get() != Auxiliary::Off,
             reset:       self.reset,
             valves:      self.ports.switched.get().valves,
         }
@@ -134,18 +131,22 @@ impl Office {
     /// reply for the next exchange.
     fn handle(&mut self, block: Option<&Block>) -> Block {
         let now = now();
-        let message = block.and_then(|bytes| Message::read(bytes, &mut self.checker));
+        let message = block.map(|bytes| Message::read(bytes, &mut self.checker));
+        let received = message.as_ref().map_or(Received::Nothing, |read| {
+            read.as_ref().map_or(Received::Damaged, |pair| Received::Block(&pair.0, &pair.1))
+        });
         let snapshot = self.ports.snapshot.get();
         let machine = self.machine(&snapshot);
         let before = *self.link.module();
-        let known = self.parameters.settings();
-        let Turn { command, delivery, is_changed, reply } =
-            self.link.handle(now, message.as_ref(), &machine, self.parameters);
-        self.act(command, is_changed.then_some(known));
+        let Turn { command, delivery, is_changed, reply } = self.link.handle(now, received, &machine, self.parameters);
+        self.act(command, is_changed);
         self.deliver(delivery);
         self.follow(now, before);
         reply.to_message().to_block(Sender::default(), &mut self.checker)
     }
+
+    /// Count a line error, or a damaged packet of the radio module.
+    pub const fn lose(&mut self) { self.link.lose_packet(); }
 
     /// Get the state of the machine for the messages.
     #[inline(never)]
@@ -164,8 +165,20 @@ impl Office {
         Self { checker, storage: parameters.settings().storage, link: Link::default(), parameters, ports, reset }
     }
 
+    /// Get the message with changed values that is due for the radio module.
+    pub fn news(&mut self) -> Option<Packet> {
+        let snapshot = self.ports.snapshot.get();
+        let machine = self.machine(&snapshot);
+        self.link.news(now(), &machine, self.parameters)
+    }
+
     /// Give `parser` a `byte`, and get the packet that it completes.
-    pub fn parse(&mut self, parser: &mut Parser, byte: u8) -> Option<Packet> { parser.receive(byte, &mut self.checker) }
+    pub fn parse(&mut self, parser: &mut Parser, byte: u8) -> Option<Packet> {
+        parser.receive(byte, &mut self.checker).unwrap_or_else(|Damaged| {
+            self.lose();
+            None
+        })
+    }
 
     /// Apply a change by the program or the mechanics. One that the original
     /// does not accept is left out.
@@ -186,12 +199,11 @@ impl Office {
         let snapshot = self.ports.snapshot.get();
         let machine = self.machine(&snapshot);
         let before = *self.link.module();
-        let known = self.parameters.settings();
         // A build without loads writes nothing.
         let storage = if HAS_MECHANICS { self.storage } else { Storage::ReadOnly };
         let Response { after, command, is_changed, reply } =
             self.link.request(now, (packet, storage), &machine, self.parameters);
-        self.act(command, is_changed.then_some(known));
+        self.act(command, is_changed);
         self.follow(now, before);
         (reply, after)
     }
@@ -215,7 +227,7 @@ impl Office {
     }
 
     /// Get the message with the state for the radio module.
-    pub fn tell(&self) -> Packet { self.link.state(&self.machine(&self.ports.snapshot.get()), self.parameters) }
+    pub fn tell(&self) -> Packet { self.link.tell(now(), &self.machine(&self.ports.snapshot.get()), self.parameters) }
 }
 
 /// Answer the display board.

@@ -7,11 +7,11 @@
 
 #[cfg(test)] extern crate alloc;
 
+mod check;
+mod client;
 pub mod link;
 pub mod machine;
-mod message;
 pub mod module;
 pub mod packet;
 mod passage;
-mod recipe;
 #[cfg(test)] mod test_support;

@@ -1,13 +1,14 @@
 //! Descaling in the amounts and the order of the original firmware.
 
 use crate::{
-    phase::{BREW_PATH, Codes, Next, OUTLET_PATH, Phase, SPOUT_PATH},
+    phase::{BREW_PATH, Next, OUTLET_PATH, Phase, SPOUT_PATH},
     steps::{Context, repair::PRIMING},
 };
 use ecam_model::{
     demand::{Amount, Heat, Pattern, Stroke, Water},
     thermistor::Reading,
     units::{Millilitres, Temperature},
+    view::Step as Shown,
 };
 
 /// Temperature of the water.
@@ -145,17 +146,6 @@ impl Place {
 
     /// Create for the entry with `index`.
     const fn new(index: u8) -> Self { Self { index, round: 1 } }
-
-    /// Get the step code of a question at the place.
-    const fn question(self) -> u8 {
-        if self.is_last() {
-            6
-        } else if self.index < RINSING {
-            4
-        } else {
-            5
-        }
-    }
 }
 
 /// Effect of the solution.
@@ -243,34 +233,6 @@ pub enum Descale {
 }
 
 impl Descale {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Dry(place @ Place { index: ..EMPTYING, round: _ }) => {
-                Codes::new(Codes::WAITING, place.index.saturating_add(2))
-            },
-            Self::Dry(place) | Self::Refill(place) => Codes::new(place.question(), place.index.saturating_add(2)),
-            Self::Finish => Codes::new(6, 0x2D),
-            Self::Refresh(_) => Codes::new(4, 0x1E),
-            Self::Rest => Codes::new(Codes::FINISHING, 0x32),
-            Self::Resume => Codes::new(Codes::WAITING, 0x1E),
-            Self::Prime(Place { index, round })
-            | Self::Return(Place { index, round })
-            | Self::Run(Place { index, round }) => {
-                let step = match (index, round) {
-                    (..=EMPTYING, _) => 0x0A,
-                    (_, ..=1) => 0x0B,
-                    _ => 0x0C,
-                };
-                // The original counts an empty entry before the first one.
-                Codes::new(step, index.saturating_add(2))
-            },
-            Self::Start => Codes::new(0x0A, 0),
-            Self::Store => Codes::new(Codes::FINISHING, 0x34),
-            Self::Warm => Codes::new(Codes::FINISHING, 0x31),
-        }
-    }
-
     /// Get what follows if no water flows.
     pub const fn dried(self) -> Option<Self> {
         match self {
@@ -437,6 +399,23 @@ impl Descale {
             Bath::Dry | Bath::Filled(_) => Self::Resume,
             Bath::Spent(_) if is_water_low => Self::Refresh(Solution::Spent),
             Bath::Spent(_) => Self::Refresh(Solution::Broken),
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Dry(_) | Self::Finish | Self::Refill(_) | Self::Refresh(_) | Self::Resume => Shown::Wait,
+            Self::Prime(place) | Self::Return(place) | Self::Run(place) => {
+                if place.index < RINSING {
+                    Shown::Descale
+                } else {
+                    Shown::Rinse
+                }
+            },
+            Self::Rest => Shown::Finish,
+            Self::Start | Self::Store => Shown::Store,
+            Self::Warm => Shown::Heat,
         }
     }
 }

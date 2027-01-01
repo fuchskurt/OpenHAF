@@ -178,7 +178,8 @@ pub struct Settings {
     pub auto_off:           u16,
     /// Coasts of the brew unit.
     pub coasts:             Coasts,
-    /// Coffee temperature, 0 low to 2 high.
+    /// Coffee temperature, 0 low to 2 high, that of the active beans if they
+    /// have one.
     pub coffee_temperature: u8,
     /// Learned content of the tank.
     pub contents:           Contents,
@@ -201,12 +202,8 @@ pub struct Settings {
     pub is_first_rinse:     bool,
     /// Whether the machine has never been filled.
     pub is_new:             bool,
-    /// Whether the radio module may control the machine.
-    pub is_remote:          bool,
     /// Whether the boiler is cooler while the machine waits.
     pub is_saving:          bool,
-    /// Whether the radio module is on.
-    pub is_wireless:        bool,
     /// Counter of the water since the last descaling.
     pub scale:              u32,
     /// Progress of writes to the EEPROM.
@@ -239,31 +236,11 @@ impl Default for Settings {
             is_descaling:       false,
             is_first_rinse:     false,
             is_new:             false,
-            is_remote:          false,
             is_saving:          false,
-            is_wireless:        false,
             scale:              0,
             storage:            Storage::Stored,
             strokes:            None,
         }
-    }
-}
-
-/// Settings before and after a request has changed them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Change {
-    /// Settings before the request.
-    pub known: Settings,
-    /// Settings after it.
-    pub new:   Settings,
-}
-
-impl Change {
-    /// Include an `earlier` change that nobody has taken yet.
-    #[inline]
-    #[must_use = "the earlier change is lost otherwise"]
-    pub fn after(self, earlier: Option<Self>) -> Self {
-        Self { known: earlier.map_or(self.known, |change| change.known), new: self.new }
     }
 }
 
@@ -275,7 +252,7 @@ fn tolerance(stroke: u16) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Change, Contents, Settings, Strokes};
+    use super::{Contents, Strokes};
     use crate::units::Millilitres;
 
     #[test]
@@ -300,17 +277,6 @@ mod tests {
             let Strokes { count, first, sum, tolerance, top } = strokes;
             assert_eq!((top, tolerance, count, sum, first), (expected.0, expected.1, expected.2, expected.3, 470));
         }
-    }
-
-    #[test]
-    fn two_quick_changes_lose_nothing() {
-        let start = Settings { grounds: 300, ..Settings::default() };
-        let middle = Settings { grounds: 0, ..start };
-        let end = Settings { auto_off: 30, ..middle };
-        let first = Change { known: start, new: middle };
-        let second = Change { known: middle, new: end };
-        assert_eq!(second.after(None), second, "alone");
-        assert_eq!(second.after(Some(first)), Change { known: start, new: end }, "both");
     }
 
     #[test]

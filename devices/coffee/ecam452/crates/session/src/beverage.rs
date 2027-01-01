@@ -3,8 +3,6 @@
 use core::{iter, ops::RangeInclusive};
 use ecam_model::{command::Recipe, observation::Accessory, units::Millilitres, view::Chamber};
 
-/// Codes of the beverages.
-const BEVERAGES: RangeInclusive<u8> = 0x02..=0x60;
 /// Codes of the cold beverages.
 const COLD: RangeInclusive<u8> = 0x32..=0x36;
 /// Dose in mg for one encoder edge of thickness.
@@ -47,26 +45,15 @@ pub enum Part {
 /// Beverage.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Beverage {
-    /// Number of the beverage.
+    /// Code of the beverage.
     pub code:   u8,
+    /// Number of the drink for the other boards.
+    pub drink:  u8,
     /// Recipe.
     pub recipe: Recipe,
 }
 
 impl Beverage {
-    /// Whether the accessory for `part` is at the outlet.
-    pub const fn accepts(&self, part: Part, accessory: Accessory) -> bool {
-        match part {
-            Part::Coffee | Part::Dilution | Part::PreRinse => true,
-            Part::Milk => match self.code {
-                0x26 => matches!(accessory, Accessory::Spout),
-                0x27 => is_cleaning(accessory),
-                _ => matches!(accessory, Accessory::HotMilk | Accessory::ColdMilk),
-            },
-            Part::Water => matches!(accessory, Accessory::Spout),
-        }
-    }
-
     /// Get the way of brewing.
     pub const fn brewing(&self) -> Brewing {
         match self.code {
@@ -103,11 +90,6 @@ impl Beverage {
                 Chamber::Hot => self.is_cold(),
                 Chamber::Warm => false,
             }
-    }
-
-    /// Create from a command, `None` if it does not start a beverage.
-    pub fn new(code: u8, recipe: Option<Recipe>) -> Option<Self> {
-        recipe.filter(|_| BEVERAGES.contains(&code)).map(|valid| Self { code, recipe: valid })
     }
 
     /// Get the part with `index`, `None` after the last one.

@@ -6,7 +6,8 @@ Access to the parameters in the EEPROM of the machine.
 - `page`: format of a page, and the places of the current ones
 - `parameters`: table of all parameters with their limits, the settings of the firmware and the changes by the program
 - `writer`: writes changed groups
-- `id`: internal and external identifiers of the parameters
+- `id`: numbers of the parameters
+- `groups`: sets of groups, for the writer and for both clients
 
 The EEPROM has 128 pages of 32 bytes. Each page stands for itself and has a group of up to 12 parameters of 16 bits or 6 of 32 bits:
 

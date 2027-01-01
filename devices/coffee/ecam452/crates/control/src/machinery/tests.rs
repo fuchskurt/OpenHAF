@@ -1,4 +1,4 @@
-use super::{Learned, Machinery, Outputs};
+use super::{Machinery, Outputs};
 use crate::{
     brew::Drive,
     fresh::Fresh,
@@ -13,7 +13,7 @@ use ecam_model::{
     observation::{Inputs, Mains, Observation},
     record::Record,
     report::{Evaporation, Progress, Report},
-    settings::{Coasts, Contents, Grindings, Settings},
+    settings::Settings,
     time::Millis,
     units::{Level, Milligrams, Millilitres},
 };
@@ -382,27 +382,6 @@ fn the_boiler_stays_warm_while_the_machine_is_open() {
     assert!(outputs.heater > Level::OFF, "the boiler heats");
     machine.demand.heat = Heat::Steam(at(145));
     assert_eq!(machine.run(1_000), Outputs::default(), "but makes no steam");
-}
-
-#[test]
-fn values_that_a_request_changes_replace_the_learned_ones() {
-    let mut machine = Machine::new();
-    let known = Settings { strokes: stroke(484), ..Settings::default() };
-    let new = Settings {
-        coasts: Coasts { down: 20, ..known.coasts },
-        contents: Contents { count: 1, sum: 800 },
-        grindings: Grindings { rate: 200, ..known.grindings },
-        strokes: None,
-        ..known
-    };
-    let actuators = &mut machine.machinery;
-    actuators.correct(&known, &known);
-    assert_eq!(actuators.learned().strokes, known.strokes, "the same values change nothing");
-    actuators.correct(&known, &new);
-    let expected =
-        Learned { coasts: new.coasts, contents: new.contents, grindings: new.grindings, strokes: new.strokes };
-    assert_eq!(actuators.learned(), expected, "all values");
-    assert_eq!(actuators.record(), None, "nothing is written back");
 }
 
 #[test]

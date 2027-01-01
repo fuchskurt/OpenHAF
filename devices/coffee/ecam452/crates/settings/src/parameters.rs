@@ -3,14 +3,20 @@
 #[cfg(test)] mod tests;
 
 use crate::{
+    groups::Groups,
     id::Id,
-    table::{BLOCKS, Block, COUNT, GROUPS, LIMITS, Span, VERSIONS, Width, group},
+    table::{BLOCKS, Block, COUNT, LIMITS, Span, Width, group},
 };
 use core::{
     fmt::{Debug, Formatter, Result as Written},
     iter::once,
     mem,
     ops::RangeInclusive,
+};
+use ecam_messages::{
+    book::{self, Entry, Full},
+    recipe::{Key, Order, Recipe},
+    setting::{self, Beans, CHOICES, Choices, END, LONGEST, RECIPES, SWITCHED, Setting, Temperature},
 };
 use ecam_model::{
     record::Record,
@@ -24,12 +30,6 @@ const SAVING: u32 = 0x10;
 const FILTERED: u32 = 0x80;
 /// Bit of [`Id::VARIANT`]: save energy by default.
 const SAVING_VARIANT: u32 = 0x40;
-/// Bit of [`Id::RADIO`]: the module is on.
-const WIRELESS: u32 = 1;
-
-/// Bit of [`Id::RADIO`]: the module may control the machine.
-pub const REMOTE: u32 = 2;
-
 /// Bit of [`Id::START`]: the machine has never been filled.
 const NEW: u32 = 1;
 /// Bit of [`Id::FILLED`]: the next rinse is the first one after filling.
@@ -61,10 +61,6 @@ const HARDENED: u32 = 0x10;
 
 /// Default of each part of the identity, "0000".
 const NAMELESS: u32 = u32::from_be_bytes(*b"0000");
-/// External identifier from which on all parameters are read-only.
-const READ_ONLY: u16 = 3_000;
-/// Identifier of the first version.
-const VERSION: u16 = 6_000;
 
 /// What the EEPROM contained.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -92,18 +88,17 @@ struct Limits {
     valid:   RangeInclusive<u32>,
 }
 
-/// Whether each group has changes.
-pub(crate) type Changes = [bool; GROUPS];
-
 /// Table of all parameters.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Parameters {
-    /// Changes that are not in the EEPROM.
-    changes:   Changes,
+    /// Groups with changes that are not in the EEPROM.
+    changes:   Groups,
     /// What the EEPROM contained.
     condition: Condition,
     /// Whether the EEPROM does not take the changes.
     is_faulty: bool,
+    /// Groups with changes that the link has not taken.
+    news:      Groups,
     /// Values of all blocks.
     values:    [u32; COUNT],
 }
@@ -146,12 +141,47 @@ impl Parameters {
         Ok(())
     }
 
+    /// Get the active beans, the default without one. A place without a name is
+    /// free.
+    #[inline]
+    #[must_use = "the beans are only read"]
+    pub fn beans(&self) -> Beans {
+        let place = Choices::from_value(self.get(Id::CHOICES)).and_then(|choices| choices.beans);
+        let known = place.and_then(|own| {
+            let mut values = [0; LONGEST];
+            for (into, number) in values.iter_mut().zip(setting::first_of_beans(own)..) {
+                *into = self.get(Id::new(number));
+            }
+            Beans::from_values(values)
+        });
+        known.filter(|own| !own.name.as_str().is_empty()).unwrap_or_default()
+    }
+
+    /// Get the values of all places for changed recipes.
+    fn book(&self) -> impl Iterator<Item = u32> + Clone {
+        let first = place(Id::new(RECIPES)).map_or(COUNT, |(_, index)| index);
+        self.values.iter().copied().skip(first).take(book::ROOM)
+    }
+
+    /// Change a `setting` of the user.
+    #[inline]
+    pub fn change(&mut self, setting: Setting) {
+        let (first, values, count) = setting.values();
+        for (number, value) in (first..).zip(values).take(count) {
+            let id = Id::new(number);
+            let kept = if matches!(setting, Setting::Switches(_)) { self.get(id) & !SWITCHED } else { 0 };
+            self.put(id, kept | value);
+        }
+        self.derive();
+    }
+
     /// Values that change the program, without the counters it updates itself.
     #[inline]
     #[must_use = "compare before and after applying a record"]
-    pub fn choices(&self) -> [u32; 9] {
+    pub fn choices(&self) -> [u32; 10] {
         [
             Id::AUTO_OFF,
+            Id::CHOICES,
             Id::COFFEE_TEMPERATURE,
             Id::FLAGS,
             Id::START_RINSE,
@@ -203,11 +233,6 @@ impl Parameters {
         self.put(Id::GROUNDS_PORTIONS, portions);
     }
 
-    /// Get a number that differs after nearly every change of a value.
-    #[inline]
-    #[must_use = "the number is only computed"]
-    pub fn digest(&self) -> u32 { self.values.iter().fold(0, |sum: u32, &value| sum.rotate_left(1) ^ value) }
-
     /// Replace the values of `span`, by the default for one outside of its
     /// limits.
     fn fill(&mut self, span: Span, values: impl Iterator<Item = u32>) {
@@ -222,11 +247,7 @@ impl Parameters {
     #[inline]
     #[must_use = "the value is only read"]
     pub fn get(&self, id: Id) -> u32 {
-        if let Some((_, place)) = place(id) {
-            return self.values.get(place).copied().unwrap_or_default();
-        }
-        let version = id.get().checked_sub(VERSION).and_then(|number| VERSIONS.get(usize::from(number)));
-        version.copied().unwrap_or_default().into()
+        place(id).and_then(|(_, index)| self.values.get(index)).copied().unwrap_or_default()
     }
 
     /// Get the last grindings, the defaults if one of them is empty.
@@ -244,10 +265,19 @@ impl Parameters {
         }
     }
 
+    /// Get the number of the first value of `group` and all its values, `None`
+    /// if there is no such group.
+    #[inline]
+    #[must_use = "the values are only read"]
+    pub fn group(&self, number: u8) -> Option<(u16, impl ExactSizeIterator<Item = u32>)> {
+        let span = group(number)?;
+        Some((span.first, self.values.iter().copied().skip(span.start.into()).take(span.count.into())))
+    }
+
     /// Whether there are changes for the EEPROM.
     #[inline]
     #[must_use = "the state is only read"]
-    pub fn has_changes(&self) -> bool { self.changes.contains(&true) }
+    pub const fn has_changes(&self) -> bool { !self.changes.is_empty() }
 
     /// Whether changes do not reach the EEPROM.
     #[inline]
@@ -272,6 +302,20 @@ impl Parameters {
             .chain(Id::GRINDING_THICKNESSES.into_iter().zip(thickness.map(u16::from)))
             .chain(Id::GRINDING_TIMES.into_iter().zip(times.map(u16::from)));
         self.keep(values);
+    }
+
+    /// Keep the recipe of `order`. That of the firmware needs no place.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no place for another recipe.
+    #[inline]
+    pub fn keep_recipe(&mut self, order: Order) -> Result<(), Full> {
+        let change = book::keep(&self.book(), order)?;
+        if let Some(Entry { place, value }) = change {
+            self.put(Id::new(RECIPES.saturating_add(place.saturating_cast())), value);
+        }
+        Ok(())
     }
 
     /// Set the learned empty strokes, 0 to learn them again.
@@ -309,9 +353,9 @@ impl Parameters {
         *into = value;
         let skipped =
             id.get().saturating_sub(block.span.first).checked_div(block.span.width.share()).unwrap_or_default();
-        for change in self.changes.iter_mut().skip(u16::from(block.group).saturating_add(skipped).into()).take(1) {
-            *change = true;
-        }
+        let changed = block.group.saturating_add(skipped.saturating_cast());
+        self.changes.insert(changed);
+        self.news.insert(changed);
     }
 
     /// Set the value of `id` if it is within `limits`.
@@ -323,21 +367,25 @@ impl Parameters {
         Ok(())
     }
 
-    /// Get the value of an `external` identifier, 0 if it is unknown.
+    /// Get the recipe of `key`, a changed one or that of the firmware.
     #[inline]
-    #[must_use = "the value is only read"]
-    pub fn read(&self, external: u16) -> u32 { Id::from_external(external).map_or(0, |id| self.get(id)) }
+    #[must_use = "the recipe is only read"]
+    pub fn recipe(&self, key: Key) -> Recipe { book::recipe(self.book(), key) }
 
-    /// Set the settings of the user to their defaults.
+    /// Set the settings of the user to their defaults, without changed recipes,
+    /// profiles and beans.
     #[inline]
     pub fn restore(&mut self) {
         // Write all groups even when a previous reset only changed RAM.
-        self.changes.fill(true);
+        self.changes = Groups::ALL;
         let flags = self.get(Id::FLAGS);
         for id in [Id::HARDNESS, Id::COFFEE_TEMPERATURE, Id::AUTO_OFF, Id::RADIO, Id::FLAGS] {
             if let Some((block, _)) = place(id) {
                 self.put(id, limits(id, block.span.width).default);
             }
+        }
+        for number in CHOICES..END {
+            self.put(Id::new(number), 0);
         }
         let is_saving = self.get(Id::VARIANT) & SAVING_VARIANT != 0;
         let default = self.get(Id::FLAGS) & !(SAVING | FILTERED);
@@ -373,7 +421,6 @@ impl Parameters {
     #[inline]
     #[must_use = "the settings are only read"]
     pub fn settings(&self) -> Settings {
-        let radio = self.get(Id::RADIO);
         Settings {
             auto_off:           match self.get(Id::AUTO_OFF) {
                 1 => 29,
@@ -382,7 +429,10 @@ impl Parameters {
                 _ => 14,
             },
             coasts:             self.coasts(),
-            coffee_temperature: self.get(Id::COFFEE_TEMPERATURE).saturating_cast(),
+            coffee_temperature: self
+                .beans()
+                .temperature
+                .map_or_else(|| self.get(Id::COFFEE_TEMPERATURE).saturating_cast(), Temperature::get),
             contents:           Contents::from_parameter(self.get(Id::RESERVE).saturating_cast()),
             filter:             self.get(Id::FILTER),
             grindings:          self.grindings(),
@@ -393,9 +443,7 @@ impl Parameters {
             is_descaling:       self.get(Id::INTERRUPTED) == UNFINISHED,
             is_first_rinse:     self.get(Id::FILLED) & UNRINSED != 0,
             is_new:             self.get(Id::START) & NEW != 0,
-            is_remote:          radio & REMOTE != 0,
             is_saving:          self.get(Id::FLAGS) & SAVING != 0,
-            is_wireless:        radio & WIRELESS != 0,
             scale:              self.get(Id::SCALE),
             storage:            if self.condition == Condition::Complete { Storage::Stored } else { Storage::ReadOnly },
             strokes:            self.strokes(),
@@ -428,24 +476,12 @@ impl Parameters {
     }
 
     /// Get the changes since the last call.
-    pub(crate) const fn take_changes(&mut self) -> Changes { mem::replace(&mut self.changes, [false; GROUPS]) }
+    pub(crate) const fn take_changes(&mut self) -> Groups { mem::replace(&mut self.changes, Groups::NONE) }
 
-    /// Set the value of an `external` identifier at the request of another
-    /// board, and get its identifier.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the parameter is unknown or read-only, or if the
-    /// value is outside of its limits.
+    /// Get the groups with changes since the last call, for the link.
     #[inline]
-    pub fn write(&mut self, external: u16, value: u32) -> Result<Id, Refused> {
-        let id = Id::from_external(external).ok_or(Refused)?;
-        if external >= READ_ONLY || id.is_magic() {
-            return Err(Refused);
-        }
-        self.set(id, value)?;
-        Ok(id)
-    }
+    #[must_use = "the groups are told only once"]
+    pub const fn take_news(&mut self) -> Groups { mem::replace(&mut self.news, Groups::NONE) }
 }
 
 /// The values stay out of the output, as they contain the serial number.
@@ -459,15 +495,21 @@ impl Debug for Parameters {
 impl Default for Parameters {
     #[inline]
     fn default() -> Self {
-        let mut parameters =
-            Self { changes: [false; GROUPS], condition: Condition::Unknown, is_faulty: false, values: [0; COUNT] };
+        let mut parameters = Self {
+            changes:   Groups::NONE,
+            condition: Condition::Unknown,
+            is_faulty: false,
+            news:      Groups::NONE,
+            values:    [0; COUNT],
+        };
         for block in &BLOCKS {
             let defaults = (block.span.first..).map(|id| limits(Id::new(id), block.span.width).default);
             parameters.fill(block.span, defaults);
         }
         parameters.derive();
         parameters.derive_grounds();
-        parameters.changes = [false; GROUPS];
+        parameters.changes = Groups::NONE;
+        parameters.news = Groups::NONE;
         parameters
     }
 }

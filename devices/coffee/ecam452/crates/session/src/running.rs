@@ -8,8 +8,8 @@ use crate::{
     grounds::Grounds,
     input::Link,
     ledger::{Ledger, Tariff, parameter},
-    phase::{Abort, CLOSED, Codes, Next, Phase, STORING, Until},
-    program::{Course, Program, start},
+    phase::{Abort, CLOSED, Next, Phase, STORING, Until},
+    program::{Program, start},
     statistics::{self, Drawn},
     steps::{
         Context,
@@ -29,7 +29,7 @@ use crate::{
         water::Pour,
     },
 };
-use core::{mem, ops::RangeInclusive};
+use core::mem;
 use ecam_model::{
     demand::{Amount, Demand, Grind, Heat, Job, Order, Stroke, Water},
     fault::Fault,
@@ -39,7 +39,7 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::Millilitres,
-    view::{Alarm, Question, Warmth},
+    view::{Alarm, Function, Question, Step as Shown, Warmth},
 };
 
 /// Thickness in encoder edges from which a low flow means too fine coffee.
@@ -68,10 +68,6 @@ const COOLED: u32 = 10_000;
 pub const NOTICE: u32 = 15_000;
 /// Thickness in encoder edges of too much coffee.
 const JAMMED: u16 = 91;
-/// Code of the coffee pot, whose cups make one amount.
-const POT: u8 = 6;
-/// Codes of steam that soils no milk container.
-const UNSOILED: RangeInclusive<u8> = 0x26..=0x27;
 /// Tenths of a second that a learned milk time has more than the pump.
 const MILK_LEAD: u16 = 5;
 
@@ -162,36 +158,21 @@ pub struct Memory {
 pub enum Request {
     /// Continue, or end the part.
     Confirm,
-    /// The power key was pressed.
-    Key,
     /// Go on with more of the same.
     More,
     /// Nothing.
     None,
     /// Turn the machine off.
     Off,
-    /// Start the program again: descaling and emptying at any time, the filter
-    /// while it waits.
-    Restart,
-    /// Leave the rinse out that a beverage asks for.
-    Skip,
     /// End the program.
     Stop,
 }
 
-impl Request {
-    /// Whether the machine shall turn off.
-    const fn is_off(self) -> bool { matches!(self, Self::Key | Self::Off) }
-}
-
 /// Inputs of a step.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[expect(clippy::struct_excessive_bools, reason = "each is a fact of its own")]
 pub struct Moment<'data> {
     /// Fault that the user does not know yet.
     pub fault:       Option<Fault>,
-    /// Whether this step has a command of any kind.
-    pub has_command: bool,
     /// Whether nobody has used the machine for the time in the settings.
     pub is_idle:     bool,
     /// Whether the EEPROM takes changes.
@@ -320,8 +301,6 @@ pub struct Running {
     after:         After = After::Next,
     /// Amounts at the start of the step.
     base:          Amounts,
-    /// Commands of the user while the beverage ran.
-    commands:      u32 = 0,
     /// What the steps are told.
     context:       Context,
     /// Pulses of the flow meter in the beverage.
@@ -423,7 +402,7 @@ impl Running {
         if self.awaits_drawer() {
             return self.wait_for_drawer(moment, memory);
         }
-        if moment.request.is_off() {
+        if matches!(moment.request, Request::Off) {
             return self.turn_off(now, is_closed, memory);
         }
         if moment.link >= Link::Silent && !matches!(self.program, Program::SwitchOff) {
@@ -466,15 +445,7 @@ impl Running {
                 self.extend(now, memory);
                 None
             },
-            Request::Restart => self.restart(moment, memory),
-            Request::Skip
-                if matches!(self.step, Step::Flush(Flush { purpose: Purpose::PreRinse, step: Position::Ask })) =>
-            {
-                self.next_part(now, memory)
-            },
-            Request::Key | Request::More | Request::None | Request::Off | Request::Skip | Request::Stop => {
-                self.proceed(moment, memory)
-            },
+            Request::More | Request::None | Request::Off | Request::Stop => self.proceed(moment, memory),
         }
     }
 
@@ -516,9 +487,9 @@ impl Running {
     /// Whether the user may have more of the current part, which has just
     /// ended.
     fn can_extend(&self) -> bool {
-        let Program::Beverage(course) = self.program else { return false };
+        let Program::Beverage(index) = self.program else { return false };
         let beverage = &self.context.beverage;
-        let part = beverage.part(course.index);
+        let part = beverage.part(index);
         let is_last_step = matches!(
             self.step,
             Step::Coffee(Coffee::Drip)
@@ -529,12 +500,11 @@ impl Running {
             && !self.has_extra
             && !self.is_exhausted
             && !self.is_stopped
-            && !course.is_learning
             && !self.is_paused()
             && !beverage.recipe.is_fixed
-            && beverage.recipe.to_go == 0
+            && !beverage.recipe.is_to_go
             && beverage.code != 0x2C
-            && beverage.part(course.index.saturating_add(1)) != part
+            && beverage.part(index.saturating_add(1)) != part
     }
 
     /// Cool the boiler after a fault of its sensor. It ends with everything
@@ -544,7 +514,7 @@ impl Running {
             || !moment.is_closed()
             || !self.step.accepts(&self.context)
             || moment.link >= Link::Silent
-            || moment.request.is_off()
+            || matches!(moment.request, Request::Off)
             || matches!(moment.request, Request::Stop);
         let After::Repair(fault) = self.after else { return Some(Exit::Left) };
         is_over.then_some(Exit::Fault(fault))
@@ -567,59 +537,11 @@ impl Running {
         None
     }
 
-    /// Get the numbers of the step.
-    pub fn codes(&self) -> Codes {
-        let usual = self.step.codes();
-        let is_ended = self.is_exhausted && usual.step == Codes::FINISHING;
-        let step = match self.program {
-            Program::Beverage(_) if self.can_extend() => Codes::EXTENDABLE,
-            Program::Emptying if self.is_paused() => 5,
-            Program::Filling if !self.step.is_prepared(&self.context) => 1,
-            Program::Descaling | Program::Filter if self.is_paused() => Codes::WAITING,
-            Program::Beverage(_) | Program::Rinse if self.is_paused() && matches!(self.step, Step::Flush(_)) => 0,
-            Program::Beverage(_) if self.is_paused() && matches!(self.step, Step::Coffee(_)) => Codes::BREWING,
-            Program::SwitchOn if self.is_paused() => Codes::BREWING,
-            // The user has set the amount and does not cancel.
-            Program::Beverage(course) if course.is_learning && self.after == After::Next && self.is_ending() => {
-                Codes::FINISHING
-            },
-            Program::Beverage(_) if self.context.is_disposing || is_ended => Codes::ENDED,
-            // The coffee was ground during the milk.
-            Program::Beverage(_)
-                if self.context.is_after_milk && self.has_grounds() && usual.step == Codes::GRINDING =>
-            {
-                Codes::BREWING
-            },
-            Program::Rinse if self.is_ending() => Codes::FINISHING,
-            Program::Beverage(_)
-            | Program::Cleaning
-            | Program::Descaling
-            | Program::Emptying
-            | Program::Exercise
-            | Program::Filling
-            | Program::Filter
-            | Program::Repair(_)
-            | Program::Rinse
-            | Program::SwitchOff
-            | Program::SwitchOn => usual.step,
-        };
-        let sub = match (self.step, self.part()) {
-            (Step::Water(Pour::Drip), _) if self.can_extend() => 4,
-            (Step::End(_), Some(Part::Water)) => 6,
-            (Step::End(End::Vent(_)), Some(Part::Milk)) => 12,
-            (Step::End(_), Some(Part::Milk)) => 18,
-            (Step::End(End::Eject), Some(Part::Dilution | Part::PreRinse)) => 13,
-            (Step::End(_), Some(Part::Dilution | Part::PreRinse)) => 12,
-            _ => usual.sub,
-        };
-        self.program.number(&self.context.beverage, Codes { step, sub })
-    }
-
     /// Get the place of the next coffee after the current part.
     fn coffee(&self) -> Option<usize> {
-        let Program::Beverage(course) = self.program else { return None };
+        let Program::Beverage(index) = self.program else { return None };
         let places = self.context.beverage.parts().zip(0_usize..);
-        places.skip(course.index).find_map(|(part, place)| (part == Part::Coffee).then_some(place))
+        places.skip(index).find_map(|(part, place)| (part == Part::Coffee).then_some(place))
     }
 
     /// Write what a complete step changes.
@@ -690,9 +612,8 @@ impl Running {
             return None;
         }
         if self.is_paused() {
-            // Only a new start continues the rinse of the filter, and only
-            // water a coffee that waits for it.
-            if !matches!(self.program, Program::Filter) && !self.needs_water {
+            // Only water continues a coffee that waits for it.
+            if !self.needs_water {
                 self.go_on(now, memory);
             }
             return None;
@@ -702,25 +623,20 @@ impl Running {
             return None;
         }
         if self.is_waiting() {
-            if matches!(self.step, Step::Refill(_)) {
-                self.commands = self.commands.saturating_sub(1);
-            }
             return self.follow(now, memory);
         }
-        let is_learning = matches!(self.program, Program::Beverage(course) if course.is_learning);
         if self.is_late() {
             // This part goes on, but the others of its kind do not follow.
-            self.is_skipping |= !is_learning && self.part() == Some(Part::Coffee);
+            self.is_skipping |= self.part() == Some(Part::Coffee);
             return None;
         }
         match self.step {
             Step::Coffee(_) | Step::Milk(_) | Step::Water(_) => {
-                self.is_skipping = !is_learning;
+                self.is_skipping = true;
                 self.retreat(now, After::Next, memory);
             },
-            Step::Flush(_) if matches!(self.program, Program::Rinse) => self.retreat(now, After::Finish, memory),
-            Step::Flush(_) if matches!(self.program, Program::Beverage(_)) => {
-                self.retreat(now, if is_learning { After::Next } else { After::Finish }, memory);
+            Step::Flush(_) if matches!(self.program, Program::Beverage(_) | Program::Rinse) => {
+                self.retreat(now, After::Finish, memory);
             },
             Step::Cleaning(_)
             | Step::Descale(_)
@@ -934,7 +850,7 @@ impl Running {
         {
             self.renew();
             self.after = if after == After::Off { After::Off } else { After::Finish };
-            self.program = Program::Beverage(Course { index, is_learning: self.program.is_learning() });
+            self.program = Program::Beverage(index);
             self.context.is_disposing = true;
             self.enter(now, Step::Coffee(Coffee::Home), memory);
             return None;
@@ -998,8 +914,8 @@ impl Running {
 
     /// Get the part after the current one.
     fn following(&self) -> Option<Part> {
-        let Program::Beverage(course) = self.program else { return None };
-        self.context.beverage.part(course.index.saturating_add(1))
+        let Program::Beverage(index) = self.program else { return None };
+        self.context.beverage.part(index.saturating_add(1))
     }
 
     /// Get what follows if nobody uses the machine, `None` for a step that
@@ -1035,10 +951,9 @@ impl Running {
         }
     }
 
-    /// Get the function code of the state.
-    pub fn function(&self) -> u8 {
-        let program = if self.after == After::Off { Program::SwitchOff } else { self.program };
-        program.function(&self.context.beverage)
+    /// Get the function of the state.
+    pub fn function(&self) -> Function {
+        if self.after == After::Off { Function::SwitchOff } else { self.program.function() }
     }
 
     /// Follow the `fault` of a job.
@@ -1243,10 +1158,6 @@ impl Running {
         is_direct && !self.is_tamped && !moment.observation.inputs.pressed
     }
 
-    /// Whether the program waits in a step in which the settings of the radio
-    /// module may be reset.
-    pub fn is_open_for_reset(&self) -> bool { matches!(self.step, Step::Fill(Fill::Ask)) || self.awaits_drawer() }
-
     /// Whether the program is paused.
     pub const fn is_paused(&self) -> bool { matches!(self.stage, Stage::Paused(_)) }
 
@@ -1302,14 +1213,9 @@ impl Running {
 
     /// Start the next part, or end the program.
     fn next_part(&mut self, now: Millis, memory: &mut Memory) -> Option<Exit> {
-        let Program::Beverage(Course { index, is_learning }) = self.program else { return Some(self.finished()) };
+        let Program::Beverage(index) = self.program else { return Some(self.finished()) };
         let beverage = self.context.beverage;
         let current = beverage.part(index);
-        // The cups of a pot are learned as one amount.
-        let is_pot = is_learning && beverage.code == POT;
-        if is_pot && self.is_ending() && self.poured.coffee < beverage.recipe.coffee {
-            return self.finish(now, memory);
-        }
         let mut next = index.saturating_add(1);
         while self.is_skipping && current.is_some() && beverage.part(next) == current {
             next = next.saturating_add(1);
@@ -1319,10 +1225,7 @@ impl Running {
             self.settle(now, memory);
             return Some(Exit::Done);
         };
-        if is_learning && !is_pot && part == Part::Coffee {
-            self.poured.coffee = Millilitres::ZERO;
-        }
-        self.program = Program::Beverage(Course { index: next, is_learning });
+        self.program = Program::Beverage(next);
         self.context.is_after_milk = current == Some(Part::Milk);
         self.context.is_thrown = false;
         let is_refill = beverage.recipe.dose.is_none() && current == Some(Part::Coffee) && part == Part::Coffee;
@@ -1392,8 +1295,8 @@ impl Running {
 
     /// Get the current part of a beverage.
     pub fn part(&self) -> Option<Part> {
-        let Program::Beverage(course) = self.program else { return None };
-        self.context.beverage.part(course.index)
+        let Program::Beverage(index) = self.program else { return None };
+        self.context.beverage.part(index)
     }
 
     /// Get the progress in percent.
@@ -1428,7 +1331,7 @@ impl Running {
         match self.program {
             Program::Beverage(_) if matches!(self.step, Step::End(_)) && self.after != After::Next => 100,
             Program::Beverage(_) if is_over => 100,
-            Program::Beverage(course) => context.beverage.progress(course.index, percent),
+            Program::Beverage(index) => context.beverage.progress(index, percent),
             Program::Cleaning
             | Program::Descaling
             | Program::Emptying
@@ -1492,7 +1395,7 @@ impl Running {
             },
             Step::Milk(Milk::Froth) => {
                 self.steam = self.steam.map(|steam| Steam { served: Some(now), ..steam });
-                memory.has_milk |= !UNSOILED.contains(&self.context.beverage.code);
+                memory.has_milk = true;
             },
             Step::Cleaning(_)
             | Step::Coffee(_)
@@ -1561,8 +1464,22 @@ impl Running {
     pub const fn program(&self) -> Program { self.program }
 
     /// Get what the program waits for.
-    pub fn question(&self) -> Option<Question> {
-        if self.is_paused() { Some(Question::Refit) } else { self.is_waiting().then(|| self.step.question()) }
+    pub fn question(&self, is_closed: bool) -> Option<Question> {
+        if !self.is_paused() {
+            return self.is_waiting().then(|| self.step.question());
+        }
+        let is_dry = self.needs_water || matches!(self.program, Program::Filter) && self.context.is_water_low;
+        Some(if !is_closed || !self.step.accepts(&self.context) {
+            Question::Refit
+        } else if is_dry {
+            Question::FillTank
+        } else if self.resumes() {
+            Question::Refit
+        } else if !self.step.is_prepared(&self.context) {
+            Question::EmptyTank
+        } else {
+            Question::Confirm
+        })
     }
 
     /// Get the higher target of the last heat-up.
@@ -1570,20 +1487,9 @@ impl Running {
 
     /// Take over the measurements and count the amounts.
     fn read(&mut self, moment: &Moment<'_>, memory: &mut Memory) {
-        let &Moment {
-            now,
-            observation,
-            report,
-            fault: _,
-            has_command,
-            is_idle: _,
-            is_storable,
-            is_stored,
-            link: _,
-            request: _,
-        } = moment;
+        let &Moment { now, observation, report, fault: _, is_idle: _, is_storable, is_stored, link: _, request: _ } =
+            moment;
         let inputs = &observation.inputs;
-        self.commands = self.commands.saturating_add(has_command.into());
         self.evaporation = report.heater.evaporation;
         let context = &mut self.context;
         context.accessory = inputs.accessory;
@@ -1669,40 +1575,6 @@ impl Running {
     /// Get what the water of a repair counts as after this program.
     pub fn repair_tariff(&self) -> Tariff {
         if matches!(self.program, Program::Beverage(_)) { self.usage() } else { Tariff::Plain }
-    }
-
-    /// Follow a new start of the running program.
-    fn restart(&mut self, moment: &Moment<'_>, memory: &mut Memory) -> Option<Exit> {
-        let now = moment.now;
-        match self.program {
-            Program::Descaling => {
-                let step = if memory.is_descaling {
-                    Descale::resumed(memory.bath, self.context.is_water_low)
-                } else {
-                    Descale::Start
-                };
-                self.stage = Stage::Active(now);
-                self.enter(now, Step::Descale(step), memory);
-                None
-            },
-            Program::Emptying => {
-                self.enter(now, Step::Empty(Empty::START), memory);
-                None
-            },
-            Program::Filter if self.is_paused() => {
-                self.go_on(now, memory);
-                None
-            },
-            Program::Beverage(_)
-            | Program::Cleaning
-            | Program::Exercise
-            | Program::Filling
-            | Program::Filter
-            | Program::Repair(_)
-            | Program::Rinse
-            | Program::SwitchOff
-            | Program::SwitchOn => self.proceed(moment, memory),
-        }
     }
 
     /// Go on after the repair of a fault, `None` if the program is over.
@@ -1935,6 +1807,21 @@ impl Running {
         self.was_settled = true;
     }
 
+    /// Get what the program does for the state.
+    pub fn shown(&self) -> Shown {
+        if self.is_paused() {
+            Shown::Wait
+        } else if self.can_extend() {
+            Shown::More
+        } else if self.stage == Stage::Warming {
+            Shown::Heat
+        } else if self.context.is_disposing {
+            Shown::Finish
+        } else {
+            self.step.shown(&self.context)
+        }
+    }
+
     /// Get the current step.
     pub const fn step(&self) -> Step { self.step }
 
@@ -2086,7 +1973,7 @@ impl Running {
     /// the tank is refilled and a grounds container that was nearly full is
     /// empty.
     fn wait_for_drawer(&mut self, moment: &Moment<'_>, memory: &mut Memory) -> Option<Exit> {
-        if moment.request.is_off() || moment.link >= Link::Silent || moment.is_idle {
+        if matches!(moment.request, Request::Off) || moment.link >= Link::Silent || moment.is_idle {
             return Some(Exit::Standby);
         }
         let inputs = &moment.observation.inputs;

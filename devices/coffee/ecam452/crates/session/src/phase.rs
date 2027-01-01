@@ -159,39 +159,6 @@ impl Phase {
     }
 }
 
-/// Step as both parts of the state number it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Codes {
-    /// Step code for the display board.
-    pub step: u8,
-    /// Step for the radio module.
-    pub sub:  u8,
-}
-
-impl Codes {
-    /// Step with water through the coffee.
-    pub const BREWING: u8 = 0x0A;
-    /// Step in which the user ended the part early.
-    pub const ENDED: u8 = 0x1A;
-    /// Question at the end of the descaling.
-    pub const ENDED_DESCALING: u8 = 6;
-    /// Step in which the user may have more of the same.
-    pub const EXTENDABLE: u8 = 4;
-    /// Step after the last water.
-    pub const FINISHING: u8 = 0x0E;
-    /// Step in which coffee is ground and pressed.
-    pub const GRINDING: u8 = 9;
-    /// Step between two parts that waits for the user.
-    pub const PAUSED: u8 = 6;
-    /// Step that prepares a part.
-    pub const PREPARING: u8 = 8;
-    /// Step that waits for the user.
-    pub const WAITING: u8 = 3;
-
-    /// Create from the step code and the number for the radio module.
-    pub const fn new(step: u8, sub: u8) -> Self { Self { step, sub } }
-}
-
 /// What follows a step.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Next<S> {

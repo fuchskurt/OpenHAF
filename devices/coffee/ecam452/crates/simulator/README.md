@@ -7,7 +7,7 @@ Runs the tasks of `ecam452-power` on the PC with a simulated machine, and breaks
 - `loads`: pins of the loads
 - `machine`, `boiler`, `water`, `unit`: mains, boiler with its sensor, tank and pump with its flow meter and brew unit
 - `defect`: what breaks
-- `monitor`: rules that hold in every millisecond
+- `monitor`: rules that hold in every millisecond, such as no load without the auxiliary supply
 - `tests`: programs, defects at many moments and defects in any order
 
 The variable `ECAM_SCALE` multiplies the number of machines:

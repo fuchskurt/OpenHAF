@@ -24,7 +24,12 @@ use crate::{
     random::Random,
 };
 use alloc::{format, string::String};
-use ecam_model::{command::Action, demand::Heat, fault::Fault, units::Temperature};
+use ecam_model::{
+    demand::{Heat, Stroke},
+    fault::Fault,
+    units::Temperature,
+    view::Step,
+};
 
 /// Highest temperature of a boiler whose sensor and triac work. The heater is
 /// off from 160 °C, which the sensor shows later.
@@ -124,12 +129,7 @@ fn has_steam(bench: &Bench) -> bool { bench.demand().heat.is_steam() }
 fn place(bench: &Bench, program: &str, defect: Defect) -> String {
     let view = bench.view();
     let model = bench.machine_model();
-    format!(
-        "{defect:?} in {program} at step {:02X}/{} after {} ms on {model:?}",
-        view.step,
-        view.sub_state,
-        bench.now()
-    )
+    format!("{defect:?} in {program} at step {:?} after {} ms on {model:?}", view.step, bench.now())
 }
 
 /// Check what holds with every defect.
@@ -262,7 +262,7 @@ fn an_open_or_shorted_sensor_turns_all_loads_off() {
             assert!(bench.pumped().strict_sub(pumped) <= COOLED, "{name}: at most 5 ml");
             assert_eq!(bench.fault(), Some(Fault::BoilerSensor), "{name}: known");
             // A command does not help.
-            bench.send(Action::Start, 0x6D, None);
+            bench.start(0x6D, None);
             bench.run(3_000);
             assert_eq!(bench.last(), last, "{name}: nothing starts again");
             check(&bench, name, HOTTEST);
@@ -368,7 +368,10 @@ fn water_that_has_evaporated_in_an_open_machine_gets_no_heat_again() {
     for case in foams {
         let mut bench = machine.clone();
         launch(&mut bench, case);
-        let is_ejecting = |seen: &Bench| (seen.view().step, seen.view().sub_state) == (0x0E, 14);
+        let is_ejecting = |seen: &Bench| {
+            let is_home = seen.demand().brew.is_some_and(|order| order.task == Stroke::Home);
+            is_home && seen.view().step == Step::Finish
+        };
         assert!(bench.run_until(200_000, is_ejecting), "the coffee is over");
         while is_ejecting(&bench) {
             let mut open = bench.clone();
@@ -583,10 +586,13 @@ fn the_heat_ends_with_a_broken_sensor_and_flow() {
                     inject(&mut bench, Defect::Sensor(sensor));
                     let is_over = bench.run_until(200_000, |other| other.fault().is_some() || other.is_idle());
                     assert!(is_over, "{name}: the guard or the program ends the heat");
+                    // The guard can find the fault after the program, too.
+                    bench.run_until(10_000, |other| other.fault().is_some());
+                    let was_faulty = bench.fault().is_some();
                     let last = bench.last().heater;
                     bench.run(1_000);
                     let is_off = bench.last().heater <= last.saturating_add(100);
-                    assert!(is_off || bench.fault().is_none(), "{name}: the fault keeps it off");
+                    assert!(is_off || !was_faulty, "{name}: the fault keeps it off");
                     check(&bench, &name, UNFUSED);
                 }
             }

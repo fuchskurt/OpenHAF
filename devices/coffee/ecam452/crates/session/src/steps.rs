@@ -14,8 +14,8 @@ pub mod repair;
 pub mod water;
 
 use crate::{
-    beverage::{Beverage, Part, is_cleaning},
-    phase::{Codes, Next, Phase},
+    beverage::{Beverage, is_cleaning},
+    phase::{Next, Phase},
 };
 use cleaning::Cleaning;
 use coffee::{Coffee, Strength};
@@ -25,7 +25,7 @@ use ecam_model::{
     report::Evaporation,
     thermistor::Reading,
     units::Millilitres,
-    view::{Question, Warmth},
+    view::{Question, Step as Shown, Warmth},
 };
 use empty::Empty;
 use end::End;
@@ -175,27 +175,8 @@ impl Step {
             Self::End(end) => !end.opens_outlet() || !matches!(accessory, Accessory::None | Accessory::Unknown),
             Self::Fill(step) => !step.needs_spout() || has_spout,
             Self::Filter(_) | Self::Water(_) => has_spout,
-            Self::Milk(_) => seen.beverage.accepts(Part::Milk, accessory),
+            Self::Milk(_) => matches!(accessory, Accessory::ColdMilk | Accessory::HotMilk),
             Self::Repair(repair) => !repair.needs_spout() || has_spout,
-        }
-    }
-
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Cleaning(step) => step.codes(),
-            Self::Coffee(step) => step.codes(),
-            Self::Descale(step) => step.codes(),
-            Self::Empty(step) => step.codes(),
-            Self::End(_) => End::CODES,
-            Self::Exercise(step) => step.codes(),
-            Self::Fill(step) => step.codes(),
-            Self::Filter(step) => step.codes(),
-            Self::Flush(step) => step.codes(),
-            Self::Milk(step) => step.codes(),
-            Self::Refill(_) => Codes::new(Codes::PAUSED, 16),
-            Self::Repair(step) => step.codes(),
-            Self::Water(step) => step.codes(),
         }
     }
 
@@ -332,6 +313,7 @@ impl Step {
     /// Get what a step that waits for the user asks for.
     pub const fn question(self) -> Question {
         match self {
+            Self::Descale(Descale::Finish) | Self::Empty(Empty::Finish) => Question::Done,
             Self::Descale(Descale::Refill(_) | Descale::Refresh(_)) | Self::Fill(_) => Question::FillTank,
             Self::Empty(Empty::Ask) => Question::EmptyTank,
             Self::Flush(Flush { purpose: _, step: Position::Ask }) => Question::PlaceCup,
@@ -350,6 +332,25 @@ impl Step {
             | Self::Milk(_)
             | Self::Repair(_)
             | Self::Water(_) => Question::Confirm,
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub fn shown(self, seen: &Context) -> Shown {
+        match self {
+            Self::Cleaning(step) => step.shown(),
+            Self::Coffee(step) => step.shown(seen),
+            Self::Descale(step) => step.shown(),
+            Self::Empty(step) => step.shown(),
+            Self::End(_) => Shown::Finish,
+            Self::Exercise(step) => step.shown(),
+            Self::Fill(step) => step.shown(),
+            Self::Filter(step) => step.shown(),
+            Self::Flush(step) => step.shown(),
+            Self::Milk(step) => step.shown(),
+            Self::Refill(_) => Shown::Wait,
+            Self::Repair(step) => step.shown(),
+            Self::Water(step) => step.shown(),
         }
     }
 }

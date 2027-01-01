@@ -2,7 +2,7 @@
 
 use crate::{thermistor::Reading, units::Volts};
 
-/// Accessory at the outlet, with the codes for the other boards.
+/// Accessory at the outlet, with its codes for the other boards.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
 pub enum Accessory {
@@ -38,8 +38,6 @@ pub struct FlowMeter {
 pub struct Inputs {
     /// Accessory at the outlet.
     pub accessory:    Accessory,
-    /// Raw levels of PB14, PB10, PB11 and PA8, `true` for high.
-    pub codes:        [bool; 4],
     /// Whether the grounds container is in place.
     pub container:    bool,
     /// Whether the brew unit is at its home switch, PB2 low.

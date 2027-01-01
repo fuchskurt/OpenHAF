@@ -349,9 +349,6 @@ impl Brew {
     /// Get the progress.
     pub(crate) const fn progress(&self) -> Progress { self.slot.progress() }
 
-    /// Replace the coasts.
-    pub(crate) const fn set_coasts(&mut self, coasts: Coasts) { self.coasts = coasts; }
-
     /// Replace the learned strokes. `None` lets the next empty one begin anew,
     /// with the coasts of a new machine.
     pub(crate) fn set_strokes(&mut self, strokes: Option<Strokes>) {

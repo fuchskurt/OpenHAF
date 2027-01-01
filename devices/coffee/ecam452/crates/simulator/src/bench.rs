@@ -12,7 +12,7 @@ use crate::{
 };
 use alloc::collections::VecDeque;
 use ecam_model::{
-    command::{Action, Command, Recipe},
+    command::{Brew, Command, Recipe},
     demand::Demand,
     fault::Fault,
     observation::Accessory,
@@ -20,27 +20,14 @@ use ecam_model::{
     settings::Settings,
     time::Millis,
     units::Temperature,
-    view::View,
+    view::{Function, Question, View},
 };
-use ecam_settings::parameters::Parameters;
+use ecam_settings::{id::Id, parameters::Parameters};
 
 /// Interval between two blocks of the control board in ms.
 const FRAME: u32 = 40;
 /// Time in ms that the user thinks before he confirms.
 const THINKING: u32 = 1_600;
-/// Step codes of a program that waits for the user: a question, an empty cup,
-/// an interrupted beverage and a full cup.
-const ASKING: [u8; 4] = [3, 5, 6, 7];
-/// Step code with which descaling and emptying ask, too.
-const ASKING_MORE: u8 = 4;
-/// Code of the descaling.
-const DESCALING: u8 = 0x6F;
-/// Code of the emptying.
-const EMPTYING: u8 = 0x74;
-/// Code of the ready machine.
-const READY: u8 = 0x67;
-/// Code of standby.
-const STANDBY: u8 = 0x69;
 /// Time in ms from a reset to the first step of the firmware.
 const BOOTING: u32 = 10;
 
@@ -125,10 +112,13 @@ impl Bench {
     pub const fn hottest(&self) -> Temperature { self.monitor.hottest() }
 
     /// Whether the machine waits for a program or is in standby.
-    pub const fn is_idle(&self) -> bool { matches!(self.view().function, READY | STANDBY) }
+    pub const fn is_idle(&self) -> bool { matches!(self.view().function, Function::Ready | Function::Standby) }
 
     /// Whether the pins of all loads are low.
     pub const fn is_off(&self) -> bool { !self.board.loads().is_any_on(self.now.saturating_mul(1_000)) }
+
+    /// Whether the auxiliary supply is steady.
+    pub fn is_supplied(&self) -> bool { self.board.is_supplied(self.uptime()) }
 
     /// Get the last times of the loads.
     pub const fn last(&self) -> Last { self.monitor.last() }
@@ -201,8 +191,8 @@ impl Bench {
     /// Get the time in ms.
     pub const fn now(&self) -> u32 { self.now }
 
-    /// Get the value of an external number.
-    pub fn parameter(&self, external: u16) -> u32 { self.parameters.read(external) }
+    /// Get the value with a number.
+    pub fn parameter(&self, number: u16) -> u32 { self.parameters.get(Id::new(number)) }
 
     /// Press the power key or release it.
     pub const fn press(&mut self, is_pressed: bool) { self.machine.press(is_pressed); }
@@ -238,9 +228,7 @@ impl Bench {
     }
 
     /// Send a command of the user.
-    pub fn send(&mut self, action: Action, code: u8, recipe: Option<Recipe>) {
-        self.commands.push_back(Command { action, code, recipe, ..Command::default() });
-    }
+    pub fn send(&mut self, command: Command) { self.commands.push_back(command); }
 
     /// Get what the converter reads from the boiler sensor.
     pub fn sensor(&self) -> u16 { self.machine.readings(&self.defects).0.wrapping_div(FINE) }
@@ -255,6 +243,15 @@ impl Bench {
             loads.heater = loads.heater.saturating_add(self.boot.saturating_mul(1_000));
         }
         loads
+    }
+
+    /// Start the beverage with a `code` and a recipe, or the program with this
+    /// code.
+    pub fn start(&mut self, code: u8, recipe: Option<Recipe>) {
+        self.send(recipe.map_or_else(
+            || Command::Run(Function::from_code(code).unwrap_or_default()),
+            |own| Command::Brew(Brew { code, drink: 1, recipe: own }),
+        ));
     }
 
     /// Advance by 1 ms.
@@ -282,7 +279,7 @@ impl Bench {
         if is_running {
             self.store();
         }
-        self.monitor.check(self.now, &self.board, &self.machine, volume);
+        self.monitor.check(self.now, uptime, (&self.board, &self.machine), volume);
         if !is_alive {
             self.boot = self.now.saturating_add(BOOTING);
             self.parameters = self.eeprom.read();
@@ -316,19 +313,21 @@ impl Bench {
         if !self.now.is_multiple_of(FRAME) || self.has(Defect::Silent) || self.now <= self.boot {
             return;
         }
-        let (function, step) = (self.view().function, self.view().step);
-        let is_asking = ASKING.contains(&step) && !matches!(function, READY | STANDBY)
-            || step == ASKING_MORE && matches!(function, DESCALING | EMPTYING);
-        let is_waiting = is_asking || matches!(function, READY | STANDBY);
-        if self.is_helpful && is_waiting {
-            match (function, self.machine.is_low()) {
-                (EMPTYING, _) => self.machine.drain(),
-                (_, true) => self.machine.fill(),
-                (_, false) => {},
+        let (function, question) = (self.view().function, self.view().question);
+        // What has to be put back is no question to confirm.
+        let is_asking =
+            question.is_some_and(|own| !matches!(own, Question::BrewUnit | Question::Refit | Question::Refresh));
+        if self.is_helpful && (is_asking || self.is_idle()) {
+            if function == Function::Emptying {
+                self.machine.drain();
+            } else if self.machine.is_low() {
+                self.machine.fill();
+            } else {
+                // There is enough water.
             }
         }
         if self.is_helpful && is_asking && self.now.is_multiple_of(THINKING) {
-            self.commands.push_back(Command { action: Action::Confirm, ..Command::default() });
+            self.commands.push_back(Command::Confirm);
         }
         let command = self.commands.pop_front();
         self.board.hear(uptime, command, false);

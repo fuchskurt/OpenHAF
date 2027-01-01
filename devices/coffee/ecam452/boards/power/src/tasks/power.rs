@@ -3,7 +3,7 @@
 use crate::{
     board::loads::Loads,
     tasks::{millis, now},
-    wires::{Asked, Auxiliary, Reader, Sign, Writer},
+    wires::{Asked, Reader, Sign, Writer},
 };
 use core::cell::RefCell;
 use ecam_control::{
@@ -14,17 +14,17 @@ use ecam_control::{
     mains::{Edge, HalfWaves, Supply},
     waves::{Gates, Waves},
 };
-use ecam_model::{demand::Valves, time::Millis, units::Level};
+use ecam_model::{
+    demand::{Auxiliary, Valves},
+    time::Millis,
+    units::Level,
+};
 use embassy_futures::join::join;
 use embassy_stm32::{exti::ExtiInput, mode::Async};
 use embassy_time::{Duration, Instant, Ticker};
 
 /// Interval of the checks that do not depend on the mains.
 const STEP: Duration = Duration::from_millis(10);
-
-/// Time in milliseconds after the supply of the other boards is on until loads
-/// may be on.
-const SETTLING: u32 = 100;
 
 /// Channels of the task.
 pub struct Ports {
@@ -36,7 +36,7 @@ pub struct Ports {
     pub permit:    Reader<Option<Permit>>,
     /// Sign of life.
     pub sign:      Sign,
-    /// Supply of the other boards.
+    /// Auxiliary supply.
     pub supplied:  Reader<Auxiliary>,
     /// Loads that are on.
     pub switched:  Writer<Switched>,
@@ -52,8 +52,6 @@ struct Stage {
     loads:      Loads,
     /// Channels.
     ports:      Ports,
-    /// Since when the supply of the other boards is on.
-    supplied:   Option<Millis>,
     /// Loads that are on.
     switched:   Switched,
     /// Patterns of the triacs.
@@ -64,12 +62,7 @@ impl Stage {
     /// Check mains and permission, with the clock and without the zero
     /// crossings.
     fn check(&mut self, now: Millis) {
-        let auxiliary = self.ports.supplied.get();
-        self.supplied = match auxiliary {
-            Auxiliary::Off => None,
-            Auxiliary::On => self.supplied.or(Some(now)),
-        };
-        self.loads.supply(auxiliary);
+        self.loads.supply(self.ports.supplied.get());
         let mut outputs = self.outputs(now);
         match self.half_waves.supply(now) {
             Supply::Good => {},
@@ -111,10 +104,10 @@ impl Stage {
         self.publish(now);
     }
 
-    /// Get the outputs that the guard permits. Without a steady supply of the
-    /// other boards and of the sensors there are none.
+    /// Get the outputs that the guard permits. Without a steady auxiliary
+    /// supply of the sensors there are none.
     fn outputs(&self, now: Millis) -> Outputs {
-        if self.supplied.is_none_or(|since| now.since(since) < SETTLING) {
+        if !self.ports.supplied.get().is_steady(now) {
             return Outputs::default();
         }
         self.ports.asked.get().get(now).outputs.permitted(now, self.ports.permit.get().as_ref())
@@ -136,7 +129,6 @@ pub async fn run(mut zero: ExtiInput<'static, Async>, mut loads: Loads, ports: P
         last: Instant::now(),
         loads,
         ports,
-        supplied: None,
         switched: Switched::default(),
         waves: Waves::default(),
     });

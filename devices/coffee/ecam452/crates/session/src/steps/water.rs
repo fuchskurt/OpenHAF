@@ -2,13 +2,14 @@
 
 use crate::{
     beverage::Beverage,
-    phase::{BREW_PATH, Codes, Next, OUTLET_PATH, Phase, Until},
+    phase::{BREW_PATH, Next, OUTLET_PATH, Phase, Until},
     steps::{Context, cooling_goal, refill},
 };
 use ecam_model::{
     demand::{Amount, Heat, Pattern, Water},
     thermistor::Reading,
     units::{Millilitres, Temperature},
+    view::Step as Shown,
 };
 
 /// Code of the tea water.
@@ -51,15 +52,6 @@ pub enum Pour {
 }
 
 impl Pour {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Cool(_) | Self::Delay(_) | Self::Settle | Self::Warm => Codes::new(Codes::PREPARING, 2),
-            Self::Extra | Self::Pump => Codes::new(0x0B, 3),
-            Self::Drip | Self::Rest => Codes::new(Codes::FINISHING, 6),
-        }
-    }
-
     /// Get what follows the step.
     pub fn next(self, seen: &Context) -> Next<Self> {
         Next::Go(match self {
@@ -108,6 +100,15 @@ impl Pour {
             },
             Self::Drip => Phase::wait(DRIPPING).with_heat(Heat::Hold(HOLDING)).with_valves(OUTLET_PATH),
             Self::Rest => Phase::wait(PAUSE),
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Cool(_) | Self::Delay(_) | Self::Settle | Self::Warm => Shown::Heat,
+            Self::Drip | Self::Rest => Shown::Finish,
+            Self::Extra | Self::Pump => Shown::Water,
         }
     }
 }

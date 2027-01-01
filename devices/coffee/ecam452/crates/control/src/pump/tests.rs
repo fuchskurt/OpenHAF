@@ -13,7 +13,6 @@ use ecam_model::{
 /// Tank between both levels.
 const WET: Inputs = Inputs {
     accessory:    Accessory::None,
-    codes:        [true; 4],
     container:    true,
     home:         false,
     is_clicked:   false,

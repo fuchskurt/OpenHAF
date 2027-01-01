@@ -146,14 +146,14 @@ impl Machine {
         let is_high = now.wrapping_rem(20) < 10;
         let fixed = |high, low, level| if has(high) { true } else { !has(low) && level };
         Levels {
-            codes: match self.accessory {
+            codes: Some(match self.accessory {
                 Accessory::None | Accessory::Unknown => [true; 4],
                 Accessory::Spout => [false, false, true, true],
                 Accessory::HotMilk => [false, true, false, false],
                 Accessory::ColdMilk => [false, true, false, true],
                 Accessory::HotMilkCleaning => [false; 4],
                 Accessory::ColdMilkCleaning => [false, false, false, true],
-            },
+            }),
             pb1:   fixed(Defect::Pressed(true), Defect::Pressed(false), self.unit.is_pressed()),
             pb12:  !self.water.is_full(),
             pb13:  self.water.is_low(),

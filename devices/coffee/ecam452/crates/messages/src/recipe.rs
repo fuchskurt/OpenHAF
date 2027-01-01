@@ -281,20 +281,18 @@ impl Order {
             Extra::Water => (0, amount),
         };
         Program {
-            aroma: adapted.code(),
             coffee: Millilitres::new(coffee.into()),
             coffee_first: drink.is_coffee_first(),
             cups: drink.cups(size),
             dose: adapted.dose(),
             is_double: drink.is_twice(),
             is_fixed: drink.is_cold_brew(),
+            is_to_go: drink.page() == Page::ToGo,
             milk,
             // The program leaves the rinse out if it is not needed.
             pre_rinse: drink.has_coffee(),
             profile: profile.get().saturating_add(1),
-            size: size.code(),
             tea: tea.code(),
-            to_go: (drink.page() == Page::ToGo).into(),
             water: Millilitres::new(water),
         }
     }
@@ -356,8 +354,8 @@ mod tests {
     fn the_program_gets_all_values() {
         let latte = order(36, 1, Size::Medium).program(Shift::Stronger);
         assert_eq!((latte.milk, latte.coffee, latte.cups), (340, Millilitres::new(68), 1), "amounts");
-        assert_eq!((latte.dose, latte.aroma), (Some(Milligrams::new(10_500)), 4), "one step stronger");
-        assert_eq!((latte.profile, latte.to_go, latte.is_fixed), (2, 1, false), "traits");
+        assert_eq!(latte.dose, Some(Milligrams::new(10_500)), "one step stronger");
+        assert_eq!((latte.profile, latte.is_to_go, latte.is_fixed), (2, true, false), "traits");
         let pot = order(30, 0, Size::Large).program(Shift::None);
         assert_eq!((pot.cups, pot.is_fixed, pot.milk), (4, true, 0), "cold brew");
         let tea = order(18, 0, Size::Small).program(Shift::None);

@@ -1,7 +1,13 @@
-use super::{Condition, Id, Parameters, REMOTE, Refused};
-use crate::table::{BLOCKS, COUNT, GROUPS, LIMITS, RANGES, group};
+use super::{Condition, Groups, Id, Parameters, Refused};
+use crate::table::{BLOCKS, COUNT, GROUPS, LIMITS, group};
 use alloc::{format, vec::Vec};
-use ecam_messages::setting;
+use ecam_messages::{
+    book::ROOM,
+    drink::Drink,
+    name::Name,
+    recipe::{Key, Order, Profile, Recipe, Shift, Size},
+    setting::{self, Beans, Choices, Level, Place, Radio, Setting, Switches, User},
+};
 use ecam_model::{
     record::{Parameter, Record},
     settings::{Coasts, Contents, Grindings, Settings, Storage, Strokes},
@@ -45,7 +51,6 @@ fn the_tables_fit_together() {
         assert!((least..=most).contains(&default), "the default of {first} is valid");
     }
     assert!(LIMITS.is_sorted(), "the limits are in order");
-    assert!(RANGES.is_sorted(), "the ranges are in order");
 }
 
 #[test]
@@ -94,7 +99,6 @@ fn settings_follow_their_parameters() {
         (Id::GRINDING_RATE, 200),
         (Id::GROUNDS, 300),
         (Id::HARDNESS, 0),
-        (Id::RADIO, 3),
         (Id::RESERVE, 0x25DC),
         (Id::SCALE, 90_000),
     ] {
@@ -114,9 +118,7 @@ fn settings_follow_their_parameters() {
         is_descaling:       true,
         is_first_rinse:     true,
         is_new:             false,
-        is_remote:          true,
         is_saving:          false,
-        is_wireless:        true,
         scale:              90_000,
         storage:            Storage::ReadOnly,
         strokes:            Some(Strokes {
@@ -138,46 +140,6 @@ fn an_empty_grinding_is_no_grinding() {
         set(&mut parameters, id, 0);
         assert_eq!(parameters.settings().grindings, Grindings::default(), "{id:?} would divide by 0");
     }
-}
-
-#[test]
-fn a_write_keeps_the_limits() {
-    let mut parameters = Parameters::default();
-    assert_eq!(parameters.write(50, 2), Ok(Id::HARDNESS), "a valid hardness");
-    assert_eq!(parameters.read(50), 2, "is kept");
-    assert_eq!(parameters.write(50, 4), Err(Refused), "there is no hardness 4");
-    assert_eq!(parameters.write(45, REMOTE), Ok(Id::RADIO), "the caller decides who may do that");
-    assert_eq!(parameters.write(74, 1), Err(Refused), "only 0 is valid");
-    assert_eq!(parameters.write(74, 0), Ok(Id::new(6)), "0 is");
-    assert_eq!(parameters.write(100, u32::MAX), Ok(Id::SCALE), "a counter has no limit");
-    assert_eq!(parameters.read(50), 2, "a refused value changes nothing");
-}
-
-#[test]
-fn a_write_reaches_only_what_it_may() {
-    let mut parameters = named();
-    let before = parameters.clone();
-    for (external, reason) in [
-        (59, "unknown"),
-        (199, "the identification"),
-        (200, "a version"),
-        (3_000, "a statistic"),
-        (63_005, "the last statistic"),
-        (6_004, "no external identifier"),
-        (u16::MAX, "out of range"),
-    ] {
-        assert_eq!(parameters.write(external, 44), Err(Refused), "{external} is {reason}");
-    }
-    assert_eq!(parameters, before, "nothing changed");
-}
-
-#[test]
-fn unknown_parameters_are_0() {
-    let parameters = Parameters::default();
-    assert_eq!(parameters.read(59), 0, "unknown");
-    assert_eq!(parameters.read(95), 0, "not in the EEPROM");
-    assert_eq!(parameters.read(200), 11, "a version");
-    assert_eq!(parameters.read(204), 2_913, "the fifth version");
 }
 
 /// Apply `record`, which has to be valid.
@@ -241,30 +203,38 @@ fn learned_values_are_kept_as_the_original_does() {
 #[test]
 fn some_values_follow_from_others() {
     let mut parameters = Parameters::default();
-    assert_eq!(parameters.read(41), 10, "portions in an empty container");
+    assert_eq!(parameters.get(Id::GROUNDS_PORTIONS), 10, "portions in an empty container");
     for (grounds, percent, portions) in
         [(59, 10, 9), (281, 50, 5), (561, 99, 1), (562, 100, 0), (563, 100, 0), (651, 115, 0)]
     {
         apply(&mut parameters, Record::Set(Parameter::new(1_001), grounds));
         parameters.derive_grounds();
-        assert_eq!((parameters.read(40), parameters.read(41)), (percent, portions), "{grounds}");
+        assert_eq!(
+            (parameters.get(Id::GROUNDS_PERCENT), parameters.get(Id::GROUNDS_PORTIONS)),
+            (percent, portions),
+            "{grounds}"
+        );
     }
     for (number, value) in [(20, 81), (21, 2), (1_001, 563)] {
         apply(&mut parameters, Record::Set(Parameter::new(number), value));
     }
-    assert_eq!((parameters.read(40), parameters.read(41)), (81, 2), "they stay until the next start");
+    assert_eq!(
+        (parameters.get(Id::GROUNDS_PERCENT), parameters.get(Id::GROUNDS_PORTIONS)),
+        (81, 2),
+        "they stay until the next start"
+    );
     apply(&mut parameters, Record::Set(Parameter::new(1_000), 400_000));
-    assert_eq!(parameters.read(42), 50, "half of the water at the highest hardness");
+    assert_eq!(parameters.get(Id::SCALE_PERCENT), 50, "half of the water at the highest hardness");
     set(&mut parameters, Id::HARDNESS, 0);
-    assert_eq!(parameters.read(42), 8, "less at the lowest one");
-    assert_eq!(parameters.read(111), 0x10, "the hardness was changed");
+    assert_eq!(parameters.get(Id::SCALE_PERCENT), 8, "less at the lowest one");
+    assert_eq!(parameters.get(Id::HARDNESS_HISTORY), 0x10, "the hardness was changed");
     set(&mut parameters, Id::HARDNESS, 3);
-    assert_eq!(parameters.read(111), 0x13, "which stays known");
+    assert_eq!(parameters.get(Id::HARDNESS_HISTORY), 0x13, "which stays known");
     apply(&mut parameters, Record::Add(Parameter::new(1_005), 40_000));
-    assert_eq!(parameters.read(109), 0, "without a filter nothing is counted");
+    assert_eq!(parameters.get(Id::FILTER), 0, "without a filter nothing is counted");
     apply(&mut parameters, Record::SetBits(Parameter::new(18), 0x80));
     apply(&mut parameters, Record::Add(Parameter::new(1_005), 40_000));
-    assert_eq!((parameters.read(109), parameters.read(43)), (40_000, 40), "with one");
+    assert_eq!((parameters.get(Id::FILTER), parameters.get(Id::FILTER_PERCENT)), (40_000, 40), "with one");
 }
 
 #[test]
@@ -289,19 +259,68 @@ fn a_reset_restores_the_settings_but_not_the_counters() {
 }
 
 #[test]
-fn the_debug_output_hides_the_values() {
-    assert_eq!(format!("{:?}", named()), "Parameters { condition: Unknown, .. }", "no serial number");
+fn a_setting_changes_its_values() {
+    let mut parameters = Parameters::default();
+    set(&mut parameters, Id::FLAGS, 0x8D);
+    _ = parameters.take_news();
+    parameters.change(Setting::Switches(Switches { has_tones: false, is_saving: true }));
+    assert_eq!(parameters.get(Id::FLAGS), 0x99, "the other bits stay");
+    parameters.change(Setting::Hardness(Level::new(1).unwrap_or_default()));
+    parameters.change(Setting::Radio(Radio::Remote));
+    let settings = parameters.settings();
+    assert_eq!((settings.hardness, settings.is_saving, parameters.get(Id::RADIO)), (1, true, 3), "the settings");
+    let news: Vec<_> = parameters.take_news().all().collect();
+    assert_eq!((news, parameters.take_news()), (Vec::from([0, 1, 2, 10]), Groups::NONE), "the groups, once");
+    let user = User { name: Name::new("Ada").unwrap_or_default(), ..User::default() };
+    parameters.change(Setting::User(Profile::new(3).unwrap_or_default(), user));
+    assert_eq!(parameters.take_news().all().collect::<Vec<_>>(), [54], "the page of the profile");
+    let values = parameters.group(54).map(|(first, values)| (first, values.collect::<Vec<_>>()));
+    assert_eq!(values, Some((9_066, Vec::from([0x0061_6441, 0, 0, 0, 0, 0]))), "its name");
+    assert!(parameters.group(59).is_none(), "no such group");
 }
 
 #[test]
-fn the_digest_tells_a_change() {
-    let mut parameters = named();
-    set(&mut parameters, Id::AUTO_OFF, 2);
-    let before = parameters.digest();
-    set(&mut parameters, Id::AUTO_OFF, 1);
-    assert_ne!(parameters.digest(), before, "another value");
-    set(&mut parameters, Id::AUTO_OFF, 2);
-    assert_eq!(parameters.digest(), before, "the same values");
+fn active_beans_count_with_a_name() {
+    let mut parameters = Parameters::default();
+    let place = Place::new(2).unwrap_or_default();
+    let mut beans = Beans { shift: Shift::Stronger, temperature: Level::new(2), ..Beans::default() };
+    parameters.change(Setting::Beans(place, beans));
+    parameters.change(Setting::Choices(Choices { beans: Some(place), ..Choices::default() }));
+    assert_eq!((parameters.beans(), parameters.settings().coffee_temperature), (Beans::default(), 1), "a free place");
+    beans.name = Name::new("Haus").unwrap_or_default();
+    parameters.change(Setting::Beans(place, beans));
+    assert_eq!((parameters.beans(), parameters.settings().coffee_temperature), (beans, 2), "the temperature, too");
+    parameters.change(Setting::Choices(Choices::default()));
+    assert_eq!(parameters.settings().coffee_temperature, 1, "without beans that of the settings");
+}
+
+#[test]
+fn recipes_are_kept_until_a_reset() {
+    let mut parameters = Parameters::default();
+    let amount = |known: &Parameters| Key::from_bytes([1, 1]).map(|key| known.recipe(key).coffee);
+    assert_eq!(amount(&parameters), Some(40), "the espresso of the firmware");
+    let own = Order::from_bytes([1, 0x11, 55, 0]);
+    assert_eq!(own.map(|order| parameters.keep_recipe(order)), Some(Ok(())), "a change");
+    assert_eq!(amount(&parameters), Some(55), "is kept");
+    assert_eq!(parameters.take_news().all().collect::<Vec<_>>(), [43], "in the first place");
+    let mut kept = 0_usize;
+    for profile in (1..Profile::COUNT).filter_map(Profile::new) {
+        for drink in Drink::all().filter(|known| known.has_coffee()) {
+            let key = Key { drink, profile, size: Size::Medium };
+            let recipe = Recipe { coffee: 77, ..drink.given(Size::Medium) };
+            kept = kept.strict_add(parameters.keep_recipe(Order { key, recipe }).is_ok().into());
+        }
+    }
+    assert_eq!(kept, ROOM.strict_sub(1), "no room for more");
+    parameters.restore();
+    assert_eq!(amount(&parameters), Some(40), "that of the firmware");
+    let is_empty = |group| parameters.group(group).is_some_and(|(_, mut values)| values.all(|one| one == 0));
+    assert!((43..59).all(is_empty), "no choice of the user is left");
+}
+
+#[test]
+fn the_debug_output_hides_the_values() {
+    assert_eq!(format!("{:?}", named()), "Parameters { condition: Unknown, .. }", "no serial number");
 }
 
 #[test]

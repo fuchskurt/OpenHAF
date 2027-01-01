@@ -1,4 +1,4 @@
-//! State of the machine as the control board and the radio module see it.
+//! State of the machine as the display board and the radio module see it.
 
 use crate::units::Millilitres;
 
@@ -75,6 +75,175 @@ impl Alarms {
     }
 }
 
+/// What the machine does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum Function {
+    /// Waits for the mains after the plug was put in.
+    #[default]
+    Start     = 0x00,
+    /// Makes a drink.
+    Drink     = 0x01,
+    /// Waits for a drink or a program.
+    Ready     = 0x67,
+    /// Standby.
+    Standby   = 0x69,
+    /// Switches on.
+    SwitchOn  = 0x6A,
+    /// Switches off.
+    SwitchOff = 0x6B,
+    /// First filling of a new or emptied machine.
+    Filling   = 0x6C,
+    /// Rinse.
+    Rinse     = 0x6D,
+    /// Cleaning of the milk container.
+    Cleaning  = 0x6E,
+    /// Descaling.
+    Descaling = 0x6F,
+    /// Way out of a blocked brew unit.
+    Blocked   = 0x70,
+    /// Activation of a new water filter.
+    Filter    = 0x71,
+    /// Settings of the factory.
+    Restore   = 0x72,
+    /// Way out of a missing brew unit.
+    Missing   = 0x73,
+    /// Emptying of the water circuit.
+    Emptying  = 0x74,
+    /// Way out of a water circuit without water.
+    NoWater   = 0x75,
+    /// Removal of the brew unit for cleaning.
+    Removal   = 0x79,
+}
+
+impl Function {
+    /// All functions.
+    pub const ALL: [Self; 17] = [
+        Self::Start,
+        Self::Drink,
+        Self::Ready,
+        Self::Standby,
+        Self::SwitchOn,
+        Self::SwitchOff,
+        Self::Filling,
+        Self::Rinse,
+        Self::Cleaning,
+        Self::Descaling,
+        Self::Blocked,
+        Self::Filter,
+        Self::Restore,
+        Self::Missing,
+        Self::Emptying,
+        Self::NoWater,
+        Self::Removal,
+    ];
+
+    /// Get the code.
+    #[expect(clippy::as_conversions, reason = "the discriminant is the code")]
+    #[inline]
+    #[must_use = "the code is only read"]
+    pub const fn code(self) -> u8 { self as u8 }
+
+    /// Get the function with a `code`, `None` if there is no such one.
+    #[inline]
+    #[must_use = "the function is only read"]
+    pub fn from_code(code: u8) -> Option<Self> { Self::ALL.into_iter().find(|own| own.code() == code) }
+
+    /// Whether a request can start it. The machine begins the others itself.
+    #[inline]
+    #[must_use = "the function is only read"]
+    pub const fn is_program(self) -> bool {
+        match self {
+            Self::Cleaning
+            | Self::Descaling
+            | Self::Emptying
+            | Self::Filter
+            | Self::Removal
+            | Self::Restore
+            | Self::Rinse
+            | Self::SwitchOff
+            | Self::SwitchOn => true,
+            Self::Blocked
+            | Self::Drink
+            | Self::Filling
+            | Self::Missing
+            | Self::NoWater
+            | Self::Ready
+            | Self::Standby
+            | Self::Start => false,
+        }
+    }
+}
+
+/// What the running program does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum Step {
+    /// No program runs.
+    #[default]
+    None    = 0,
+    /// The boiler heats up.
+    Heat    = 1,
+    /// The grinder works.
+    Grind   = 2,
+    /// The brew unit moves.
+    Move    = 3,
+    /// The first water soaks the coffee.
+    Infuse  = 4,
+    /// Coffee flows.
+    Brew    = 5,
+    /// Milk flows.
+    Milk    = 6,
+    /// Water for the cup flows.
+    Water   = 7,
+    /// Water rinses or fills the machine.
+    Rinse   = 8,
+    /// The solution works against the limescale.
+    Descale = 9,
+    /// The pump blows the water out, or the boiler dries.
+    Empty   = 10,
+    /// The pressure falls, and the brew unit goes home.
+    Finish  = 11,
+    /// The program waits for the user, and its question tells for what.
+    Wait    = 12,
+    /// The last amount has flowed, and the user may have more of it.
+    More    = 13,
+    /// The EEPROM takes the changes.
+    Store   = 14,
+}
+
+impl Step {
+    /// All steps in the order of their codes.
+    pub const ALL: [Self; 15] = [
+        Self::None,
+        Self::Heat,
+        Self::Grind,
+        Self::Move,
+        Self::Infuse,
+        Self::Brew,
+        Self::Milk,
+        Self::Water,
+        Self::Rinse,
+        Self::Descale,
+        Self::Empty,
+        Self::Finish,
+        Self::Wait,
+        Self::More,
+        Self::Store,
+    ];
+
+    /// Get the code.
+    #[expect(clippy::as_conversions, reason = "the discriminant is the code")]
+    #[inline]
+    #[must_use = "the code is only read"]
+    pub const fn code(self) -> u8 { self as u8 }
+
+    /// Get the step with a `code`, `None` if there is no such one.
+    #[inline]
+    #[must_use = "the step is only read"]
+    pub fn from_code(code: u8) -> Option<Self> { Self::ALL.get(usize::from(code)).copied() }
+}
+
 /// Temperature of the brew unit, which follows from the water that passed it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Chamber {
@@ -131,30 +300,26 @@ pub struct View {
     pub alarms:         Alarms,
     /// Temperature of the brew unit.
     pub chamber:        Chamber,
-    /// Dispensed coffee. The amounts stay until the next command that the ready
-    /// machine takes.
+    /// Coffee of the drink. The amounts stay until the next one starts.
     pub coffee:         Millilitres,
     /// Whether changes wait for the EEPROM, because the program is in a step
     /// that must not be delayed.
     pub defers_storage: bool,
-    /// Function code: 0x00 start, 0x69 standby, 0x6A switching on, 0x67 ready,
-    /// 0x6B switching off, else the program.
-    pub function:       u8,
+    /// Number of the drink that runs, else 0.
+    pub drink:          u8,
+    /// What the machine does.
+    pub function:       Function,
     /// Milk time in tenths of a second.
     pub milk:           u16,
     /// Progress in percent.
     pub progress:       u8,
     /// What the program waits for, `None` while it works.
     pub question:       Option<Question>,
-    /// State for the radio module.
-    pub state:          u8,
-    /// Step code for the control board.
-    pub step:           u8,
-    /// Step for the radio module.
-    pub sub_state:      u8,
+    /// Step of the program.
+    pub step:           Step,
     /// Seconds until the machine turns itself off, 0 without such a time.
     pub until_off:      u16,
-    /// Dispensed hot water.
+    /// Hot water.
     pub water:          Millilitres,
 }
 

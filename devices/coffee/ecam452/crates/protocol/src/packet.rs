@@ -6,8 +6,8 @@
 use ecam_display::exchange::{CONTENT, Message};
 use ecam_model::checksum::Checksum;
 
-/// Baud rate of the port, which is that of the loader.
-pub const BAUD: u32 = 500_000;
+/// Baud rate of the port. The loader has another one.
+pub const BAUD: u32 = 2_000_000;
 
 /// Longest content, that of the display board, too.
 pub const LONGEST: usize = CONTENT;
@@ -137,6 +137,11 @@ impl Packet {
     }
 }
 
+/// Bytes of the port that are no packet.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[expect(clippy::exhaustive_structs, reason = "there is nothing more to say")]
+pub struct Damaged;
+
 /// Progress of a packet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 enum State {
@@ -159,24 +164,28 @@ pub struct Parser {
 }
 
 impl Parser {
-    /// Handle a `byte`, and get the packet that it completes.
+    /// Handle a `byte`, and get the packet that it completes, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error once for each packet that is damaged or too long.
     #[inline(never)]
-    #[must_use = "the packet has to be handled"]
-    pub fn receive(&mut self, byte: u8, checksum: &mut dyn Checksum) -> Option<Packet> {
+    pub fn receive(&mut self, byte: u8, checksum: &mut dyn Checksum) -> Result<Option<Packet>, Damaged> {
         if byte == END {
-            let packet =
-                if self.state == State::Body(0) { Packet::from_body(self.body.as_slice(), checksum) } else { None };
+            let state = self.state;
+            let packet = if state == State::Body(0) { Packet::from_body(self.body.as_slice(), checksum) } else { None };
             *self = Self { body: Bytes::new(), state: State::Ready };
-            return packet;
+            let is_damaged = packet.is_none() && matches!(state, State::Body(_));
+            return if is_damaged { Err(Damaged) } else { Ok(packet) };
         }
         let (state, stored) = match self.state {
-            State::Skipping => return None,
+            State::Skipping => return Ok(None),
             State::Ready => (State::Body(byte.wrapping_sub(1)), Some(())),
             State::Body(0) => (State::Body(byte.wrapping_sub(1)), self.body.append(&[END])),
             State::Body(left) => (State::Body(left.wrapping_sub(1)), self.body.append(&[byte])),
         };
         self.state = if stored.is_some() { state } else { State::Skipping };
-        None
+        stored.map(|()| None).ok_or(Damaged)
     }
 
     /// Wait for the next packet, for example after a line error.

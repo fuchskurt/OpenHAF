@@ -1,11 +1,8 @@
 //! Outputs of all loads, the only code that writes their pins.
 
-use crate::{
-    board::{gate::Gate, motors::Motors},
-    wires::Auxiliary,
-};
+use crate::board::{gate::Gate, motors::Motors};
 use ecam_control::{brew::Drive, waves::Gates};
-use ecam_model::demand::{Direction, Valves};
+use ecam_model::demand::{Auxiliary, Direction, Valves};
 use embassy_stm32::{
     Peri,
     gpio::{Level, Output, Speed},
@@ -28,7 +25,7 @@ const PINS: [(Gpio, &[usize]); 4] =
 
 /// Pins of the loads.
 pub struct Pins {
-    /// Supply of the other boards and of the sensors.
+    /// Auxiliary supply of flow meter, encoder and accessory.
     pub auxiliary: Peri<'static, PB15>,
     /// Valve 1.
     pub boiler:    Peri<'static, PA15>,
@@ -58,7 +55,7 @@ pub struct Pins {
 pub struct Loads {
     /// Outputs without a use, always low.
     _unused:   [Output<'static>; 4],
-    /// Supply of the other boards and of the sensors.
+    /// Auxiliary supply of flow meter, encoder and accessory.
     auxiliary: Output<'static>,
     /// Valve 1.
     boiler:    Output<'static>,
@@ -133,11 +130,11 @@ impl Loads {
         open
     }
 
-    /// Switch the supply of the other boards.
+    /// Switch the auxiliary supply.
     pub fn supply(&mut self, auxiliary: Auxiliary) {
         self.auxiliary.set_level(match auxiliary {
             Auxiliary::Off => Level::Low,
-            Auxiliary::On => Level::High,
+            Auxiliary::On(_) => Level::High,
         });
     }
 

@@ -1,45 +1,45 @@
-//! Link to the display board and the radio module, which have the same
+//! Link to the display board and the radio module, two clients with the same
 //! requests.
 
 #[cfg(test)] mod tests;
 
 use crate::{
-    machine::{Machine, STANDBY},
-    message::{self, ANSWER, Amounts, Context, Grants, HELLO, NOTICE, Outcome, PASS, READY, Request, Stock},
+    check::check,
+    client::{Answer, Client, Sign},
+    machine::{self, Machine},
     module::Supervisor,
     packet::Packet,
     passage::{self, Passage},
-    recipe::{self, errors},
 };
 use ecam_display::exchange::{Message, Program, Sender, User};
+use ecam_messages::{
+    recipe::Order,
+    request::{ANSWER, Act, Brew, Outcome, PASS, Request, STATE, Stock, Unread, VALUES},
+    setting::{Radio, Setting},
+    state::{Display, Function, TOLD},
+};
 use ecam_model::{
-    command::{Action, Command},
+    command::{self, Command},
+    observation::Accessory,
     settings::Storage,
     time::Millis,
-    units::Millilitres,
+    view::Alarm,
 };
-use ecam_settings::parameters::Parameters;
-
-/// First function code that is not a command.
-const FUNCTIONS: u8 = 0x7A;
-/// Function code of the service.
-const SERVICE: u8 = 0x65;
-/// Function code of the program that switches off.
-const SWITCH_OFF: u8 = 0x6B;
-
-/// Time in milliseconds for which the count of the radio module holds.
-const BEANS_HOLD: u32 = 120_000;
-
-/// Error of a recipe with an invalid value.
-const INVALID: u8 = 0x01;
-/// Bit of the fourth byte of the alarms: a fault of the radio module.
-const MODULE_FAULT: u8 = 0x04;
-/// Bit of the fourth byte of the alarms: the EEPROM does not keep the changes.
-const EEPROM_FAULT: u8 = 0x20;
+use ecam_settings::{id::Id, parameters::Parameters};
 
 /// Time in milliseconds without a valid block of its firmware after which the
 /// display board is silent.
 pub const SILENCE: u32 = 500;
+/// Time in milliseconds after a start in which the state of the machine may
+/// not show it yet.
+const STARTING: u32 = 100;
+
+/// Alarms of a fault that the user can acknowledge.
+const FAULTS: [Alarm; 3] = [Alarm::BrewUnit, Alarm::Service, Alarm::WaterCircuit];
+
+/// Tag and first bytes of a message with the state, whose change the radio
+/// module gets at once.
+pub type Told = (u8, [u8; TOLD]);
 
 /// What follows an answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -54,41 +54,40 @@ pub enum After {
 
 /// Board that asks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Client {
+enum Origin {
     /// Display board.
     Display,
     /// Radio module, and whether the EEPROM has all changes.
     Module(Storage),
 }
 
-impl Client {
-    /// Get what it may do.
-    const fn grants(self) -> Grants {
-        match self {
-            Self::Display => Grants::All,
-            Self::Module(_) => Grants::Few,
+impl Origin {
+    /// Whether it may do the `request`. Only the radio module can install an
+    /// update. It controls the machine with the permission of the user, and
+    /// cannot give this permission itself.
+    fn may(self, request: &Request, parameters: &Parameters) -> bool {
+        let radio = Radio::from_value(parameters.get(Id::RADIO));
+        match (self, *request) {
+            (Self::Display, Request::Restart) => false,
+            (
+                Self::Module(_),
+                Request::Act(_) | Request::Brew(_) | Request::Run(_) | Request::Set(Setting::Radio(Radio::Remote)),
+            ) => radio == Radio::Remote,
+            (Self::Display | Self::Module(_), _) => true,
         }
     }
+}
 
-    /// Whether it may control the machine.
-    fn is_remote(self, parameters: &Parameters) -> bool {
-        match self {
-            Self::Display => true,
-            Self::Module(_) => {
-                let settings = parameters.settings();
-                settings.is_wireless && settings.is_remote
-            },
-        }
-    }
-
-    /// Whether it may restart the chip, which loses no change then. Only the
-    /// radio module can install an update.
-    fn is_restarting(self, machine: &Machine<'_>, parameters: &Parameters) -> bool {
-        match self {
-            Self::Display => false,
-            Self::Module(storage) => machine.view.function == STANDBY && is_kept(storage, parameters),
-        }
-    }
+/// What came with an exchange of the display board.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[expect(clippy::exhaustive_enums, reason = "the firmware builds it")]
+pub enum Received<'block> {
+    /// A valid block.
+    Block(&'block Sender, &'block Message),
+    /// A damaged block.
+    Damaged,
+    /// No block in time.
+    Nothing,
 }
 
 /// Result of a request.
@@ -119,23 +118,6 @@ pub struct Turn {
     pub reply:      Packet,
 }
 
-/// Last request of the display board.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Asked {
-    /// Its answer. The request is not done again while its tag stays.
-    answer:     Packet,
-    /// Whether the last block still had the request.
-    is_waiting: bool,
-}
-
-impl Asked {
-    /// Whether `message` is this request again. A display board that says hello
-    /// has started, and its tags begin anew.
-    const fn is_same(&self, message: &Message) -> bool {
-        self.answer.tag() == message.tag() && self.answer.kind() != HELLO | ANSWER && message.kind() != HELLO
-    }
-}
-
 /// What the last message for the display board was.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 enum Sent {
@@ -146,132 +128,132 @@ enum Sent {
     /// State of the machine.
     #[default]
     State,
+    /// Changed values.
+    Values,
 }
 
 /// Link to the display board and the radio module.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Link {
-    /// Last request of the display board that has an answer.
-    asked:          Option<Asked>,
-    /// End of the message that few beans are left.
-    beans:          Option<Millis>,
-    /// Errors of the last recipe.
-    errors:         u8,
-    /// Last function of the machine.
-    function:       u8,
-    /// Whether the user sets the amounts of the last beverage, or has set them.
-    is_learned:     bool,
+    /// Display board.
+    display:        Client,
+    /// Program that sent the last valid block of the display board, and its
+    /// time.
+    heard:          Option<(Program, Millis)>,
     /// Whether the last block reported an active user.
     is_user_active: bool,
     /// Time of the last valid block of the firmware of the display board.
     last:           Option<Millis>,
+    /// Last start of a program.
+    launched:       Option<Millis>,
+    /// Damaged blocks of the display board and packets of the radio module.
+    losses:         [u16; 2],
     /// Radio module.
-    module:         Supervisor,
+    module:         Client,
     /// Request of the radio module that waits for the display board.
     passage:        Option<Passage>,
-    /// Pulses and volume of the pump job before the last command that the ready
-    /// machine took. They count as 0 until the next job.
-    past:           Option<(u32, Millilitres)>,
     /// What the last message for the display board was.
     sent:           Sent,
+    /// Beans that the radio module has counted.
+    stock:          Stock,
+    /// Supervision of the radio module.
+    supervisor:     Supervisor,
     /// Tag of the last request of the radio module for the display board.
     tag:            u8,
 }
 
 impl Link {
-    /// Get the bits of the alarms that only the link knows.
-    fn alarms(&self, parameters: &Parameters) -> u8 {
-        let module = if self.module.is_failing() { MODULE_FAULT } else { 0 };
-        let eeprom = if parameters.is_faulty() { EEPROM_FAULT } else { 0 };
-        module | eeprom
+    /// Tell the running program something, or acknowledge a fault of the ready
+    /// machine.
+    fn act(act: Act, machine: &Machine<'_>) -> Result<Command, Outcome> {
+        let (alarms, function) = (machine.view.alarms, machine.view.function);
+        let is_running = if function == Function::Ready {
+            FAULTS.iter().any(|&alarm| alarms.contains(alarm))
+        } else {
+            !matches!(function, Function::Standby | Function::Start)
+        };
+        if !is_running {
+            return Err(Outcome::Unready);
+        }
+        Ok(match act {
+            Act::Confirm => Command::Confirm,
+            Act::More => Command::More,
+            Act::Stop => Command::Stop,
+        })
     }
 
-    /// Handle the request of a `client`.
+    /// Handle the request of a client, once for its tag.
     fn answer(
         &mut self,
         now: Millis,
-        client: Client,
+        origin: Origin,
         (kind, tag, content): (u8, u8, &[u8]),
         machine: &Machine<'_>,
         parameters: &mut Parameters,
     ) -> Response {
-        let mut response = Response::default();
-        let Some(request) = Request::new(kind, content) else { return response };
-        let mut answer = Packet::new(kind | ANSWER, tag);
-        match request {
-            Request::Beans(stock) => {
-                self.beans = (stock == Stock::Low).then(|| now.after(BEANS_HOLD));
-                answer.add(&[Outcome::Done.code()]);
-            },
-            Request::Command { code, list, number } => {
-                response.command = client
-                    .is_remote(parameters)
-                    .then(|| self.command([code, number], list, machine, parameters))
-                    .flatten();
-                let (outcome, errors) =
-                    response.command.as_ref().map_or((Outcome::Refused, 0), |command| (Outcome::Done, command.errors));
-                answer.add(&[outcome.code(), number, errors]);
-            },
-            Request::Hello => message::hello(&mut answer, machine),
-            Request::Power(direction) => {
-                response.command = client.is_remote(parameters).then(|| direction.command());
-                if let Some(command) = response.command.as_ref() {
-                    self.take(command, machine);
-                }
-                let outcome = if response.command.is_some() { Outcome::Done } else { Outcome::Refused };
-                answer.add(&[outcome.code()]);
-            },
-            Request::Read { count, first } => message::values(&mut answer, count, first, parameters),
-            Request::Restart => {
-                let is_possible = client.is_restarting(machine, parameters);
-                response.after = if is_possible { After::Restart } else { After::Next };
-                let outcome = if is_possible { Outcome::Done } else { Outcome::Refused };
-                answer.add(&[outcome.code()]);
-            },
-            Request::Write { external, value } => {
-                let (is_written, outcome) = message::write(client.grants(), external, value, parameters);
-                response.is_changed = is_written;
-                answer.add(&external.to_le_bytes());
-                answer.add(&[outcome.code()]);
-            },
+        let repeated = self.client(origin).repeat(kind, tag);
+        if repeated.is_some() {
+            return Response { reply: repeated, ..Response::default() };
         }
-        response.reply = Some(answer);
+        let mut response = Response::default();
+        let mut answer = Answer::new();
+        // No answer is longer than its room.
+        _ = match Request::read(kind, content) {
+            Err(Unread::Unknown) if kind != PASS => return response,
+            Err(Unread::Unknown) => answer.append(&[Outcome::Refused.code()]),
+            Err(Unread::Invalid) => answer.append(&[Outcome::Invalid.code()]),
+            Ok(Request::Hello) => {
+                self.client(origin).greet();
+                answer.append(&machine.greeting().bytes())
+            },
+            Ok(Request::Recipe(key)) => {
+                let order = Order { key, recipe: parameters.recipe(key) };
+                answer.append(&[Outcome::Done.code()]).and_then(|()| answer.append(&order.bytes()))
+            },
+            Ok(request) if !origin.may(&request, parameters) => answer.append(&[Outcome::Refused.code()]),
+            Ok(request) => {
+                let outcome = self.serve(now, origin, request, machine, parameters, &mut response);
+                answer.append(&[outcome.code()])
+            },
+        };
+        response.reply = Some(self.client(origin).reply(kind, tag, answer));
         response
     }
 
-    /// Handle a command with the parameters `list`.
-    fn command(
-        &mut self,
-        [code, number]: [u8; 2],
-        list: &[u8],
+    /// Start a drink, or get why it cannot start.
+    fn brew(
+        &self,
+        now: Millis,
+        brew: Brew,
         machine: &Machine<'_>,
         parameters: &Parameters,
-    ) -> Option<Command> {
-        if code >= FUNCTIONS {
-            return None;
-        }
-        let mut recipe = None;
-        if code == SERVICE || matches!(number, 1 | 2 | 7 | 8) {
-            self.is_learned = number == 2;
-            self.errors = 0;
-            if code != SERVICE && !list.is_empty() {
-                recipe = recipe::parse(code, list).ok();
-                self.errors = match (recipe.as_ref(), number) {
-                    (None, _) => INVALID,
-                    (Some(valid), 7 | 8) => errors::errors(valid, machine, parameters),
-                    (Some(_), _) => 0,
-                };
+    ) -> Result<Command, Outcome> {
+        let order = match brew {
+            Brew::Own(order) => order,
+            Brew::Usual(key) => Order { key, recipe: parameters.recipe(key) },
+        };
+        let drink = order.key.drink;
+        self.ready(now, machine)?;
+        let recipe = order.program(parameters.beans().shift);
+        // An unfinished descaling goes on instead of any drink.
+        if !parameters.settings().is_descaling {
+            if !drink.fits(machine.observation.inputs.accessory) {
+                return Err(Outcome::Accessory);
+            }
+            let outcome = check(&recipe, machine, parameters);
+            if outcome != Outcome::Done {
+                return Err(outcome);
             }
         }
-        let command = Command { action: action(number), code, errors: self.errors, number, recipe };
-        self.take(&command, machine);
-        Some(command)
+        Ok(Command::Brew(command::Brew { code: drink.code(), drink: drink.number(), recipe }))
     }
 
-    /// Get what the link adds to the state, with the count of the `beans`.
-    fn context(&self, beans: Stock, machine: &Machine<'_>, parameters: &Parameters) -> Context {
-        let volume = if self.past.is_none() { machine.report.dispensed } else { Millilitres::ZERO };
-        Context { alarms: self.alarms(parameters), beans, volume }
+    /// Get what is kept of the client.
+    const fn client(&mut self, origin: Origin) -> &mut Client {
+        match origin {
+            Origin::Display => &mut self.display,
+            Origin::Module(_) => &mut self.module,
+        }
     }
 
     /// Give up a request that the display board did not answer in time, and get
@@ -282,51 +264,53 @@ impl Link {
         self.passage.take_if(|passage| passage.is_late(now)).map(|passage| passage.give_up())
     }
 
-    /// Handle a valid block of the display board, `None` for a damaged one or
-    /// for none, and get the message for the next exchange.
+    /// Handle what came from the display board, and get the message for the
+    /// next exchange.
     #[inline(never)]
     #[must_use = "the message and the command have to be handled"]
     pub fn handle(
         &mut self,
         now: Millis,
-        block: Option<&(Sender, Message)>,
+        received: Received<'_>,
         machine: &Machine<'_>,
         parameters: &mut Parameters,
     ) -> Turn {
-        self.watch(now, machine, parameters);
         let mut response = Response::default();
         let mut delivery = None;
-        if let Some(received) = block {
-            let (sender, message) = (received.0, &received.1);
-            if sender.program == Program::Firmware {
-                self.last = Some(now);
-                self.is_user_active = sender.user == User::Active;
-            }
-            match message.kind() {
-                0 => self.settle(),
-                NOTICE => {
-                    self.settle();
-                    let mut notice = Packet::new(NOTICE, 0);
-                    notice.add(message.content());
-                    delivery = Some(notice);
-                },
-                kind if kind & ANSWER != 0 => {
-                    self.settle();
-                    delivery = self.passage.as_ref().and_then(|passage| passage.answer(message));
-                    if delivery.is_some() {
-                        self.passage = None;
-                    }
-                },
-                _ if sender.program == Program::Firmware => {
-                    response = self.serve(now, message, machine, parameters);
-                },
-                // The loader only answers.
-                _ => self.settle(),
-            }
-        } else if self.silence(now) >= SILENCE {
-            self.settle();
-        } else {
-            // A lost block changes nothing.
+        match received {
+            Received::Block(sender, message) => {
+                self.heard = Some((sender.program, now));
+                if sender.program == Program::Firmware {
+                    self.last = Some(now);
+                    self.is_user_active = sender.user == User::Active;
+                }
+                self.watch(now, machine, parameters);
+                let kind = message.kind();
+                if kind != 0 && kind & ANSWER == 0 && sender.program == Program::Firmware {
+                    let asked = (kind, message.tag(), message.content());
+                    response = self.answer(now, Origin::Display, asked, machine, parameters);
+                } else {
+                    // The loader only answers.
+                    self.display.settle();
+                }
+                if kind == VALUES | ANSWER {
+                    self.display.acknowledge(message.tag());
+                }
+                delivery = self.passage.as_ref().and_then(|passage| passage.answer(message));
+                if delivery.is_some() {
+                    self.passage = None;
+                }
+            },
+            Received::Damaged | Received::Nothing => {
+                self.watch(now, machine, parameters);
+                if received == Received::Damaged {
+                    let [blocks, packets] = self.losses;
+                    self.losses = [blocks.wrapping_add(1), packets];
+                }
+                if self.silence(now) >= SILENCE {
+                    self.display.settle();
+                }
+            },
         }
         let reply = self.next(now, machine, parameters);
         Turn { command: response.command, delivery, is_changed: response.is_changed, reply }
@@ -340,28 +324,50 @@ impl Link {
         self.is_user_active && self.last.is_some_and(|last| now.since(last) < SILENCE)
     }
 
+    /// Count a damaged packet of the radio module.
+    #[inline]
+    pub const fn lose_packet(&mut self) {
+        let [blocks, packets] = self.losses;
+        self.losses = [blocks, packets.wrapping_add(1)];
+    }
+
     /// Get the supervision of the radio module.
     #[inline]
     #[must_use = "the state is only read"]
-    pub const fn module(&self) -> &Supervisor { &self.module }
+    pub const fn module(&self) -> &Supervisor { &self.supervisor }
 
-    /// Get the message for the next exchange. The answer comes first, and a
-    /// request of the radio module has at least every second block.
+    /// Get the message with changed values that is due for the radio module.
+    #[inline(never)]
+    #[must_use = "the message has to be sent"]
+    pub fn news(&mut self, now: Millis, machine: &Machine<'_>, parameters: &mut Parameters) -> Option<Packet> {
+        self.watch(now, machine, parameters);
+        let sign = self.supervisor.sign(now);
+        self.module.values(now, sign, parameters)
+    }
+
+    /// Get the message for the next exchange. The answer comes first, a request
+    /// of the radio module has at least every second block, and the state fills
+    /// the others.
     fn next(&mut self, now: Millis, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
-        let answer = self.asked.filter(|asked| asked.is_waiting).map(|asked| asked.answer);
-        let request = self.passage.filter(|passage| !passage.is_late(now)).map(|passage| passage.request());
-        let (sent, packet) = match (answer, request) {
-            (Some(packet), None) => (Sent::Answer, packet),
-            (Some(packet), Some(_)) if self.sent != Sent::Answer => (Sent::Answer, packet),
-            (_, Some(packet)) if self.sent != Sent::Passage => (Sent::Passage, packet),
-            _ => {
-                let beans = if self.beans.is_some_and(|end| now < end) { Stock::Low } else { Stock::Enough };
-                let amounts = if self.is_learned { Amounts::Shown } else { Amounts::Hidden };
-                (Sent::State, message::shown(amounts, self.context(beans, machine, parameters), machine, parameters))
-            },
-        };
-        self.sent = sent;
-        packet
+        let answer = self.display.answer();
+        if let Some(packet) = answer.filter(|_| self.sent != Sent::Answer) {
+            self.sent = Sent::Answer;
+            return packet;
+        }
+        let request = self.passage.filter(|passage| self.sent != Sent::Passage && !passage.is_late(now));
+        if let Some(passage) = request {
+            self.sent = Sent::Passage;
+            return passage.request();
+        }
+        if let Some(packet) = self.display.values(now, Sign::Known, parameters) {
+            self.sent = Sent::Values;
+            return packet;
+        }
+        if let Some(packet) = answer {
+            return packet;
+        }
+        self.sent = Sent::State;
+        self.state(now, self.display, machine, parameters)
     }
 
     /// Pass a `packet` of the radio module on to the display board, and get the
@@ -376,6 +382,16 @@ impl Link {
         None
     }
 
+    /// Check whether the machine takes a program now.
+    fn ready(&self, now: Millis, machine: &Machine<'_>) -> Result<(), Outcome> {
+        let is_starting = self.launched.is_some_and(|since| now.since(since) < STARTING);
+        let is_ready = machine.view.function == Function::Ready
+            && machine.report.fault.is_none()
+            && self.silence(now) < SILENCE
+            && !is_starting;
+        if is_ready { Ok(()) } else { Err(Outcome::Unready) }
+    }
+
     /// Handle a `packet` of the radio module. `storage` tells whether the
     /// EEPROM has all changes.
     #[inline(never)]
@@ -388,36 +404,95 @@ impl Link {
         parameters: &mut Parameters,
     ) -> Response {
         self.watch(now, machine, parameters);
-        self.module.receive(now);
+        self.supervisor.receive(now);
         if packet.kind() == PASS {
             return Response { reply: self.pass(now, packet), ..Response::default() };
         }
+        if packet.kind() == VALUES | ANSWER {
+            self.module.acknowledge(packet.tag());
+            return Response::default();
+        }
         let asked = (packet.kind(), packet.tag(), packet.content());
-        self.answer(now, Client::Module(storage), asked, machine, parameters)
+        self.answer(now, Origin::Module(storage), asked, machine, parameters)
     }
 
-    /// Handle a request of the display board, once for each tag.
+    /// Start a program, or get why it cannot start.
+    fn run(&self, now: Millis, function: Function, machine: &Machine<'_>) -> Result<Command, Outcome> {
+        let present = machine.view.function;
+        if function == Function::SwitchOff {
+            if matches!(present, Function::Standby | Function::Start | Function::SwitchOff) {
+                return Err(Outcome::Unready);
+            }
+        } else if function == Function::SwitchOn {
+            if present != Function::Standby || self.silence(now) >= SILENCE {
+                return Err(Outcome::Unready);
+            }
+        } else {
+            self.ready(now, machine)?;
+            let accessory = machine.observation.inputs.accessory;
+            let is_turned = matches!(accessory, Accessory::ColdMilkCleaning | Accessory::HotMilkCleaning);
+            if function == Function::Cleaning && !is_turned {
+                return Err(Outcome::Accessory);
+            }
+        }
+        Ok(Command::Run(function))
+    }
+
+    /// Do a `request` that the client may do, and get the outcome.
     fn serve(
         &mut self,
         now: Millis,
-        message: &Message,
+        origin: Origin,
+        request: Request,
         machine: &Machine<'_>,
         parameters: &mut Parameters,
-    ) -> Response {
-        if let Some(asked) = self.asked.as_mut().filter(|asked| asked.is_same(message)) {
-            asked.is_waiting = true;
-            return Response::default();
-        }
-        let asked = (message.kind(), message.tag(), message.content());
-        let response = self.answer(now, Client::Display, asked, machine, parameters);
-        self.asked = response.reply.map(|answer| Asked { answer, is_waiting: true });
-        response
-    }
-
-    /// Keep the last answer back, which the display board has.
-    const fn settle(&mut self) {
-        if let Some(asked) = self.asked.as_mut() {
-            asked.is_waiting = false;
+        response: &mut Response,
+    ) -> Outcome {
+        let command = match request {
+            Request::Act(act) => Self::act(act, machine),
+            Request::Brew(brew) => self.brew(now, brew, machine, parameters),
+            Request::Run(function) => self.run(now, function, machine),
+            Request::Beans(stock) => {
+                self.stock = stock;
+                return Outcome::Done;
+            },
+            Request::Keep(brew) => {
+                let order = match brew {
+                    Brew::Own(order) => order,
+                    Brew::Usual(key) => Order { key, recipe: key.drink.given(key.size) },
+                };
+                return if parameters.keep_recipe(order).is_ok() { Outcome::Done } else { Outcome::Full };
+            },
+            Request::Restart => {
+                let is_kept = matches!(origin, Origin::Module(storage) if is_kept(storage, parameters));
+                if !is_kept || machine.view.function != Function::Standby {
+                    return Outcome::Refused;
+                }
+                response.after = After::Restart;
+                return Outcome::Done;
+            },
+            Request::Set(setting) => {
+                parameters.change(setting);
+                response.is_changed = true;
+                return Outcome::Done;
+            },
+            // They have answers of their own.
+            Request::Hello | Request::Recipe(_) => return Outcome::Done,
+        };
+        match command {
+            Ok(wanted) => {
+                if matches!(wanted, Command::Brew(_) | Command::Run(_)) {
+                    self.launched = Some(now);
+                }
+                response.command = Some(wanted);
+                Outcome::Done
+            },
+            Err(outcome) => {
+                // The first try acknowledges a fault of the ready machine.
+                let is_faulty = machine.view.function == Function::Ready && machine.report.fault.is_some();
+                response.command = is_faulty.then_some(Command::Confirm);
+                outcome
+            },
         }
     }
 
@@ -427,60 +502,59 @@ impl Link {
     #[must_use = "the time is only read"]
     pub fn silence(&self, now: Millis) -> u32 { now.since(self.last.unwrap_or_default()) }
 
+    /// Get the message with the state for a `client`.
+    fn state(&self, now: Millis, client: Client, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
+        let heard = self.heard.filter(|&(_, at)| now.since(at) < SILENCE);
+        let context = machine::Context {
+            display:        match heard {
+                None => Display::Absent,
+                Some((Program::Firmware, _)) => Display::Firmware,
+                Some((Program::Loader, _)) => Display::Loader,
+            },
+            is_module_lost: self.supervisor.is_failing(),
+            losses:         self.losses,
+            stock:          self.stock,
+        };
+        let mut packet = Packet::new(STATE, client.is_greeted().into());
+        packet.add(&machine.state(context, parameters).bytes());
+        packet
+    }
+
+    /// Handle the time and the settings of the radio module. A module that is
+    /// missing or turned off has to say Hello again.
+    #[inline(never)]
+    pub fn supervise(&mut self, now: Millis, parameters: &Parameters) {
+        let was_there = matches!(self.supervisor, Supervisor::On(_));
+        self.supervisor.step(now, parameters);
+        if was_there && !matches!(self.supervisor, Supervisor::On(_)) {
+            self.module.forget();
+            self.stock = Stock::Enough;
+        }
+    }
+
     /// Get the message with the state for the radio module.
     #[inline(never)]
     #[must_use = "the message is only made"]
-    pub fn state(&self, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
-        message::state(self.context(Stock::Enough, machine, parameters), machine, parameters)
+    pub fn tell(&self, now: Millis, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
+        self.state(now, self.module, machine, parameters)
     }
 
-    /// Handle the time and the settings of the radio module.
-    #[inline(never)]
-    pub fn supervise(&mut self, now: Millis, parameters: &Parameters) { self.module.step(now, parameters); }
-
-    /// Follow a command that the ready machine takes, which forgets the last
-    /// pump job.
-    const fn take(&mut self, command: &Command, machine: &Machine<'_>) {
-        let is_taken = match command.number {
-            7 => false,
-            8 => command.errors & !errors::TOO_LARGE == 0,
-            _ => command.errors & INVALID == 0,
-        };
-        if machine.view.function == READY && is_taken {
-            self.past = Some(job(machine));
-        }
-    }
-
-    /// Follow the state of the machine.
+    /// Follow the machine, the changed values and the time.
     fn watch(&mut self, now: Millis, machine: &Machine<'_>, parameters: &mut Parameters) {
         machine.keep_fault(parameters);
-        self.past.take_if(|last| *last != job(machine));
-        let function = machine.view.function;
-        if self.function != function && matches!(function, STANDBY | SWITCH_OFF) {
-            self.is_learned = false;
+        let news = parameters.take_news();
+        self.display.tell(news);
+        self.module.tell(news);
+        if self.silence(now) >= SILENCE {
+            self.display.forget();
         }
-        self.function = function;
         self.supervise(now, parameters);
-    }
-}
-
-/// Get the action with this `number`.
-const fn action(number: u8) -> Action {
-    match number {
-        1 => Action::Start,
-        2 => Action::Learn,
-        3 => Action::More,
-        4 => Action::Confirm,
-        5 => Action::Stop,
-        7 => Action::Check,
-        8 => Action::StartChecked,
-        _ => Action::None,
     }
 }
 
 /// Whether no change is lost with a restart. An EEPROM that takes none keeps
 /// nothing anyway.
-fn is_kept(storage: Storage, parameters: &Parameters) -> bool {
+const fn is_kept(storage: Storage, parameters: &Parameters) -> bool {
     match storage {
         Storage::Failed | Storage::ReadOnly => true,
         Storage::Pending => false,
@@ -488,11 +562,7 @@ fn is_kept(storage: Storage, parameters: &Parameters) -> bool {
     }
 }
 
-/// Get pulses and volume of the current or last pump job.
-const fn job(machine: &Machine<'_>) -> (u32, Millilitres) { (machine.report.pulses, machine.report.dispensed) }
-
-/// Get a number that differs after nearly every change that a message with the
-/// state tells at once.
+/// Get what the message with the `state` tells at once.
 #[inline]
-#[must_use = "the number is only computed"]
-pub fn told(state: &Packet) -> u32 { message::told(state) }
+#[must_use = "the bytes are only read"]
+pub fn told(state: &Packet) -> Option<Told> { state.content().first_chunk().map(|&bytes| (state.tag(), bytes)) }

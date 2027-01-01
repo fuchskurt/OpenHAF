@@ -3,18 +3,19 @@
 use crate::{
     board::loads::{HAS_HEATER, HAS_MECHANICS},
     tasks::now,
-    wires::{Asked, Auxiliary, Commands, Event, Heard, Measured, Reader, Records, Sign, Snapshot, Writer, Written},
+    wires::{Asked, Commands, Event, Heard, Measured, Reader, Records, Sign, Snapshot, Writer},
 };
 use ecam_control::{fresh::Fresh, machinery::Machinery};
 use ecam_model::{
-    demand::{Demand, Heat},
+    demand::{Auxiliary, Demand, Heat},
     fault::Fault,
     observation::{FlowMeter, Inputs, Mains, Observation},
     report::Report,
-    settings::{Change, Settings, Storage},
+    settings::{Settings, Storage},
     thermistor::Reading,
     time::Millis,
     units::Temperature,
+    view::Function,
 };
 use ecam_session::{Events, Session};
 use ecam_settings::writer::Access;
@@ -27,9 +28,6 @@ const STEP: Duration = Duration::from_millis(10);
 
 /// Reading that a program without the heater finds, that of 90 °C.
 const BREWING: Reading = Reading::at(Temperature::from_degrees(90));
-
-/// Function code of the commands for the standby.
-const STANDBY: u8 = 0x69;
 
 /// Channels of the task.
 pub struct Ports {
@@ -49,7 +47,7 @@ pub struct Ports {
     pub flow:         Reader<FlowMeter>,
     /// Length of the last half wave.
     pub half_wave:    Reader<Option<u16>>,
-    /// Last sign of the control board.
+    /// Last sign of the display board.
     pub heard:        Reader<Heard>,
     /// Filtered inputs.
     pub inputs:       Reader<Fresh<Inputs>>,
@@ -65,10 +63,8 @@ pub struct Ports {
     pub sign:         Sign,
     /// State for the messages.
     pub snapshot:     Writer<Snapshot>,
-    /// Supply of the other boards.
+    /// Auxiliary supply.
     pub supplied:     Writer<Auxiliary>,
-    /// Settings before and after a message has changed them.
-    pub written:      &'static Written,
 }
 
 impl Ports {
@@ -115,10 +111,9 @@ pub async fn run(settings: Settings, ports: Ports) -> ! {
     let mut before = Access::Free;
     let mut ticks = Ticker::every(STEP);
     loop {
-        // A build without loads stays in standby. Its control board may only
-        // send it to sleep.
+        // A build without loads stays in standby.
         let command = match select3(ticks.next(), ports.arrival.wait(), ports.commands.receive()).await {
-            Either3::Third(command) if HAS_MECHANICS || command.code == STANDBY => Some(command),
+            Either3::Third(command) if HAS_MECHANICS => Some(command),
             Either3::First(()) | Either3::Second(()) | Either3::Third(_) => None,
         };
         let changed = ports.settings.try_take();
@@ -129,10 +124,6 @@ pub async fn run(settings: Settings, ports: Ports) -> ! {
             // A change on its way to the EEPROM is not in it.
             let storage = if pending { Storage::Pending } else { last.storage };
             session.configure(&Settings { storage, ..last });
-        }
-        if let Some(Change { known, new }) = ports.written.try_take() {
-            session.correct(&known, &new);
-            machinery.correct(&known, &new);
         }
         let now = now();
         let observation = ports.observe(now);
@@ -147,7 +138,7 @@ pub async fn run(settings: Settings, ports: Ports) -> ! {
             session.watch(now, &seen, &report, events)
         };
         ports.acknowledged.set(session.acknowledged());
-        ports.supplied.set(if session.supply() { Auxiliary::On } else { Auxiliary::Off });
+        ports.supplied.set(session.supply());
         // A build without the heater runs its programs with cold water.
         let demand = if HAS_HEATER { wanted } else { Demand { heat: Heat::Off, ..wanted } };
         let (outputs, next) = machinery.step(now, &observation, &demand, ports.fault.get());
@@ -155,7 +146,7 @@ pub async fn run(settings: Settings, ports: Ports) -> ! {
         keep(&mut session, &mut machinery, ports.records);
         ports.asked.set(Fresh::new(now, Asked { heat: demand.heat, outputs }));
         ports.snapshot.set(Snapshot { demand, observation, report, view });
-        if !HAS_HEATER && !matches!(view.function, 0 | STANDBY) {
+        if !HAS_HEATER && !matches!(view.function, Function::Standby | Function::Start) {
             // No program waits for warm water.
             report.heater.reading = Some(BREWING);
         }

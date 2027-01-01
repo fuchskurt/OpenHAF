@@ -1,4 +1,4 @@
-//! Serial port of the radio module, 500000 baud.
+//! Serial port of the radio module, 2000000 baud.
 
 use ecam_protocol::packet::BAUD;
 use embassy_stm32::{

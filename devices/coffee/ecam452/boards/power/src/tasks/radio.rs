@@ -11,7 +11,7 @@ use crate::{
 };
 use core::cell::RefCell;
 use ecam_protocol::{
-    link::{After, told},
+    link::{After, Told, told},
     packet::{Packet, Parser},
 };
 use embassy_futures::{
@@ -78,7 +78,7 @@ struct Talk<'port> {
     /// Peripheral.
     serial: Serial<'port>,
     /// What the last state told.
-    told:   u32,
+    told:   Option<Told>,
 }
 
 impl<'port> Talk<'port> {
@@ -95,13 +95,23 @@ impl<'port> Talk<'port> {
                     Timer::after(REST).await;
                     chip::reset();
                 }
+                // The acknowledgement of the last values lets the next ones go.
+                self.inform().await;
             }
+        }
+    }
+
+    /// Send the changed values that are due.
+    async fn inform(&mut self) {
+        let news = self.office.borrow_mut().news();
+        if let Some(message) = news {
+            self.send(&message).await;
         }
     }
 
     /// Create the talk at `serial`.
     fn new(serial: Serial<'port>, office: &'static RefCell<Office>) -> Self {
-        Self { looks: LOOKS, office, parser: Parser::default(), serial, told: 0 }
+        Self { looks: LOOKS, office, parser: Parser::default(), serial, told: None }
     }
 
     /// Wait for the next bytes, `None` for a line error. Nothing is lost if the
@@ -123,7 +133,7 @@ impl<'port> Talk<'port> {
     }
 
     /// Send the state if it has changed since the last look, or once in a
-    /// while.
+    /// while, and the changed values.
     async fn tell(&mut self) {
         let late = self.office.borrow_mut().expire();
         if let Some(answer) = late {
@@ -137,6 +147,7 @@ impl<'port> Talk<'port> {
             self.told = present;
             self.send(&state).await;
         }
+        self.inform().await;
     }
 }
 
@@ -158,7 +169,10 @@ pub async fn run(module_parts: Parts, office: &'static RefCell<Office>, ports: P
         let silent = until(module.deadline());
         match select5(talk.receive(), ports.messages.receive(), looks.next(), ports.configured.wait(), silent).await {
             Either5::First(Some((bytes, count))) => talk.handle(bytes.get(..count).unwrap_or_default()).await,
-            Either5::First(None) => talk.parser.reset(),
+            Either5::First(None) => {
+                talk.parser.reset();
+                office.borrow_mut().lose();
+            },
             Either5::Second(message) => talk.send(&message).await,
             Either5::Third(()) => talk.tell().await,
             Either5::Fourth(()) | Either5::Fifth(()) => {},

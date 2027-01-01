@@ -1,9 +1,10 @@
 //! Activation of a new water filter.
 
-use crate::phase::{Codes, Next, OUTLET_PATH, Phase};
+use crate::phase::{Next, OUTLET_PATH, Phase};
 use ecam_model::{
     demand::{Amount, Pattern},
     units::Millilitres,
+    view::Step as Shown,
 };
 
 /// Water that rinses the filter.
@@ -25,14 +26,6 @@ pub enum Filter {
 }
 
 impl Filter {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Rest | Self::Vent => Codes::new(Codes::FINISHING, 4),
-            Self::Wash => Codes::new(0x0A, 3),
-        }
-    }
-
     /// Get what follows the step.
     pub const fn next(self) -> Next<Self> {
         match self {
@@ -50,4 +43,7 @@ impl Filter {
             Self::Wash => Phase::pump(Pattern::Filter, Amount::Volume(VOLUME)).with_valves(OUTLET_PATH),
         }
     }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown { if matches!(self, Self::Wash) { Shown::Rinse } else { Shown::Finish } }
 }

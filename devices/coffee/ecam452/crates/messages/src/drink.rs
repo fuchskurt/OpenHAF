@@ -26,58 +26,112 @@ const POT: u8 = 0x10;
 /// Content without anything beside coffee.
 const PURE: (Extra, u8) = (Extra::None, 0);
 
-/// All drinks in the order of their numbers from 1 on.
+/// Names of all drinks in the order of their numbers from 1 on.
+const NAMES: [&str; 50] = [
+    "Espresso",
+    "2x Espresso",
+    "Kaffee",
+    "Langer Kaffee",
+    "Doppio+",
+    "Americano",
+    "Kaffeekanne",
+    "Cappuccino",
+    "Latte Macchiato",
+    "Milchkaffee",
+    "Flat White",
+    "Espresso Macchiato",
+    "Cappuccino Doppio+",
+    "Cappuccino Mix",
+    "Cortado",
+    "Heiße Milch",
+    "Heißwasser",
+    "Tee",
+    "Kaffee auf Eis",
+    "Espresso auf Eis",
+    "Eis-Americano",
+    "Eis-Cappuccino",
+    "Eis-Cappuccino Mix",
+    "Eis-Latte Macchiato",
+    "Eis-Milchkaffee",
+    "Eis-Flat White",
+    "Kalte Milch",
+    "Cold Brew",
+    "Cold Brew Espresso",
+    "Cold Brew Kanne",
+    "Cold Brew Latte",
+    "Cold Brew Cappuccino",
+    "Americano",
+    "Cappuccino",
+    "Cappuccino Mix",
+    "Latte Macchiato",
+    "Milchkaffee",
+    "Flat White",
+    "Heiße Milch",
+    "Kaffee auf Eis",
+    "Eis-Americano",
+    "Eis-Cappuccino",
+    "Eis-Cappuccino Mix",
+    "Eis-Latte Macchiato",
+    "Eis-Milchkaffee",
+    "Eis-Flat White",
+    "Kalte Milch",
+    "Cold Brew",
+    "Cold Brew Latte",
+    "Cold Brew Cappuccino",
+];
+
+/// Contents of all drinks in the same order.
 const ROWS: [Row; 50] = [
-    Row::coffee("Espresso", 0x03, 40, PURE, 0),
-    Row::coffee("2x Espresso", 0x0A, 80, PURE, TWICE | LARGE),
-    Row::coffee("Kaffee", 0x05, 180, PURE, 0),
-    Row::coffee("Langer Kaffee", 0x06, 160, PURE, 0),
-    Row::coffee("Doppio+", 0x07, 120, PURE, LARGE),
-    Row::coffee("Americano", 0x29, 40, water(110), 0),
-    Row::coffee("Kaffeekanne", 0x2C, 125, PURE, POT),
-    Row::coffee("Cappuccino", 0x0E, 65, milk(207), 0),
-    Row::coffee("Latte Macchiato", 0x0F, 60, milk(318), 0),
-    Row::coffee("Milchkaffee", 0x10, 60, milk(435), 0),
-    Row::coffee("Flat White", 0x11, 60, milk(280), COFFEE_FIRST),
-    Row::coffee("Espresso Macchiato", 0x12, 30, milk(59), 0),
-    Row::coffee("Cappuccino Doppio+", 0x14, 100, milk(184), LARGE),
-    Row::coffee("Cappuccino Mix", 0x15, 65, milk(207), COFFEE_FIRST),
-    Row::coffee("Cortado", 0x16, 40, milk(70), COFFEE_FIRST),
-    Row::plain("Heiße Milch", 0x13, milk(442), 0),
-    Row::plain("Heißwasser", 0x25, water(150), 0),
-    Row::plain("Tee", TEA, water(150), 0),
-    Row::coffee("Kaffee auf Eis", 0x2E, 100, PURE, 0),
-    Row::coffee("Espresso auf Eis", 0x20, 60, PURE, 0),
-    Row::coffee("Eis-Americano", 0x19, 40, water(90), 0),
-    Row::coffee("Eis-Cappuccino", 0x1A, 65, milk(94), COLD),
-    Row::coffee("Eis-Cappuccino Mix", 0x1C, 65, milk(97), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Latte Macchiato", 0x1B, 65, milk(143), COLD),
-    Row::coffee("Eis-Milchkaffee", 0x1F, 65, milk(171), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Flat White", 0x1D, 60, milk(104), COLD | COFFEE_FIRST),
-    Row::plain("Kalte Milch", 0x1E, milk(187), COLD),
-    Row::coffee("Cold Brew", 0x32, 120, PURE, 0),
-    Row::coffee("Cold Brew Espresso", 0x34, 60, PURE, 0),
-    Row::coffee("Cold Brew Kanne", 0x33, 120, PURE, POT),
-    Row::coffee("Cold Brew Latte", 0x35, 60, milk(159), COLD),
-    Row::coffee("Cold Brew Cappuccino", 0x36, 60, milk(88), COLD | COFFEE_FIRST),
-    Row::coffee("Americano", 0x29, 95, water(260), 0),
-    Row::coffee("Cappuccino", 0x0E, 90, milk(309), 0),
-    Row::coffee("Cappuccino Mix", 0x15, 90, milk(277), COFFEE_FIRST),
-    Row::coffee("Latte Macchiato", 0x0F, 68, milk(342), 0),
-    Row::coffee("Milchkaffee", 0x10, 68, milk(468), 0),
-    Row::coffee("Flat White", 0x11, 90, milk(390), COFFEE_FIRST),
-    Row::plain("Heiße Milch", 0x13, milk(447), 0),
-    Row::coffee("Kaffee auf Eis", 0x2E, 200, PURE, 0),
-    Row::coffee("Eis-Americano", 0x19, 55, water(150), 0),
-    Row::coffee("Eis-Cappuccino", 0x1A, 65, milk(97), COLD),
-    Row::coffee("Eis-Cappuccino Mix", 0x1C, 65, milk(96), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Latte Macchiato", 0x1B, 49, milk(103), COLD),
-    Row::coffee("Eis-Milchkaffee", 0x1F, 49, milk(121), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Flat White", 0x1D, 60, milk(100), COLD | COFFEE_FIRST),
-    Row::plain("Kalte Milch", 0x1E, milk(151), COLD),
-    Row::coffee("Cold Brew", 0x32, 180, PURE, 0),
-    Row::coffee("Cold Brew Latte", 0x35, 40, milk(106), COLD),
-    Row::coffee("Cold Brew Cappuccino", 0x36, 60, milk(96), COLD | COFFEE_FIRST),
+    Row::coffee(0x03, 40, PURE, 0),
+    Row::coffee(0x0A, 80, PURE, TWICE | LARGE),
+    Row::coffee(0x05, 180, PURE, 0),
+    Row::coffee(0x06, 160, PURE, 0),
+    Row::coffee(0x07, 120, PURE, LARGE),
+    Row::coffee(0x29, 40, water(110), 0),
+    Row::coffee(0x2C, 125, PURE, POT),
+    Row::coffee(0x0E, 65, milk(207), 0),
+    Row::coffee(0x0F, 60, milk(318), 0),
+    Row::coffee(0x10, 60, milk(435), 0),
+    Row::coffee(0x11, 60, milk(280), COFFEE_FIRST),
+    Row::coffee(0x12, 30, milk(59), 0),
+    Row::coffee(0x14, 100, milk(184), LARGE),
+    Row::coffee(0x15, 65, milk(207), COFFEE_FIRST),
+    Row::coffee(0x16, 40, milk(70), COFFEE_FIRST),
+    Row::plain(0x13, milk(442), 0),
+    Row::plain(0x25, water(150), 0),
+    Row::plain(TEA, water(150), 0),
+    Row::coffee(0x2E, 100, PURE, 0),
+    Row::coffee(0x20, 60, PURE, 0),
+    Row::coffee(0x19, 40, water(90), 0),
+    Row::coffee(0x1A, 65, milk(94), COLD),
+    Row::coffee(0x1C, 65, milk(97), COLD | COFFEE_FIRST),
+    Row::coffee(0x1B, 65, milk(143), COLD),
+    Row::coffee(0x1F, 65, milk(171), COLD | COFFEE_FIRST),
+    Row::coffee(0x1D, 60, milk(104), COLD | COFFEE_FIRST),
+    Row::plain(0x1E, milk(187), COLD),
+    Row::coffee(0x32, 120, PURE, 0),
+    Row::coffee(0x34, 60, PURE, 0),
+    Row::coffee(0x33, 120, PURE, POT),
+    Row::coffee(0x35, 60, milk(159), COLD),
+    Row::coffee(0x36, 60, milk(88), COLD | COFFEE_FIRST),
+    Row::coffee(0x29, 95, water(260), 0),
+    Row::coffee(0x0E, 90, milk(309), 0),
+    Row::coffee(0x15, 90, milk(277), COFFEE_FIRST),
+    Row::coffee(0x0F, 68, milk(342), 0),
+    Row::coffee(0x10, 68, milk(468), 0),
+    Row::coffee(0x11, 90, milk(390), COFFEE_FIRST),
+    Row::plain(0x13, milk(447), 0),
+    Row::coffee(0x2E, 200, PURE, 0),
+    Row::coffee(0x19, 55, water(150), 0),
+    Row::coffee(0x1A, 65, milk(97), COLD),
+    Row::coffee(0x1C, 65, milk(96), COLD | COFFEE_FIRST),
+    Row::coffee(0x1B, 49, milk(103), COLD),
+    Row::coffee(0x1F, 49, milk(121), COLD | COFFEE_FIRST),
+    Row::coffee(0x1D, 60, milk(100), COLD | COFFEE_FIRST),
+    Row::plain(0x1E, milk(151), COLD),
+    Row::coffee(0x32, 180, PURE, 0),
+    Row::coffee(0x35, 40, milk(106), COLD),
+    Row::coffee(0x36, 60, milk(96), COLD | COFFEE_FIRST),
 ];
 
 /// What a drink has beside coffee.
@@ -111,8 +165,6 @@ struct Row {
     coffee:   u8,
     /// Milk or water in steps.
     extra:    (Extra, u8),
-    /// Name on the display.
-    name:     &'static str,
     /// Strength.
     strength: Strength,
     /// Traits.
@@ -121,18 +173,18 @@ struct Row {
 
 impl Row {
     /// Create a drink with `coffee`.
-    const fn coffee(name: &'static str, code: u8, coffee: u8, extra: (Extra, u8), traits: u8) -> Self {
+    const fn coffee(code: u8, coffee: u8, extra: (Extra, u8), traits: u8) -> Self {
         let strength = match (traits & LARGE != 0, code) {
             (true, _) => Strength::Double,
             (false, 0x03 | 0x32..=0x36) => Strength::Strong,
             (false, _) => Strength::Normal,
         };
-        Self { code, coffee, extra, name, strength, traits }
+        Self { code, coffee, extra, strength, traits }
     }
 
     /// Create a drink without coffee.
-    const fn plain(name: &'static str, code: u8, extra: (Extra, u8), traits: u8) -> Self {
-        Self { code, coffee: 0, extra, name, strength: Strength::NoBeans, traits }
+    const fn plain(code: u8, extra: (Extra, u8), traits: u8) -> Self {
+        Self { code, coffee: 0, extra, strength: Strength::NoBeans, traits }
     }
 }
 
@@ -225,7 +277,7 @@ impl Drink {
     /// another page.
     #[inline]
     #[must_use = "the name is only read"]
-    pub fn name(self) -> &'static str { self.row().name }
+    pub fn name(self) -> &'static str { NAMES.get(usize::from(self.0.saturating_sub(1))).copied().unwrap_or_default() }
 
     /// Get the accessory that it needs, `None` if any one will do.
     #[inline]
@@ -267,7 +319,7 @@ impl Drink {
     /// Get its row.
     fn row(self) -> Row {
         // Each number has a row.
-        ROWS.get(usize::from(self.0.saturating_sub(1))).copied().unwrap_or(Row::plain("", 0, PURE, 0))
+        ROWS.get(usize::from(self.0.saturating_sub(1))).copied().unwrap_or(Row::plain(0, PURE, 0))
     }
 
     /// Whether it may have this `strength`.

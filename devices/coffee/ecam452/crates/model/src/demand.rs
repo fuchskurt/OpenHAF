@@ -2,6 +2,7 @@
 
 use crate::{
     thermistor::Reading,
+    time::Millis,
     units::{Milligrams, Millilitres},
 };
 
@@ -186,6 +187,34 @@ pub struct Valves {
     pub outlet: bool,
 }
 
+/// Auxiliary supply of flow meter, encoder and the code of the accessory.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Auxiliary {
+    /// Off.
+    Off,
+    /// On since this time.
+    On(Millis),
+}
+
+impl Auxiliary {
+    /// Time in milliseconds until the sensors are steady. The pin follows up to
+    /// 10 ms after the decision.
+    const SETTLING: u32 = 110;
+
+    /// Whether the sensors are steady. Without it nothing of them counts, and
+    /// no load may be on.
+    #[inline]
+    #[must_use = "the state is only read"]
+    pub const fn is_steady(self, now: Millis) -> bool {
+        matches!(self, Self::On(since) if now.since(since) >= Self::SETTLING)
+    }
+}
+
+impl Default for Auxiliary {
+    #[inline]
+    fn default() -> Self { Self::On(Millis::START) }
+}
+
 /// Demand of the running program. The default turns everything off.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Demand {
@@ -199,4 +228,18 @@ pub struct Demand {
     pub pump:    Option<Order<Water>>,
     /// Valves.
     pub valves:  Valves,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Auxiliary;
+    use crate::time::Millis;
+
+    #[test]
+    fn a_supply_needs_its_time() {
+        let supply = Auxiliary::On(Millis::new(1_000));
+        assert!(!supply.is_steady(Millis::new(1_109)), "not yet");
+        assert!(supply.is_steady(Millis::new(1_110)), "steady");
+        assert!(!Auxiliary::Off.is_steady(Millis::new(1_110)), "off");
+    }
 }

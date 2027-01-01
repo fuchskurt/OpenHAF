@@ -40,6 +40,8 @@ pub enum Breach {
     Pulse,
     /// The relays changed over without a pause.
     Reversal,
+    /// A load was on without a steady auxiliary supply.
+    Unsupplied,
 }
 
 /// Load with a longest time.
@@ -164,10 +166,14 @@ impl Monitor {
 
     /// Check the machine at `now` after its board has run and `flow` nanolitres
     /// were pumped.
-    pub fn check(&mut self, now: u32, board: &Board, machine: &Machine, flow: i64) {
+    pub fn check(&mut self, now: u32, uptime: Millis, (board, machine): (&Board, &Machine), flow: i64) {
         let currents = machine.currents();
         self.hottest = self.hottest.max(machine.boiler());
         let loads = &board.loads();
+        let is_any_on = loads.up || loads.home || loads.boiler || loads.outlet || loads.pump || loads.grinder;
+        if is_any_on && !board.is_supplied(uptime) {
+            self.add(now, Breach::Unsupplied);
+        }
         if loads.up && loads.home {
             self.add(now, Breach::BothRelays);
         }

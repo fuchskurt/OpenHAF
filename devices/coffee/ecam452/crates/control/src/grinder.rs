@@ -123,9 +123,6 @@ impl Grinder {
     /// Get the progress.
     pub(crate) const fn progress(&self) -> Progress { self.slot.progress() }
 
-    /// Replace the last grindings.
-    pub(crate) fn set_grindings(&mut self, grindings: Grindings) { self.grindings = checked(grindings); }
-
     /// Advance the job and get whether the grinder is on.
     pub(crate) fn step(&mut self, now: Millis, order: Option<Order<Grind>>, clearance: Clearance) -> bool {
         match self.slot.call(order, clearance) {

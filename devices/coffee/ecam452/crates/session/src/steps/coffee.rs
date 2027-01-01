@@ -2,7 +2,7 @@
 
 use crate::{
     beverage::{Brewing, DOSE_PER_EDGE, held},
-    phase::{Abort, BREW_PATH, CLOSED, Codes, Next, Phase},
+    phase::{Abort, BREW_PATH, CLOSED, Next, Phase},
     steps::{Context, NEGLIGIBLE, milk, water::EXTRA},
 };
 use ecam_model::{
@@ -11,7 +11,7 @@ use ecam_model::{
     report::Evaporation,
     thermistor::Reading,
     units::{Millilitres, Temperature},
-    view::Warmth,
+    view::{Step as Shown, Warmth},
 };
 
 /// Pause in ms between grinder and brew unit.
@@ -198,23 +198,6 @@ pub enum Coffee {
 }
 
 impl Coffee {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Clear | Self::Home => Codes::new(Codes::GRINDING, 0),
-            Self::Grind => Codes::new(Codes::GRINDING, 4),
-            Self::Settle => Codes::new(Codes::GRINDING, 5),
-            Self::Press | Self::Dwell(_) => Codes::new(Codes::GRINDING, 6),
-            Self::Lead(puck) if puck.infusion.get() > 0 => Codes::new(Codes::GRINDING, 7),
-            Self::Infuse(_) => Codes::new(Codes::BREWING, 8),
-            Self::Rest(_) => Codes::new(Codes::BREWING, 9),
-            Self::Lead(_) | Self::Prime(_) | Self::Steep(_) | Self::Tamp(_) => Codes::new(Codes::BREWING, 10),
-            Self::Brew(_) | Self::Extra | Self::Repress(_) => Codes::new(Codes::BREWING, 11),
-            Self::Drip => Codes::new(Codes::FINISHING, 13),
-            Self::Eject => Codes::new(Codes::FINISHING, 14),
-        }
-    }
-
     /// Get the coffee in the cup of a main water of `pumped`, `None` before it.
     /// Water that replaces steam counts, too.
     pub const fn cup(self, seen: &Context) -> Option<Millilitres> {
@@ -365,6 +348,19 @@ impl Coffee {
                 let heat = if seen.is_before_milk { Heat::SteamUp(milk::HOT) } else { Heat::Off };
                 Phase::moving(Stroke::Home).with_heat(heat).with_valves(valves)
             },
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub fn shown(self, seen: &Context) -> Shown {
+        match self {
+            Self::Brew(_) | Self::Extra | Self::Repress(_) => Shown::Brew,
+            Self::Clear | Self::Home | Self::Press => Shown::Move,
+            Self::Drip | Self::Eject => Shown::Finish,
+            Self::Dwell(_) | Self::Lead(_) if seen.beverage.is_cold() => Shown::Infuse,
+            Self::Dwell(_) | Self::Lead(_) => Shown::Heat,
+            Self::Grind | Self::Settle => Shown::Grind,
+            Self::Infuse(_) | Self::Prime(_) | Self::Rest(_) | Self::Steep(_) | Self::Tamp(_) => Shown::Infuse,
         }
     }
 }

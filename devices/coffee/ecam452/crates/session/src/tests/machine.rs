@@ -1,10 +1,10 @@
 //! Simple machine: each actuator finishes its job after a plausible time.
 
-use crate::{Events, Session, ledger::parameter::DESCALING};
+use crate::{Events, Session, ledger::parameter::DESCALING, steps::Step};
 use alloc::vec::Vec;
 use core::mem;
 use ecam_model::{
-    command::{Action, Command, Recipe},
+    command::{Brew, Command, Recipe},
     demand::{Amount, Demand, Grind, Heat, Job, Order, Pattern, Stroke, Valves, Water},
     fault::Fault,
     observation::{Accessory, Inputs, Mains, Observation},
@@ -14,7 +14,7 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::{Milligrams, Millilitres, Temperature, Volts},
-    view::View,
+    view::{Function, View},
 };
 
 /// Step in ms.
@@ -184,6 +184,12 @@ impl Machine {
         }
     }
 
+    /// Confirm what the machine asks, or take a step.
+    pub fn answer(&mut self) { self.step(self.is_asking().then_some(Command::Confirm)); }
+
+    /// Get the step of the running program.
+    pub fn at(&self) -> Option<Step> { self.session.running().map(|running| running.step()) }
+
     /// Check what holds for each demand.
     fn check(&self) {
         let Demand { brew, grinder, heat, pump, valves } = self.demand;
@@ -214,12 +220,18 @@ impl Machine {
         }
         if matches!(heat, Heat::Flow(_)) {
             // Without flow it is off.
-            assert!(pump.is_some() || self.view.function == 0x6F, "heat for flow needs the pump");
+            assert!(pump.is_some() || self.view.function == Function::Descaling, "heat for flow needs the pump");
         }
         if valves.outlet {
             assert!(!matches!(inputs.accessory, Accessory::None | Accessory::Unknown), "nothing at the outlet");
         }
         assert!(self.view.progress <= 100, "percent");
+    }
+
+    /// Get the code of the running beverage, else that of the function.
+    pub fn code(&self) -> u8 {
+        let beverage = self.session.running().filter(|_| self.view.function == Function::Drink);
+        beverage.map_or_else(|| self.view.function.code(), |running| running.beverage().code)
     }
 
     /// Follow the water that evaporates with the steam. The next water replaces
@@ -260,6 +272,12 @@ impl Machine {
             self.step(None);
         }
     }
+
+    /// Whether the program waits for the user.
+    pub const fn is_asking(&self) -> bool { self.view.question.is_some() }
+
+    /// Whether the machine waits for a program or is in standby.
+    pub const fn is_idle(&self) -> bool { matches!(self.view.function, Function::Ready | Function::Standby) }
 
     /// Create a machine that waits for mains, with a hot boiler.
     pub fn new(settings: &Settings) -> Self {
@@ -307,22 +325,27 @@ impl Machine {
             self.observation.flow.pulses.wrapping_add(u32::from(self.now.is_multiple_of(200)));
     }
 
-    /// Press the power key and release it.
+    /// Press the power key and release it, and wait for the auxiliary supply
+    /// in standby.
     pub fn press_key(&mut self) {
+        let was_off = self.view.function == Function::Standby;
         self.observation.inputs.key = true;
         self.idle(300);
         self.observation.inputs.key = false;
         self.observation.inputs.is_clicked = true;
         self.step(None);
         self.observation.inputs.is_clicked = false;
+        if was_off {
+            self.idle(130);
+        }
     }
 
     /// Create a machine that is ready.
     pub fn ready() -> Self {
         let mut machine = Self::new(&Settings::default());
         machine.idle(1_000);
-        machine.send(Action::Start, 0x6A, None);
-        machine.run_until("ready", |seen| seen.view.function == 0x67);
+        machine.start(0x6A, None);
+        machine.run_until("ready", |seen| seen.view.function == Function::Ready);
         machine
     }
 
@@ -338,9 +361,7 @@ impl Machine {
     }
 
     /// Send a command and take a step.
-    pub fn send(&mut self, action: Action, code: u8, recipe: Option<Recipe>) {
-        self.step(Some(Command { action, code, recipe, ..Command::default() }));
-    }
+    pub fn send(&mut self, command: Command) { self.step(Some(command)); }
 
     /// Heat the boiler to `reading` at once.
     pub fn set_boiler(&mut self, reading: Reading) {
@@ -356,6 +377,15 @@ impl Machine {
 
     /// Get the ms since `start`.
     const fn since(&self, start: u32) -> u32 { self.now.strict_sub(start) }
+
+    /// Start the beverage with a `code` and a recipe, or the program with this
+    /// code, and take a step.
+    pub fn start(&mut self, code: u8, recipe: Option<Recipe>) {
+        self.send(recipe.map_or_else(
+            || Command::Run(Function::from_code(code).unwrap_or_default()),
+            |own| Command::Brew(Brew { code, drink: 1, recipe: own }),
+        ));
+    }
 
     /// Take a step.
     pub fn step(&mut self, command: Option<Command>) {

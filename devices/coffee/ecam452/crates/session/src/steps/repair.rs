@@ -1,12 +1,13 @@
 //! Ways out of a fault of the brew unit or the water circuit.
 
 use crate::{
-    phase::{Codes, Next, OUTLET_PATH, Phase},
+    phase::{Next, OUTLET_PATH, Phase},
     steps::Context,
 };
 use ecam_model::{
     demand::{Amount, Pattern, Stroke},
     units::Millilitres,
+    view::Step as Shown,
 };
 
 /// Water in ml that shows a working pump.
@@ -59,18 +60,6 @@ impl Repair {
         Some(if number < PRESSES { Self::Home(number.saturating_add(1)) } else { Self::last(seen) })
     }
 
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Ask => Codes::new(Codes::WAITING, 0),
-            Self::Fit => Codes::new(1, 4),
-            Self::Home(_) => Codes::new(2, 2),
-            Self::Park | Self::Return | Self::Stow => Codes::new(2, 3),
-            Self::Locate | Self::Press(_) => Codes::new(2, 1),
-            Self::Prime => Codes::new(0x0A, 0),
-        }
-    }
-
     /// Get the first step for `trouble`.
     pub const fn first(trouble: Trouble, seen: &Context) -> Self {
         match trouble {
@@ -108,6 +97,15 @@ impl Repair {
             Self::Press(_) => Phase::moving(Stroke::Press),
             Self::Park | Self::Stow => Phase::moving(Stroke::Park),
             Self::Prime => Phase::pump(Pattern::Retry, Amount::Volume(PRIMING)).with_valves(OUTLET_PATH),
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Ask | Self::Fit => Shown::Wait,
+            Self::Home(_) | Self::Locate | Self::Park | Self::Press(_) | Self::Return | Self::Stow => Shown::Move,
+            Self::Prime => Shown::Rinse,
         }
     }
 }

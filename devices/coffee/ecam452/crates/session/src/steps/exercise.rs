@@ -1,7 +1,7 @@
 //! Removal of the brew unit for cleaning.
 
-use crate::phase::{Codes, Next, Phase};
-use ecam_model::demand::Stroke;
+use crate::phase::{Next, Phase};
+use ecam_model::{demand::Stroke, view::Step as Shown};
 
 /// Step of the removal.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,16 +17,6 @@ pub enum Exercise {
 }
 
 impl Exercise {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Ask => Codes::new(Codes::WAITING, 10),
-            Self::Home => Codes::new(0x0A, 3),
-            Self::Park => Codes::new(0x0A, 6),
-            Self::Press => Codes::new(0x0A, 4),
-        }
-    }
-
     /// Get what follows the step.
     pub const fn next(self) -> Next<Self> {
         match self {
@@ -46,4 +36,7 @@ impl Exercise {
             Self::Press => Phase::moving(Stroke::Measure),
         }
     }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown { if matches!(self, Self::Ask) { Shown::Wait } else { Shown::Move } }
 }

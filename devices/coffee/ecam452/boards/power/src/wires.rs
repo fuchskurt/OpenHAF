@@ -9,12 +9,12 @@ use ecam_control::{
 };
 use ecam_model::{
     command::Command,
-    demand::{Demand, Heat},
+    demand::{Auxiliary, Demand, Heat},
     fault::Fault,
     observation::{FlowMeter, Inputs, Observation},
     record::Record,
     report::Report,
-    settings::{Change, Settings},
+    settings::Settings,
     thermistor::Reading,
     time::Millis,
     units::Volts,
@@ -37,17 +37,7 @@ pub struct Asked {
     pub outputs: Outputs,
 }
 
-/// Supply of the other boards and of the sensors.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Auxiliary {
-    /// Off, only in deep standby.
-    Off,
-    /// On.
-    #[default]
-    On,
-}
-
-/// Last sign of the control board.
+/// Last sign of the display board.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Heard {
     /// Time of the last valid block.
@@ -135,9 +125,6 @@ pub type Commands = Channel<CriticalSectionRawMutex, Command, 4>;
 /// Queue of changes for the EEPROM.
 pub type Records = Channel<CriticalSectionRawMutex, Record, 16>;
 
-/// Settings before and after a message has changed them.
-pub type Written = Signal<CriticalSectionRawMutex, Change>;
-
 /// Messages for the radio module.
 pub type Deliveries = Channel<CriticalSectionRawMutex, Packet, 4>;
 
@@ -165,7 +152,7 @@ pub struct Wires {
     flow:         State<FlowMeter>,
     /// Length of the last half wave.
     half_wave:    State<Option<u16>>,
-    /// Last sign of the control board.
+    /// Last sign of the display board.
     heard:        State<Heard>,
     /// Filtered inputs.
     inputs:       State<Fresh<Inputs>>,
@@ -185,12 +172,10 @@ pub struct Wires {
     settled:      Event,
     /// State for the messages.
     snapshot:     State<Snapshot>,
-    /// Supply of the other boards.
+    /// Auxiliary supply.
     supplied:     State<Auxiliary>,
     /// Loads that are on.
     switched:     State<Switched>,
-    /// Settings before and after a message has changed them.
-    written:      Written,
 }
 
 impl Wires {
@@ -220,7 +205,6 @@ impl Wires {
             snapshot:     State::new(Snapshot::default()),
             supplied:     State::new(Auxiliary::default()),
             switched:     State::new(Switched::default()),
-            written:      Signal::new(),
         }
     }
 }
@@ -276,7 +260,6 @@ pub fn connect(wires: &'static mut Wires) -> Ports {
     let records = &wires.records;
     let settings = &wires.settings;
     let settled = &wires.settled;
-    let written = &wires.written;
     Ports {
         control:   control::Ports {
             acknowledged: acknowledged_writer,
@@ -296,11 +279,10 @@ pub fn connect(wires: &'static mut Wires) -> Ports {
             sign: first,
             snapshot: snapshot_writer,
             supplied: supplied_writer,
-            written,
         },
         converter: converter::Ports { boiler: boiler_writer, measured: measured_writer, sign: second },
-        encoder:   counter::Ports { count: encoder_writer },
-        flow:      counter::FlowPorts { state: flow_writer },
+        encoder:   counter::Ports { count: encoder_writer, supplied },
+        flow:      counter::FlowPorts { state: flow_writer, supplied },
         guard:     guard::Ports {
             acknowledged,
             asked,
@@ -325,7 +307,6 @@ pub fn connect(wires: &'static mut Wires) -> Ports {
             snapshot,
             supplied,
             switched,
-            written,
         },
         power:     power::Ports {
             asked,
@@ -337,7 +318,7 @@ pub fn connect(wires: &'static mut Wires) -> Ports {
         },
         radio:     radio::Ports { configured, messages: &wires.radio },
         storage:   storage::Ports { changed, records, settled, snapshot },
-        switches:  switches::Ports { arrival, inputs: inputs_writer, sign: fifth },
+        switches:  switches::Ports { arrival, inputs: inputs_writer, sign: fifth, supplied },
         watch:     Watch(counts),
     }
 }

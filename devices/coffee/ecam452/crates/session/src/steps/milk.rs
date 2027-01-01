@@ -1,7 +1,7 @@
 //! Milk or steam.
 
 use crate::{
-    phase::{BREW_PATH, Codes, Next, OUTLET_PATH, Phase, Until},
+    phase::{BREW_PATH, Next, OUTLET_PATH, Phase, Until},
     steps::{Context, coffee::STEAM_REFILL},
 };
 use ecam_model::{
@@ -10,6 +10,7 @@ use ecam_model::{
     report::Evaporation,
     thermistor::Reading,
     units::{Millilitres, Temperature},
+    view::Step as Shown,
 };
 
 /// Temperature for hot milk and steam, and at the start of cold foam, whose
@@ -59,17 +60,6 @@ pub enum Milk {
 }
 
 impl Milk {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Chill(_) => Codes::new(Codes::ENDED, 6),
-            Self::Warm => Codes::new(Codes::PREPARING, 1),
-            Self::Flash => Codes::new(Codes::PREPARING, 3),
-            Self::Purge | Self::Froth | Self::Tail | Self::Fade => Codes::new(0x0B, 4),
-            Self::Cool | Self::Drain => Codes::new(Codes::FINISHING, 7),
-        }
-    }
-
     /// Get what follows if the reserve of the tank is used up, `None` for the
     /// end of the part.
     pub const fn exhausted(self) -> Option<Self> {
@@ -116,6 +106,15 @@ impl Milk {
                 Phase { until: Until::PumpedAfter(DRAINING), ..phase }
             },
             Self::Drain => Phase::wait(DRAINING).with_valves(BREW_PATH),
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Chill(_) | Self::Cool | Self::Drain => Shown::Finish,
+            Self::Fade | Self::Flash | Self::Froth | Self::Purge | Self::Tail => Shown::Milk,
+            Self::Warm => Shown::Heat,
         }
     }
 }

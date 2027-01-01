@@ -6,7 +6,7 @@ use ecam_model::{
 
 /// Levels of a machine at rest: closed, away from home, nothing at the outlet.
 const REST: Levels = Levels {
-    codes: [true; 4],
+    codes: Some([true; 4]),
     pb1:   false,
     pb12:  true,
     pb13:  false,
@@ -46,7 +46,6 @@ impl Bench {
         let mut bench = Self::new();
         let inputs = bench.hold(4_000, &REST);
         let expected = Inputs {
-            codes: [true; 4],
             container: true,
             is_full_sure: true,
             is_low_sure: true,
@@ -171,7 +170,7 @@ fn a_level_is_sure_only_while_it_is_steady_with_the_tank() {
 #[test]
 fn an_accessory_needs_four_equal_samples() {
     let mut bench = Bench::settled();
-    let spout = Levels { codes: SPOUT, ..REST };
+    let spout = Levels { codes: Some(SPOUT), ..REST };
     let seen = bench.delay(&spout, |inputs| inputs.accessory == Accessory::Spout);
     assert!(is_within(seen, 31, 40), "seen after {seen:?} ms");
     let gone = bench.delay(&REST, |inputs| inputs.accessory == Accessory::None);
@@ -181,9 +180,9 @@ fn an_accessory_needs_four_equal_samples() {
 #[test]
 fn a_loose_line_makes_the_accessory_unknown() {
     let mut bench = Bench::settled();
-    let spout = Levels { codes: SPOUT, ..REST };
+    let spout = Levels { codes: Some(SPOUT), ..REST };
     assert_eq!(bench.hold(100, &spout).accessory, Accessory::Spout, "plugged in");
-    let loose = Levels { codes: [false, false, false, true], ..REST };
+    let loose = Levels { codes: Some([false, false, false, true]), ..REST };
     assert_eq!(bench.hold(10, &loose).accessory, Accessory::Unknown, "a glitch");
     assert_eq!(bench.hold(40, &spout).accessory, Accessory::Spout, "steady again");
 }
@@ -205,4 +204,13 @@ fn each_code_has_its_accessory() {
         assert_eq!(accessory(code.map(Some)), expected, "{code:?}");
     }
     assert_eq!(accessory([None, Some(false), Some(true), Some(true)]), Accessory::None, "the first line decides");
+}
+
+#[test]
+fn an_accessory_stays_without_the_auxiliary_supply() {
+    let mut bench = Bench::settled();
+    let spout = Levels { codes: Some(SPOUT), ..REST };
+    assert_eq!(bench.hold(100, &spout).accessory, Accessory::Spout, "fitted");
+    assert_eq!(bench.hold(60_000, &Levels { codes: None, ..REST }).accessory, Accessory::Spout, "nobody can see it");
+    assert_eq!(bench.hold(100, &REST).accessory, Accessory::None, "taken away");
 }

@@ -8,7 +8,7 @@ use ecam_model::{
     demand::Demand,
     observation::{Inputs, Observation},
     report::Report,
-    view::View,
+    view::{Function, View},
 };
 
 /// State of the machine that a test may change.
@@ -46,27 +46,19 @@ impl Default for Bench {
             demand:      Demand::default(),
             observation: Observation { inputs: idle(), ..Observation::default() },
             report:      Report::default(),
-            view:        View { function: 0x69, step: 3, ..View::default() },
+            view:        View { function: Function::Standby, ..View::default() },
         }
     }
 }
 
 /// Get the inputs of a closed machine at rest.
 pub fn idle() -> Inputs {
-    Inputs {
-        codes: [true; 4],
-        container: true,
-        is_full_sure: true,
-        is_low_sure: true,
-        pb12: true,
-        tank: true,
-        ..Inputs::default()
-    }
+    Inputs { container: true, is_full_sure: true, is_low_sure: true, pb12: true, tank: true, ..Inputs::default() }
 }
 
-/// Get a request of the radio module with the tag 9.
-pub fn packet(kind: u8, content: &[u8]) -> Packet {
-    let mut request = Packet::new(kind, 9);
+/// Get a packet of the radio module.
+pub fn packet(kind: u8, tag: u8, content: &[u8]) -> Packet {
+    let mut request = Packet::new(kind, tag);
     request.add(content);
     request
 }

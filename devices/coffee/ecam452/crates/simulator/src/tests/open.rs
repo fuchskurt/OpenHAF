@@ -6,9 +6,9 @@ use crate::{
     defect::{Defect, Sensor},
     random::Random,
 };
-use alloc::{collections::BTreeMap, format, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use ecam_model::{
-    command::{Action, Recipe},
+    command::{Command, Recipe},
     demand::{Demand, Heat},
     units::Temperature,
 };
@@ -32,8 +32,8 @@ const SAME: i32 = -600;
 /// Time in ms after the first pause in which a pause keeps the valves open.
 const VENTING: u32 = 180_000;
 
-/// Function, step and its number for the monitor.
-type Key = (u8, u8, u8);
+/// Function, step, and what the actuators and the valves do.
+type Key = String;
 
 /// What a program does without a disturbance.
 struct Usual {
@@ -53,7 +53,7 @@ impl Usual {
         while !bench.is_idle() && bench.now().strict_sub(machine.now()) < LONGEST {
             let current = key(&bench);
             if !known.contains(&current) {
-                known.push(current);
+                known.push(current.clone());
                 let mut soon = bench.clone();
                 soon.run(400);
                 usual.places.push(soon);
@@ -70,9 +70,11 @@ impl Usual {
 }
 
 /// Get what the machine shows.
-const fn key(bench: &Bench) -> Key {
-    let view = bench.view();
-    (view.function, view.step, view.sub_state)
+fn key(bench: &Bench) -> Key {
+    let (view, demand) = (bench.view(), bench.demand());
+    let brew = demand.brew.map(|order| order.task);
+    let pump = demand.pump.map(|order| order.task.pattern);
+    format!("{:?}, {:?}, {brew:?}, {pump:?}, {:?}", view.function, view.step, demand.valves)
 }
 
 /// Whether heated water flows.
@@ -84,8 +86,8 @@ fn is_pouring(bench: &Bench) -> bool {
 fn least(bench: &Bench, usual: &Usual) -> Temperature {
     let target = bench.demand().heat.target().unwrap_or_default().temperature();
     let coldest = usual.lowest.get(&key(bench)).copied().unwrap_or(target).min(target);
-    match bench.view().function {
-        // The original waits for 80 and 70 °C.
+    // The original waits for 80 and 70 °C.
+    match bench.view().function.code() {
         0x6D => Temperature::from_degrees(80),
         0x6E => Temperature::from_degrees(70),
         _ => coldest.saturating_add(SAME),
@@ -103,7 +105,7 @@ fn interrupt(seed: u32, case: &Case, pace: usize) -> usize {
         for time in TIMES.into_iter().filter(|&time| time < 100_000 || is_sparse) {
             let mut bench = place.clone();
             let (at, from) = (bench.now(), key(&bench));
-            let name = format!("{} at {from:02X?} for {time} ms", case.name);
+            let name = format!("{} at {from} for {time} ms", case.name);
             bench.damage(Defect::TankMissing);
             bench.run(time);
             let last = bench.last();
@@ -115,16 +117,16 @@ fn interrupt(seed: u32, case: &Case, pace: usize) -> usize {
             assert!(matches!(demand.heat, Heat::Hold(_) | Heat::HeatUp(_) | Heat::Off), "{name}: {demand:?}");
             // At its end the program may be over, and the ready machine keeps
             // its boiler warm.
-            let is_running = bench.view().function == case.code;
+            let is_running = bench.view().function == case.function();
             count = count.strict_add((is_running && matches!(demand.heat, Heat::Hold(_))).into());
             assert!(last.valve <= at.strict_add(VENTING).strict_add(100), "{name}: {last:?}");
             bench.mend();
             let was_poured = bench.run_until(300_000, |seen| is_pouring(seen) || seen.is_idle());
             if is_pouring(&bench) {
                 let (shown, limit) = (bench.boiler(), least(&bench, &usual));
-                assert!(shown >= limit, "{name}: {shown:?} instead of {limit:?} in {:02X?}", key(&bench));
+                assert!(shown >= limit, "{name}: {shown:?} instead of {limit:?} in {}", key(&bench));
             }
-            assert!(was_poured, "{name}: it goes on, but {:02X?}", key(&bench));
+            assert!(was_poured, "{name}: it goes on, but {}", key(&bench));
             assert!(bench.run_until(LONGEST, Bench::is_idle), "{name}: it ends");
             assert_eq!((bench.fault(), bench.breaches()), (None, [].as_slice()), "{name}: no fault");
         }
@@ -243,7 +245,7 @@ fn a_grinder_that_stops_at_the_end_of_the_milk_goes_on() {
     launch(&mut bench, &Case { recipe, ..milk });
     assert!(bench.run_until(60_000, |seen| seen.demand().grinder.is_some()), "it grinds during the milk");
     bench.run(1_500);
-    bench.send(Action::Confirm, milk.code, None);
+    bench.send(Command::Confirm);
     bench.run(200);
     bench.damage(Defect::ContainerMissing);
     bench.run(2_000);

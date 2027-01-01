@@ -11,8 +11,6 @@ use ecam_model::{record::Parameter, units::Millilitres};
 const FEWEST_WATER: u32 = 36;
 /// Fewest pulses of steam that count.
 const FEWEST_STEAM: u32 = 26;
-/// Bit of the profile for learned amounts.
-const LEARNED: u8 = 0x80;
 
 /// Trait of a code and content of a recipe: coffee.
 const COFFEE: u8 = 0x01;
@@ -81,10 +79,6 @@ const CODES: [Row; 53] = [
     Row { counter: 75, kind: Some(Kind::Milky), traits: COFFEE | MILK | SINGLE },
     Row { counter: 76, kind: Some(Kind::Milky), traits: COFFEE | MILK | SINGLE },
 ];
-/// What counts for the codes in [`NAMED`].
-const NAMED_ROW: Row = Row { counter: 0, kind: Some(Kind::Black), traits: COFFEE };
-/// Codes with counters of their own from 2035 on.
-const NAMED: RangeInclusive<u8> = 0x5B..=0x60;
 /// Codes of the iced beverages.
 const ICED: RangeInclusive<u8> = 0x19..=0x22;
 
@@ -196,7 +190,7 @@ impl Kind {
 /// What counts for a code.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Row {
-    /// Counter above 2000, 0 for none.
+    /// Counter above 2000.
     counter: u8,
     /// Kind of the beverage, `None` if it follows from the recipe.
     kind:    Option<Kind>,
@@ -211,9 +205,6 @@ impl Row {
 
     /// Get what counts for `code`, `None` without a beverage.
     fn of(code: u8) -> Option<Self> {
-        if NAMED.contains(&code) {
-            return Some(NAMED_ROW);
-        }
         CODES.get(usize::from(code.checked_sub(2)?)).copied().filter(|&row| row != Self::NONE)
     }
 }
@@ -273,17 +264,11 @@ pub fn count(ledger: &mut Ledger, beverage: &Beverage, drawn: Drawn) {
     if let Some(place) = kind.map(Kind::place) {
         add(ledger, place.saturating_add(2_000), cups);
     }
-    if recipe.to_go > 0 {
+    if recipe.is_to_go {
         add(ledger, 2_041, cups);
     }
-    if NAMED.contains(&code) {
-        add(ledger, u16::from(code.saturating_sub(*NAMED.start())).saturating_add(2_035), cups);
-    } else if row.counter > 0 {
-        add(ledger, u16::from(row.counter).saturating_add(2_000), cups);
-    } else {
-        // It has no counter of its own.
-    }
-    match recipe.profile & !LEARNED {
+    add(ledger, u16::from(row.counter).saturating_add(2_000), cups);
+    match recipe.profile {
         0 => {},
         1 => add(ledger, 4_002, cups),
         _ => add(ledger, 4_003, cups),
@@ -306,7 +291,7 @@ mod tests {
     /// Count a beverage and get the changes.
     fn records(code: u8, recipe: Recipe, drawn: Drawn) -> Vec<Record> {
         let mut ledger = Ledger::new(&Settings::default());
-        let beverage = Beverage { code, recipe };
+        let beverage = Beverage { code, drink: 1, recipe };
         count(&mut ledger, &beverage, drawn);
         iter::from_fn(|| ledger.take()).collect()
     }
@@ -314,7 +299,7 @@ mod tests {
     #[test]
     fn a_coffee_counts_with_its_water() {
         let dose = Some(Milligrams::new(10_500));
-        let recipe = Recipe { aroma: 3, coffee: Millilitres::new(40), cups: 1, dose, size: 4, ..Recipe::default() };
+        let recipe = Recipe { coffee: Millilitres::new(40), cups: 1, dose, ..Recipe::default() };
         let add = |number, sum| Record::Add(Parameter::new(number), sum);
         let list = records(3, recipe, Drawn { coffee: 90, ..Drawn::default() });
         for record in [add(2_000, 1), add(2_004, 1), add(2_009, 1), add(3_004, 90), add(7_026, 1)] {
@@ -324,7 +309,8 @@ mod tests {
 
     #[test]
     fn a_drink_to_go_counts_as_the_drink_itself() {
-        let recipe = Recipe { coffee: Millilitres::new(40), is_fixed: true, milk: 90, to_go: 1, ..Recipe::default() };
+        let recipe =
+            Recipe { coffee: Millilitres::new(40), is_fixed: true, is_to_go: true, milk: 90, ..Recipe::default() };
         let add = |number, sum| Record::Add(Parameter::new(number), sum);
         let list = records(0x0E, recipe, Drawn { coffee: 90, milk: 40, water: 0 });
         for record in [add(2_001, 1), add(2_014, 1), add(2_041, 1), add(3_005, 90), add(3_006, 40)] {

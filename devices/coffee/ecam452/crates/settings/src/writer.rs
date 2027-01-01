@@ -3,6 +3,7 @@
 #[cfg(test)] pub(crate) mod tests;
 
 use crate::{
+    groups::Groups,
     image::Section,
     page::{Copies, Map, PAGE_LENGTH, Page, Stamp},
     parameters::{Condition, Parameters},
@@ -109,8 +110,8 @@ pub struct Writer {
 
 impl Writer {
     /// Take the changes, with which the values of the current page are old.
-    fn collect(&mut self, now: Millis, changes: [bool; GROUPS]) {
-        for ((number, plan), _) in (0..).zip(&mut self.plans).zip(changes).filter(|&(_, is_changed)| is_changed) {
+    fn collect(&mut self, now: Millis, changes: Groups) {
+        for (number, plan) in (0..).zip(&mut self.plans).filter(|&(number, _)| changes.contains(number)) {
             if !matches!(plan.state, State::Changed(_)) {
                 plan.state = State::Changed(now.after(DELAY));
             }

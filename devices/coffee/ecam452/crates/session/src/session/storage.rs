@@ -1,10 +1,7 @@
 //! Coordination of the program with the EEPROM writer.
 
 use super::{Session, State};
-use crate::{
-    phase::Codes,
-    steps::{Step, descale::Descale, empty::Empty, fill::Fill},
-};
+use crate::steps::{Step, descale::Descale, empty::Empty, fill::Fill};
 use ecam_model::settings::Storage;
 
 /// A descaling also needs the marker in the settings returned by the
@@ -22,11 +19,12 @@ pub(super) fn stored(session: &Session) -> bool {
 }
 
 /// Whether the program must not be delayed by a write to the EEPROM.
-pub(super) fn defers_storage(session: &Session) -> bool {
+pub(super) const fn defers_storage(session: &Session) -> bool {
     let State::Running(running) = session.state else { return false };
-    let is_question = running.codes().step == Codes::ENDED_DESCALING;
     !match running.step() {
-        Step::Descale(step) => is_question || matches!(step, Descale::Resume | Descale::Start | Descale::Store),
+        Step::Descale(step) => {
+            matches!(step, Descale::Finish | Descale::Resume | Descale::Start | Descale::Store)
+        },
         Step::Empty(step) => matches!(step, Empty::Mark | Empty::Store),
         Step::Fill(step) => matches!(step, Fill::Ask | Fill::Store),
         Step::Cleaning(_)

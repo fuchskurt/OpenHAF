@@ -18,7 +18,6 @@ const LOW: Inputs = Inputs { is_water_low: true, ..HALF };
 /// Machine without a tank.
 const NOTHING: Inputs = Inputs {
     accessory:    Accessory::None,
-    codes:        [true; 4],
     container:    true,
     home:         false,
     is_clicked:   false,

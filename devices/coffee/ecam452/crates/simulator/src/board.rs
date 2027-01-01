@@ -20,7 +20,7 @@ use ecam_control::{
 };
 use ecam_model::{
     command::Command,
-    demand::{Demand, Heat, Pattern},
+    demand::{Auxiliary, Demand, Heat, Pattern},
     fault::Fault,
     observation::{FlowMeter, Inputs, Mains, Observation},
     record::Record,
@@ -146,6 +146,8 @@ struct Wires {
     rounds:       Rounds,
     /// State for the messages.
     snapshot:     Snapshot,
+    /// Auxiliary supply.
+    supplied:     Auxiliary,
     /// Loads that are on.
     switched:     Switched,
 }
@@ -213,6 +215,7 @@ impl Board {
         let (demand, view) =
             self.session.step(now, &observation, &self.report, Events { command, heard, is_user_active });
         wires.acknowledged = self.session.acknowledged();
+        wires.supplied = self.session.supply();
         let (outputs, report) = self.machinery.step(now, &observation, &demand, wires.fault);
         self.report = report;
         wires.asked = Fresh::new(now, Asked { heat: demand.heat, outputs });
@@ -254,8 +257,11 @@ impl Board {
         self.publish(now);
     }
 
-    /// Handle the levels of encoder and flow meter.
+    /// Handle the levels of encoder and flow meter, which need their supply.
     pub fn edges(&mut self, now: Millis, encoder: Option<bool>, flow: Option<bool>) {
+        if !self.is_supplied(now) {
+            return;
+        }
         if let Some(level) = encoder {
             self.encoder.edge(now, level);
             self.wires.encoder = self.encoder.count();
@@ -282,6 +288,9 @@ impl Board {
 
     /// Whether the next step converts the inputs.
     pub fn is_converting(&self, now: Millis) -> bool { is_due(now, self.phases.converter, PACE) }
+
+    /// Whether the auxiliary supply is steady.
+    pub fn is_supplied(&self, now: Millis) -> bool { self.wires.supplied.is_steady(now) }
 
     /// Hand the changes of the program and of the mechanics over to the EEPROM.
     fn keep(&mut self) {
@@ -334,6 +343,9 @@ impl Board {
 
     /// Get the outputs that the guard permits.
     fn outputs(&self, now: Millis) -> Outputs {
+        if !self.is_supplied(now) {
+            return Outputs::default();
+        }
         self.wires.asked.get(now).outputs.permitted(now, self.wires.permit.as_ref())
     }
 
@@ -385,7 +397,8 @@ impl Board {
         let is_running =
             |task| !sensed.defects.contains(&Defect::Stopped(task)) && !sensed.defects.contains(&Defect::Hang);
         if is_running(Task::Switches) && is_due(now, 1, SAMPLE) {
-            let inputs = self.filters.sample(now, &sensed.levels);
+            let codes = sensed.levels.codes.filter(|_| self.is_supplied(now));
+            let inputs = self.filters.sample(now, &Levels { codes, ..sensed.levels });
             self.wires.inputs = Fresh::new(now, inputs);
             let ends = (inputs.home, inputs.pressed);
             self.wires.arrival |= ends != self.ends;

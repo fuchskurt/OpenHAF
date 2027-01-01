@@ -3,18 +3,19 @@
 use crate::{bench::Bench, board::Phases, boiler::Build, defect::Defect, machine::Model, random::Random};
 use alloc::vec::Vec;
 use ecam_model::{
-    command::{Action, Recipe},
+    command::Recipe,
     observation::Accessory,
     record::{Parameter, Record},
     units::{Milligrams, Millilitres},
+    view::Function,
 };
 use ecam_settings::parameters::Parameters;
 use std::env::var;
 
-/// Code of the ready machine.
-pub const READY: u8 = 0x67;
-/// Code of standby.
-pub const STANDBY: u8 = 0x69;
+/// Function of the ready machine.
+pub const READY: Function = Function::Ready;
+/// Function in standby.
+pub const STANDBY: Function = Function::Standby;
 /// Longest time of a program in ms.
 pub const LONGEST: u32 = 9_000_000;
 /// Code of the program that switches the machine on.
@@ -30,19 +31,17 @@ pub const SAVING: u32 = 0x10;
 
 /// Recipe without anything.
 const NOTHING: Recipe = Recipe {
-    aroma:        0,
     coffee:       Millilitres::ZERO,
     coffee_first: false,
     cups:         0,
     dose:         None,
     is_double:    false,
     is_fixed:     false,
+    is_to_go:     false,
     milk:         0,
     pre_rinse:    false,
     profile:      0,
-    size:         0,
     tea:          0,
-    to_go:        0,
     water:        Millilitres::ZERO,
 };
 /// Recipe of an espresso.
@@ -89,10 +88,10 @@ pub const CASES: [Case; 12] = [
         recipe:    Some(Recipe { water: Millilitres::new(250), ..NOTHING }),
     },
     Case {
-        accessory: Accessory::Spout,
-        code:      0x26,
+        accessory: Accessory::HotMilk,
+        code:      0x13,
         name:      "long steam",
-        recipe:    Some(Recipe { milk: 1_700, ..NOTHING }),
+        recipe:    Some(Recipe { milk: 750, ..NOTHING }),
     },
     Case { accessory: Accessory::None, code: 0x6D, name: "rinse", recipe: None },
     Case { accessory: Accessory::HotMilkCleaning, code: 0x6E, name: "cleaning", recipe: None },
@@ -180,6 +179,13 @@ pub struct Case {
     pub recipe:    Option<Recipe>,
 }
 
+impl Case {
+    /// Get the function of the machine while it runs.
+    pub fn function(&self) -> Function {
+        if self.recipe.is_some() { Function::Drink } else { Function::from_code(self.code).unwrap_or_default() }
+    }
+}
+
 /// Create a machine from `random` numbers. What the original firmware tells of
 /// the boiler varies by a tenth, and so does the pump, whose steam takes 60 %
 /// of the power. Losses and delays vary around what was measured. With the
@@ -234,9 +240,10 @@ pub fn phases(random: &mut Random) -> Phases {
 pub fn launch(bench: &mut Bench, case: &Case) {
     bench.fit(case.accessory);
     bench.run(300);
-    bench.send(Action::Start, case.code, case.recipe);
+    bench.start(case.code, case.recipe);
     bench.run(100);
 }
+
 /// Multiply the number of machines with the variable `ECAM_SCALE`.
 pub fn scaled(count: u32) -> u32 {
     let scale = var("ECAM_SCALE").ok().and_then(|text| text.parse().ok()).unwrap_or(1_u32);
@@ -253,7 +260,7 @@ pub fn known() -> Parameters {
 
 /// Turn `bench` on.
 pub fn turn_on(bench: &mut Bench) {
-    bench.send(Action::Start, SWITCH_ON, None);
+    bench.start(SWITCH_ON, None);
     bench.run(100);
     assert!(bench.run_until(200_000, Bench::is_idle), "ready in time: {:?}", bench.machine_model());
     assert_eq!(bench.view().function, READY, "it is on: {:?}", bench.machine_model());

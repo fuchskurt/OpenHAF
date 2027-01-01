@@ -10,8 +10,8 @@ use crate::{
     ledger::{Ledger, Tariff, parameter},
     meter::{Meter, Use},
     panel::Panel,
-    phase::{Codes, STORING},
-    program::{Course, Program, start},
+    phase::STORING,
+    program::{Program, start},
     running::{Amounts, Due, Exit, Jobs, Memory, Moment, NOTICE, Notice, Request, Running},
     steps::{
         Context,
@@ -27,10 +27,11 @@ use crate::{
         flush::{Flush, Position, Purpose},
         repair::{Repair, Trouble},
     },
+    supply::Supply as Auxiliaries,
 };
 use ecam_model::{
-    command::{Action, Command, Recipe},
-    demand::{Demand, Heat, Order, Stroke, Valves},
+    command::{Brew, Command, Recipe},
+    demand::{Auxiliary, Demand, Heat, Order, Stroke, Valves},
     fault::Fault,
     observation::{Accessory, Observation},
     record::Record,
@@ -39,38 +40,8 @@ use ecam_model::{
     thermistor::Reading,
     time::Millis,
     units::{Millilitres, Temperature},
-    view::{Alarm, Alarms, Question, View, Warmth},
+    view::{Alarm, Alarms, Function, Question, Step as Shown, View, Warmth},
 };
-
-/// Code of the rinse.
-const RINSE: u8 = 0x6D;
-/// Code of the cleaning of the milk circuit.
-const CLEANING: u8 = 0x6E;
-/// Code of the descaling.
-const DESCALING: u8 = 0x6F;
-/// Code of the activation of the water filter.
-const FILTER: u8 = 0x71;
-/// Code for the settings of the factory.
-const RESTORE: u8 = 0x72;
-/// Code of the emptying.
-const EMPTYING: u8 = 0x74;
-/// Code for the settings of the radio module.
-const RESET: u8 = 0x76;
-/// Code of the removal of the brew unit.
-const EXERCISE: u8 = 0x79;
-/// Code of the service.
-const SERVICE: u8 = 0x65;
-/// Code for switching on.
-const SWITCH_ON: u8 = 0x6A;
-/// Code for switching off.
-const SWITCH_OFF: u8 = 0x6B;
-/// Code of standby.
-const STANDBY: u8 = 0x69;
-/// Code of the ready machine.
-const READY: u8 = 0x67;
-
-/// Number of the action that leaves the rinse before a beverage out.
-const SKIP: u8 = 9;
 
 /// Time in ms with valid mains before the machine starts.
 const MAINS_CHECK: u32 = 250;
@@ -84,36 +55,30 @@ const SAVING: Temperature = Temperature::from_degrees(50);
 /// Time in ms after a change of the accessory or the grounds container before
 /// the ready machine heats again.
 const SETTLING: u32 = 250;
-/// Time in ms in standby before the auxiliary supply turns off, and the longest
-/// one for the control board to start.
-const DROWSING: u32 = 10_000;
-/// Time in ms with the auxiliary supply before a program starts.
-const WAKING: u32 = 100;
+/// Time in ms with the auxiliary supply before a program starts, in which its
+/// sensors get steady.
+const WAKING: u32 = 120;
 /// Reading of a boiler, 48 °C, that is too cold to leave the first rinse out.
 const COLD: Reading = Reading::new(211);
 /// Shortest time in minutes until the machine turns itself off, and the time in
 /// ms after it in which a warm machine needs no rinse.
 const SHORT_REST: (u16, u32) = (14, 840_000);
-/// Error of a recipe that does not stop [`Action::StartChecked`]: it needs more
-/// water than the tank holds.
-const TOO_LARGE: u8 = 0x10;
 /// Beverage of the programs without one.
 const NO_BEVERAGE: Beverage = Beverage {
     code:   0,
+    drink:  0,
     recipe: Recipe {
         coffee:       Millilitres::ZERO,
-        aroma:        0,
         coffee_first: false,
         cups:         0,
         dose:         None,
         is_double:    false,
         is_fixed:     false,
+        is_to_go:     false,
         milk:         0,
         pre_rinse:    false,
         profile:      0,
-        size:         0,
         tea:          0,
-        to_go:        0,
         water:        Millilitres::ZERO,
     },
 };
@@ -141,21 +106,6 @@ enum Vessel {
     None,
 }
 
-/// Depth of the standby.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Sleep {
-    /// The control board works.
-    Awake,
-    /// The auxiliary supply is off.
-    Deep,
-    /// The auxiliary supply turns off soon.
-    Drowsy,
-    /// Tank or grounds container were taken out.
-    Open,
-    /// The control board starts, then this follows.
-    Waking(Wake),
-}
-
 /// Reason to leave standby.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Wake {
@@ -165,15 +115,13 @@ enum Wake {
     Rinse,
 }
 
-/// Settings that are reset.
+/// Progress of a reset.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Reset {
-    /// Those of the user, which the EEPROM has. Later changes do not matter.
+    /// The EEPROM has the settings of the factory. Later changes do not matter.
     Kept,
-    /// Those of the radio module.
-    Radio,
-    /// Those of the user.
-    User,
+    /// They wait for the EEPROM.
+    Open,
 }
 
 /// State of the machine.
@@ -182,12 +130,13 @@ enum Reset {
 enum State {
     /// Ready for a beverage.
     Ready(Ready),
-    /// Resets settings since this time.
+    /// Settings of the factory since this time.
     Reset(Reset, Millis),
     /// Runs a program.
     Running(Running),
-    /// Off since this time.
-    Standby(Sleep, Millis),
+    /// Off. With a reason to leave it the auxiliary supply is on since this
+    /// time.
+    Standby(Option<Wake>, Millis),
     /// Waits for valid mains, which it has had since this time.
     Start(Option<Millis>),
 }
@@ -209,10 +158,6 @@ enum Wish {
     On,
     /// Press of the power key.
     Power,
-    /// Leave the rinse out that a beverage asks for.
-    Skip,
-    /// Turn the auxiliary supply off.
-    Sleep,
     /// End the program.
     Stop,
 }
@@ -223,39 +168,31 @@ impl Wish {
         if is_key {
             return Self::Power;
         }
-        let Some(command) = received else { return Self::None };
-        match (command.action, command.code) {
-            // There is no menu of the service.
-            (_, SERVICE) => Self::None,
-            (Action::Confirm, STANDBY) => Self::Sleep,
-            (Action::More, _) => Self::More,
-            (Action::Confirm, _) => Self::Confirm,
-            (Action::Stop, _) => Self::Stop,
-            (Action::Learn | Action::Start | Action::StartChecked, SWITCH_ON) => Self::On,
-            (Action::Learn | Action::Start | Action::StartChecked, SWITCH_OFF) => Self::Off,
-            (Action::Learn | Action::Start | Action::StartChecked, _) => Self::Launch(command),
-            (Action::None, _) if command.number == SKIP => Self::Skip,
-            (Action::Check | Action::None, _) => Self::None,
+        match received {
+            None => Self::None,
+            Some(Command::Confirm) => Self::Confirm,
+            Some(Command::More) => Self::More,
+            Some(Command::Run(Function::SwitchOff)) => Self::Off,
+            Some(Command::Run(Function::SwitchOn)) => Self::On,
+            Some(Command::Stop) => Self::Stop,
+            Some(command @ (Command::Brew(_) | Command::Run(_))) => Self::Launch(command),
         }
     }
 
     /// Get the request to a running program.
     const fn request(self) -> Request {
         match self {
-            Self::None | Self::On => Request::None,
-            Self::Confirm | Self::Sleep => Request::Confirm,
-            Self::Launch(_) => Request::Restart,
+            Self::Confirm => Request::Confirm,
+            Self::Launch(_) | Self::None | Self::On => Request::None,
             Self::More => Request::More,
-            Self::Off => Request::Off,
-            Self::Power => Request::Key,
-            Self::Skip => Request::Skip,
+            Self::Off | Self::Power => Request::Off,
             Self::Stop => Request::Stop,
         }
     }
 }
 
 /// Programs of the machine. It turns measurements and commands into the demand
-/// for the actuators and the view for the control board.
+/// for the actuators and the view for the display board.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Session {
     /// Number of the acknowledgements.
@@ -284,6 +221,8 @@ pub struct Session {
     settings:     Settings,
     /// State of the machine.
     state:        State,
+    /// Auxiliary supply.
+    supply:       Auxiliaries,
     /// Fault that the user has not acknowledged.
     trouble:      Option<Fault>,
     /// Whether tank and grounds container were in place in the last step.
@@ -313,29 +252,25 @@ impl Session {
             State::Start(None) => State::Start(Some(now)),
             // A new machine asks for its first filling by itself.
             State::Start(Some(since)) if now.since(since) >= MAINS_CHECK && self.memory.is_new => self.fill(moment),
-            State::Start(Some(since)) if now.since(since) >= MAINS_CHECK => self.sleep(now, Sleep::Awake),
+            State::Start(Some(since)) if now.since(since) >= MAINS_CHECK => self.sleep(now),
             State::Ready(_) | State::Reset(_, _) | State::Running(_)
                 if moment.link == Link::Lost || self.panel.has_outage(now) =>
             {
-                self.sleep(now, Sleep::Awake)
+                self.sleep(now)
             },
             State::Reset(reset, since) => self.reset(moment, wish, reset, since),
             State::Ready(ready) => self.wait(moment, wish, ready),
-            State::Running(running)
-                if running.is_open_for_reset() && matches!(wish, Wish::Launch(command) if command.code == RESET) =>
-            {
-                self.restore_radio();
-                State::Reset(Reset::Radio, now)
-            },
             State::Running(mut running) => {
                 let exit = running.advance(moment, &mut self.memory);
                 if matches!(running.program(), Program::Cleaning | Program::SwitchOn) {
                     self.has_asked = is_cleaning(moment.observation.inputs.accessory);
                 }
-                self.poured = running.poured();
+                if matches!(running.program(), Program::Beverage(_)) {
+                    self.poured = running.poured();
+                }
                 exit.map_or(State::Running(running), |end| self.leave(moment, &running, end))
             },
-            State::Standby(sleep, since) => self.rest(moment, wish, sleep, since),
+            State::Standby(wake, since) => self.rest(moment, wish, wake, since),
             State::Start(_) => self.state,
         }
     }
@@ -380,6 +315,17 @@ impl Session {
             alarms.set(alarm, is_on);
         }
         alarms
+    }
+
+    /// Start a drink, `None` if its recipe makes nothing.
+    fn brew(&mut self, moment: &Moment<'_>, brew: Brew) -> Option<State> {
+        let Brew { code, drink, recipe } = brew;
+        let mut beverage = Beverage { code, drink, recipe };
+        beverage.recipe.pre_rinse = beverage.needs_rinse(self.memory.chamber.get());
+        let part = beverage.part(0)?;
+        self.memory.notice = None;
+        self.poured = Amounts::default();
+        Some(self.run(moment, Program::Beverage(0), start(part, self.memory.is_loaded), beverage))
     }
 
     /// Clean the milk circuit.
@@ -464,15 +410,6 @@ impl Session {
         }
     }
 
-    /// Take over a content of the grounds container that a request has changed
-    /// from the settings `known` to `new` ones.
-    #[inline]
-    pub const fn correct(&mut self, known: &Settings, new: &Settings) {
-        if new.grounds != known.grounds {
-            self.memory.grounds.correct(new.grounds);
-        }
-    }
-
     /// Get the demand. In an open machine only heater and valves work.
     fn demand(&self, moment: &Moment<'_>) -> Demand {
         let inputs = &moment.observation.inputs;
@@ -519,7 +456,7 @@ impl Session {
             return self.switch(moment, Purpose::SwitchOff);
         }
         self.owes_rinse = true;
-        self.sleep(moment.now, Sleep::Awake)
+        self.sleep(moment.now)
     }
 
     /// Start the descaling, or go on with one that was not finished.
@@ -527,21 +464,6 @@ impl Session {
         let is_low = moment.observation.inputs.is_water_low;
         let step = if self.memory.is_descaling { Descale::resumed(self.memory.bath, is_low) } else { Descale::Start };
         self.run(moment, Program::Descaling, Step::Descale(step), NO_BEVERAGE)
-    }
-
-    /// Go to a deeper standby with the time and the control board, or back when
-    /// the user opens and closes the machine.
-    const fn doze(&mut self, moment: &Moment<'_>, wish: Wish, sleep: Sleep, since: Millis) -> State {
-        let now = moment.now;
-        let is_opened = !moment.is_closed() && self.was_closed;
-        let is_refitted = moment.is_closed() && !self.was_closed;
-        match (sleep, wish) {
-            (Sleep::Deep | Sleep::Drowsy, _) if is_opened => State::Standby(Sleep::Open, now),
-            (Sleep::Open, _) if is_refitted || moment.is_idle => self.sleep(now, Sleep::Awake),
-            (Sleep::Awake, Wish::Sleep) => State::Standby(Sleep::Drowsy, now),
-            (Sleep::Drowsy, _) if now.since(since) >= DROWSING => State::Standby(Sleep::Deep, now),
-            _ => State::Standby(sleep, since),
-        }
     }
 
     /// Start the first filling.
@@ -584,38 +506,27 @@ impl Session {
         if moment.report.fault.is_some() {
             return None;
         }
-        self.poured = Amounts::default();
-        if self.memory.is_descaling && command.code != RESTORE {
+        if self.memory.is_descaling && command != Command::Run(Function::Restore) {
             // The solution must not get into a cup.
             return Some(self.descale(moment));
         }
-        match command.code {
-            RINSE => {
-                let step = Step::Flush(Flush::new(Purpose::Rinse));
-                Some(self.run(moment, Program::Rinse, step, NO_BEVERAGE))
+        let (program, step) = match command {
+            Command::Brew(brew) => return self.brew(moment, brew),
+            Command::Run(Function::Cleaning) if is_cleaning(moment.observation.inputs.accessory) => {
+                return Some(self.clean(moment));
             },
-            DESCALING => Some(self.descale(moment)),
-            EMPTYING => Some(self.run(moment, Program::Emptying, Step::Empty(Empty::START), NO_BEVERAGE)),
-            EXERCISE => Some(self.run(moment, Program::Exercise, Step::Exercise(Exercise::Home), NO_BEVERAGE)),
-            FILTER => Some(self.run(moment, Program::Filter, Step::Filter(Filter::Wash), NO_BEVERAGE)),
-            RESTORE => {
+            Command::Run(Function::Descaling) => return Some(self.descale(moment)),
+            Command::Run(Function::Emptying) => (Program::Emptying, Step::Empty(Empty::START)),
+            Command::Run(Function::Filter) => (Program::Filter, Step::Filter(Filter::Wash)),
+            Command::Run(Function::Removal) => (Program::Exercise, Step::Exercise(Exercise::Home)),
+            Command::Run(Function::Restore) => {
                 self.memory.ledger.restore()?;
-                Some(State::Reset(Reset::User, moment.now))
+                return Some(State::Reset(Reset::Open, moment.now));
             },
-            CLEANING if is_cleaning(moment.observation.inputs.accessory) => Some(self.clean(moment)),
-            code => {
-                let mut beverage = Beverage::new(code, command.recipe)?;
-                beverage.recipe.pre_rinse = beverage.needs_rinse(self.memory.chamber.get());
-                let part = beverage.part(0)?;
-                let is_permitted = command.action != Action::StartChecked || command.errors & !TOO_LARGE == 0;
-                let program =
-                    Program::Beverage(Course { index: 0, is_learning: command.action == Action::Learn });
-                is_permitted.then(|| {
-                    self.memory.notice = None;
-                    self.run(moment, program, start(part, self.memory.is_loaded), beverage)
-                })
-            },
-        }
+            Command::Run(Function::Rinse) => (Program::Rinse, Step::Flush(Flush::new(Purpose::Rinse))),
+            Command::Confirm | Command::More | Command::Run(_) | Command::Stop => return None,
+        };
+        Some(self.run(moment, program, step, NO_BEVERAGE))
     }
 
     /// Get the state after the end of a program.
@@ -624,10 +535,10 @@ impl Session {
         let origin = self.origin.take();
         let is_leaving = running.turns_off() || origin.is_some_and(|before| before.turns_off());
         match exit {
-            // The rinse follows when the control board is back.
+            // The rinse follows when the display board is back.
             Exit::Left if running.is_leaving() => {
                 self.owes_rinse = true;
-                self.sleep(moment.now, Sleep::Awake)
+                self.sleep(moment.now)
             },
             Exit::Done | Exit::Left => {
                 if let Program::Repair(trouble) = program {
@@ -671,7 +582,7 @@ impl Session {
                         // No beverage may follow with solution in the circuit
                         // or without water.
                         if is_leaving || self.memory.is_descaling || program.leaves_off() {
-                            return self.sleep(moment.now, Sleep::Awake);
+                            return self.sleep(moment.now);
                         }
                         return self.ready(moment, false);
                     },
@@ -692,7 +603,7 @@ impl Session {
                 if is_waiting { self.switch(moment, Purpose::SwitchOff) } else { self.depart(moment) }
             },
             Exit::On => self.turn_on(moment),
-            Exit::Standby => self.sleep(moment.now, Sleep::Awake),
+            Exit::Standby => self.sleep(moment.now),
         }
     }
 
@@ -736,6 +647,7 @@ impl Session {
             rested:       None,
             settings:     *settings,
             state:        State::Start(None),
+            supply:       Auxiliaries::default(),
             trouble:      None,
             was_closed:   true,
         }
@@ -746,7 +658,7 @@ impl Session {
     fn ready(&mut self, moment: &Moment<'_>, has_asked: bool) -> State {
         if self.memory.is_new {
             // The boiler has no water.
-            return self.sleep(moment.now, Sleep::Awake);
+            return self.sleep(moment.now);
         }
         let memory = &mut self.memory;
         let inputs = &moment.observation.inputs;
@@ -770,56 +682,38 @@ impl Session {
     fn reset(&mut self, moment: &Moment<'_>, wish: Wish, reset: Reset, since: Millis) -> State {
         let now = moment.now;
         match (reset, wish) {
-            (Reset::Radio, Wish::Off | Wish::On | Wish::Power) => self.sleep(now, Sleep::Awake),
-            (Reset::Kept | Reset::User, Wish::Off | Wish::Power) => self.depart(moment),
-            (Reset::Kept | Reset::User, _) if moment.is_idle && !moment.is_closed() => self.depart(moment),
-            (Reset::Kept | Reset::User, Wish::Stop) | (Reset::Kept, Wish::Confirm) => self.ready(moment, true),
-            (Reset::User, Wish::Confirm) if Self::is_written(moment, since) => self.ready(moment, true),
-            (Reset::User, _) if Self::is_written(moment, since) => State::Reset(Reset::Kept, since),
-            (Reset::User, _) if now.since(since) >= STORING => self.sleep(now, Sleep::Awake),
+            (_, Wish::Off | Wish::Power) => self.depart(moment),
+            _ if moment.is_idle && !moment.is_closed() => self.depart(moment),
+            (_, Wish::Stop) | (Reset::Kept, Wish::Confirm) => self.ready(moment, true),
+            (Reset::Open, Wish::Confirm) if Self::is_written(moment, since) => self.ready(moment, true),
+            (Reset::Open, _) if Self::is_written(moment, since) => State::Reset(Reset::Kept, since),
+            (Reset::Open, _) if now.since(since) >= STORING => self.sleep(now),
             _ => State::Reset(reset, since),
         }
     }
 
-    /// Stay in standby, or leave it.
-    fn rest(&mut self, moment: &Moment<'_>, wish: Wish, sleep: Sleep, since: Millis) -> State {
+    /// Stay in standby, or leave it for the user or for a rinse that was put
+    /// off. Both need the auxiliary supply first.
+    fn rest(&mut self, moment: &Moment<'_>, wish: Wish, wake: Option<Wake>, since: Millis) -> State {
         let now = moment.now;
-        let age = now.since(since);
-        let is_alive = moment.link == Link::Alive;
-        let is_closed = moment.is_closed();
-        let is_refitted = is_closed && !self.was_closed;
-        self.memory.was_opened |= !moment.observation.inputs.tank;
-        let has_vessel =
-            !matches!(moment.observation.inputs.accessory, Accessory::None | Accessory::Spout | Accessory::Unknown);
-        // The code may be wrong without the auxiliary supply.
-        self.memory.has_milk &= has_vessel || matches!(sleep, Sleep::Deep);
-        match (sleep, wish) {
-            (Sleep::Open, Wish::Power) => self.sleep(now, Sleep::Awake),
-            (Sleep::Deep, Wish::On | Wish::Power) => State::Standby(Sleep::Waking(Wake::On), now),
-            (Sleep::Waking(Wake::Rinse), Wish::On | Wish::Power) => State::Standby(Sleep::Waking(Wake::On), since),
-            (Sleep::Waking(_), _) if age >= DROWSING => self.sleep(now, Sleep::Awake),
-            (Sleep::Waking(Wake::On), _) if is_alive && age >= WAKING => {
+        let inputs = &moment.observation.inputs;
+        self.memory.was_opened |= !inputs.tank;
+        self.memory.has_milk &= !matches!(inputs.accessory, Accessory::None | Accessory::Spout | Accessory::Unknown);
+        if moment.link != Link::Alive {
+            return State::Standby(None, now);
+        }
+        let is_settled = now.since(since) >= WAKING;
+        match (wake, wish) {
+            (None, Wish::On | Wish::Power) => State::Standby(Some(Wake::On), now),
+            (None, _) if self.owes_rinse && moment.is_closed() => State::Standby(Some(Wake::Rinse), now),
+            (Some(Wake::Rinse), Wish::On | Wish::Power) => State::Standby(Some(Wake::On), since),
+            (Some(Wake::Rinse), _) if !moment.is_closed() => self.sleep(now),
+            (Some(Wake::Rinse), _) if is_settled => self.switch(moment, Purpose::SwitchOff),
+            (Some(Wake::On), _) if is_settled => {
                 self.owes_rinse = false;
                 self.turn_on(moment)
             },
-            (Sleep::Waking(Wake::Rinse), _) if !is_closed => self.sleep(now, Sleep::Awake),
-            (Sleep::Waking(Wake::Rinse), _) if is_alive && age >= WAKING => self.switch(moment, Purpose::SwitchOff),
-            (Sleep::Awake | Sleep::Drowsy | Sleep::Open, Wish::On | Wish::Power) if is_alive => {
-                self.owes_rinse = false;
-                self.turn_on(moment)
-            },
-            (Sleep::Awake | Sleep::Drowsy | Sleep::Open, Wish::Launch(command)) if command.code == RESET => {
-                self.restore_radio();
-                State::Reset(Reset::Radio, now)
-            },
-            (Sleep::Deep | Sleep::Drowsy | Sleep::Open, _) if is_refitted && self.owes_rinse => {
-                State::Standby(Sleep::Waking(Wake::Rinse), now)
-            },
-            // What was taken out before this moment counts now.
-            (Sleep::Awake, Wish::Sleep) if self.owes_rinse && is_closed => {
-                State::Standby(Sleep::Waking(Wake::Rinse), now)
-            },
-            _ => self.doze(moment, wish, sleep, since),
+            _ => State::Standby(wake, since),
         }
     }
 
@@ -833,15 +727,6 @@ impl Session {
     fn rest_warm(&mut self, now: Millis) {
         let (shortest, time) = SHORT_REST;
         self.rested = (self.settings.auto_off <= shortest).then(|| now.after(time));
-    }
-
-    /// Reset the settings of the radio module.
-    fn restore_radio(&mut self) {
-        let ledger = &mut self.memory.ledger;
-        if self.memory.is_new {
-            ledger.push(Record::ClearBits(parameter::VARIANT, 0x3F));
-        }
-        ledger.set(parameter::RADIO, 0);
     }
 
     /// Go on with the program that `trouble` has interrupted. `exit` tells
@@ -866,13 +751,13 @@ impl Session {
             (Program::Rinse, Trouble::Missing) if is_done && !is_leaving => {
                 return self.run(moment, Program::Rinse, Step::Flush(Flush::new(Purpose::Rinse)), NO_BEVERAGE);
             },
-            (Program::SwitchOff, _) | (_, Trouble::Missing) => return self.sleep(moment.now, Sleep::Awake),
+            (Program::SwitchOff, _) | (_, Trouble::Missing) => return self.sleep(moment.now),
             _ => {},
         }
         match before.resume(moment.now, &mut self.memory) {
             Some(running) => State::Running(running),
             None if is_leaving && is_done => self.depart(moment),
-            None if is_leaving => self.sleep(moment.now, Sleep::Awake),
+            None if is_leaving => self.sleep(moment.now),
             None => self.ready(moment, false),
         }
     }
@@ -883,17 +768,23 @@ impl Session {
         State::Running(Running::new(moment.now, program, step, context, &mut self.memory))
     }
 
+    /// Get the running program.
+    #[cfg(test)]
+    pub(crate) const fn running(&self) -> Option<Running> {
+        if let State::Running(running) = self.state { Some(running) } else { None }
+    }
+
     /// Current settings of the simple test machine.
     #[cfg(test)]
     pub(crate) const fn settings(&self) -> Settings { self.settings }
 
     /// Get the state of a machine in standby.
-    const fn sleep(&mut self, now: Millis, sleep: Sleep) -> State {
+    const fn sleep(&mut self, now: Millis) -> State {
         if matches!(self.memory.due, Due::Never) {
             // The rinse is left out only if the machine stays on.
             self.memory.due = Due::Usual;
         }
-        State::Standby(sleep, now)
+        State::Standby(None, now)
     }
 
     /// Advance to `now` with new measurements. Call it every 10 ms and for each
@@ -909,23 +800,8 @@ impl Session {
         self.clearing = self.clearing.filter(|&since| report.fault.is_some() && now.since(since) < CLEARING);
         let fault = report.fault.filter(|known| self.clearing.is_none() || known.is_permanent());
         self.trouble = fault.or(self.trouble);
-        let request = match self.state {
-            // The original takes this command for a new start.
-            State::Running(running)
-                if wish == Wish::Off && matches!(running.program(), Program::Descaling | Program::Emptying) =>
-            {
-                Request::Restart
-            },
-            State::Running(running) if matches!(wish, Wish::Launch(command) if is_foreign(running.program(), command.code)) => {
-                Request::None
-            },
-            State::Ready(_) | State::Reset(_, _) | State::Running(_) | State::Standby(_, _) | State::Start(_) => {
-                wish.request()
-            },
-        };
         let moment = Moment {
             fault,
-            has_command: events.command.is_some(),
             is_idle: self.panel.is_idle(now),
             is_storable: matches!(self.settings.storage, Storage::Pending | Storage::Stored),
             is_stored: storage::stored(self),
@@ -933,7 +809,7 @@ impl Session {
             now,
             observation,
             report,
-            request,
+            request: wish.request(),
         };
         self.warm(&moment);
         self.state = self.advance(&moment, wish);
@@ -948,19 +824,19 @@ impl Session {
             // The time without a user counts only while the machine waits.
             self.panel.touch(now);
         }
+        // A change on its way to the EEPROM is a reason, too.
+        let is_needed = !matches!(self.state, State::Standby(None, _))
+            || !self.memory.ledger.is_empty()
+            || self.settings.storage == Storage::Pending;
+        self.supply.update(now, observation, is_needed);
         let view = self.view(&moment);
         (self.demand(&moment), view)
     }
 
-    /// Whether the control board needs the auxiliary supply.
+    /// Get the auxiliary supply that the machine needs.
     #[inline]
     #[must_use = "the state is only read"]
-    pub const fn supply(&self) -> bool {
-        match self.state {
-            State::Standby(sleep, _) => !matches!(sleep, Sleep::Deep),
-            State::Ready(_) | State::Reset(_, _) | State::Running(_) | State::Start(_) => true,
-        }
-    }
+    pub const fn supply(&self) -> Auxiliary { self.supply.state() }
 
     /// Start the program that turns the machine on or off.
     fn switch(&mut self, moment: &Moment<'_>, purpose: Purpose) -> State {
@@ -1004,7 +880,7 @@ impl Session {
         state
     }
 
-    /// Get the view for the control board.
+    /// Get the view for the display board.
     #[inline(never)]
     fn view(&self, moment: &Moment<'_>) -> View {
         let now = moment.now;
@@ -1022,41 +898,26 @@ impl Session {
             ..View::default()
         };
         match self.state {
-            State::Ready(_) => {
-                view.function = READY;
-                view.state = 7;
-            },
+            State::Ready(_) => view.function = Function::Ready,
             State::Running(running) => {
-                let beverage = running.beverage();
-                let program = running.program();
-                let Codes { step, sub } = running.codes();
                 view.function = running.function();
+                view.drink = if view.function == Function::Drink { running.beverage().drink } else { 0 };
                 view.progress = running.percent(now);
-                view.state = program.state(beverage);
-                view.question = running.question();
-                view.step = step;
-                view.sub_state = sub;
+                view.question = running.question(moment.is_closed());
+                view.step = running.shown();
             },
             State::Reset(reset, since) => {
-                view.function = if reset == Reset::Radio { RESET } else { RESTORE };
-                if reset != Reset::Radio {
-                    let is_done = reset == Reset::Kept || Self::is_written(moment, since);
-                    view.question = is_done.then_some(Question::Confirm);
-                    view.progress = if is_done { 100 } else { 0 };
-                    view.state = 0x32;
-                    view.step = if is_done { Codes::WAITING } else { 1 };
-                    view.sub_state = is_done.into();
-                }
+                let is_done = reset == Reset::Kept || Self::is_written(moment, since);
+                view.function = Function::Restore;
+                view.question = is_done.then_some(Question::Done);
+                view.progress = if is_done { 100 } else { 0 };
+                view.step = if is_done { Shown::Wait } else { Shown::Store };
             },
-            State::Standby(sleep, since) => {
-                view.function = STANDBY;
-                let is_settled = now.since(since) > 0;
-                (view.step, view.progress, view.sub_state) = match sleep {
-                    Sleep::Awake if is_settled => (Codes::WAITING, 0, 5),
-                    Sleep::Awake | Sleep::Waking(_) => (0, 0, 0),
-                    Sleep::Deep => (0x0A, 100, 2),
-                    Sleep::Drowsy => (0x0A, 50, 1),
-                    Sleep::Open => (0, 100, 4),
+            State::Standby(wake, _) => {
+                view.function = match wake {
+                    None => Function::Standby,
+                    Some(Wake::On) => Function::SwitchOn,
+                    Some(Wake::Rinse) => Function::SwitchOff,
                 };
             },
             State::Start(_) => {},
@@ -1167,11 +1028,9 @@ impl Session {
     pub fn watch(&mut self, now: Millis, observation: &Observation, report: &Report, events: Events) -> (Demand, View) {
         let link = Link::new(now, events.heard);
         self.panel.update(now, observation, &events, events.is_user_active && link == Link::Alive);
-        let wish = if Wish::new(false, events.command) == Wish::Sleep { Wish::Sleep } else { Wish::None };
         self.trouble = report.fault.or(self.trouble);
         let moment = Moment {
             fault: report.fault,
-            has_command: false,
             is_idle: self.panel.is_idle(now),
             is_storable: true,
             is_stored: true,
@@ -1182,13 +1041,14 @@ impl Session {
             request: Request::None,
         };
         self.state = match self.state {
-            State::Standby(sleep, since) => self.doze(&moment, wish, sleep, since),
+            State::Standby(_, _) => self.state,
             State::Start(_) if observation.mains.half_wave.is_none() => State::Start(None),
             State::Start(None) => State::Start(Some(now)),
             State::Start(Some(since)) if now.since(since) < MAINS_CHECK => self.state,
-            State::Ready(_) | State::Reset(_, _) | State::Running(_) | State::Start(_) => self.sleep(now, Sleep::Awake),
+            State::Ready(_) | State::Reset(_, _) | State::Running(_) | State::Start(_) => self.sleep(now),
         };
-        self.was_closed = moment.is_closed();
+        // Such a build measures all the time.
+        self.supply.update(now, observation, true);
         (Demand::default(), self.view(&moment))
     }
 }
@@ -1196,22 +1056,4 @@ impl Session {
 impl Ready {
     /// Whether the last change of the fittings is long enough ago.
     fn is_settled(&self, now: Millis) -> bool { self.touched.is_none_or(|since| now.since(since) >= SETTLING) }
-}
-
-/// Whether `code` starts another program than the descaling or the emptying
-/// that runs. It must not begin anew then.
-const fn is_foreign(program: Program, code: u8) -> bool {
-    match program {
-        Program::Descaling => code != DESCALING,
-        Program::Emptying => code != EMPTYING,
-        Program::Beverage(_)
-        | Program::Cleaning
-        | Program::Exercise
-        | Program::Filling
-        | Program::Filter
-        | Program::Repair(_)
-        | Program::Rinse
-        | Program::SwitchOff
-        | Program::SwitchOn => false,
-    }
 }

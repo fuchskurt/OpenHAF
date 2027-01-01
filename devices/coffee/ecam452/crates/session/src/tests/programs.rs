@@ -3,14 +3,14 @@
 use super::{BREW_PATH, Machine, OUTLET_PATH, espresso, is_off};
 use alloc::{format, vec, vec::Vec};
 use ecam_model::{
-    command::{Action, Command, Recipe},
+    command::{Command, Recipe},
     demand::{Amount, Demand, Grind, Heat, Pattern, Stroke, Valves},
     observation::Accessory,
     record::{Parameter, Record},
     settings::{Settings, Strokes},
     thermistor::Reading,
     units::{Millilitres, Temperature},
-    view::{Alarm, Chamber, Warmth},
+    view::{Alarm, Chamber, Function, Question, Step as Shown, Warmth},
 };
 
 /// Movement to the home switch.
@@ -52,12 +52,12 @@ fn deeds(machine: &mut Machine) -> Vec<Deed> {
             list.extend(current);
         }
         before = current;
-        if matches!(machine.view.function, 0x67 | 0x69) {
+        if machine.is_idle() {
             return list;
         }
         machine.step(None);
     }
-    assert!(matches!(machine.view.function, 0x67 | 0x69), "the program does not end: {:?}", machine.session);
+    assert!(machine.is_idle(), "the program does not end: {:?}", machine.session);
     list
 }
 
@@ -68,8 +68,8 @@ fn brew(pattern: Pattern, volume: u16) -> Deed {
 
 /// Run a beverage with `code`. Returns the deeds.
 fn serve(machine: &mut Machine, code: u8, recipe: Recipe) -> Vec<Deed> {
-    machine.send(Action::Start, code, Some(recipe));
-    assert_eq!(machine.view.function, code, "the beverage starts");
+    machine.start(code, Some(recipe));
+    assert_eq!(machine.code(), code, "the beverage starts");
     deeds(machine)
 }
 
@@ -77,11 +77,10 @@ fn serve(machine: &mut Machine, code: u8, recipe: Recipe) -> Vec<Deed> {
 fn the_machine_starts_into_standby() {
     let mut machine = Machine::new(&Settings::default());
     machine.step(None);
-    assert_eq!((machine.view.function, machine.view.step), (0, 0), "starting");
-    machine.run_until("standby", |seen| seen.view.function == 0x69);
-    assert_eq!(machine.view.step, 0, "standby begins");
+    assert_eq!(machine.view.function, Function::Start, "starting");
+    machine.run_until("standby", |seen| seen.view.function == Function::Standby);
     machine.idle(1_000);
-    assert_eq!((machine.view.step, machine.view.sub_state), (3, 5), "standby");
+    assert_eq!((machine.view.step, machine.view.question), (Shown::None, None), "nothing runs");
     assert!(machine.view.alarms.contains(Alarm::Usual), "the usual level");
     assert!(is_off(&machine.demand), "no loads");
 }
@@ -90,12 +89,12 @@ fn the_machine_starts_into_standby() {
 fn a_cold_machine_rinses_after_switching_on() {
     let mut machine = Machine::new(&Settings::default());
     machine.idle(1_000);
-    machine.send(Action::Start, 0x6A, None);
-    assert_eq!((machine.view.function, machine.view.step, machine.view.state), (0x6A, 0x0A, 1), "switching on");
+    machine.start(0x6A, None);
+    assert_eq!(machine.view.function, Function::SwitchOn, "switching on");
     let closed = Deed::Pump(Pattern::Fill, Amount::Volume(Millilitres::new(71)), Valves::default());
     let expected = vec![HOME, MEASURE, closed, brew(Pattern::Fill, 71), HOME];
     assert_eq!(deeds(&mut machine), expected, "a rinse, whose first water finds the valve closed");
-    assert_eq!((machine.view.function, machine.view.state), (0x67, 7), "ready");
+    assert_eq!(machine.view.function, Function::Ready, "ready");
     machine.step(None);
     assert_eq!(machine.demand.heat, Heat::Hold(Reading::at(Temperature::from_degrees(90))), "it stays warm");
 }
@@ -121,7 +120,7 @@ fn coffee_from_before_a_power_cut_is_ejected_before_the_rinse() {
         machine.leftover = leftover;
         let mut before = Some(MEASURE);
         list.extend([HOME, MEASURE]);
-        while machine.view.function != 0x67 {
+        while machine.view.function != Function::Ready {
             machine.step(None);
             let current = deed(&machine.demand);
             if current != before {
@@ -144,7 +143,7 @@ fn a_hot_machine_does_not_rinse() {
     assert_eq!(deeds(&mut machine), vec![HOME, MEASURE, HOME], "only the empty stroke");
     for (is_out, expected) in [(false, vec![HOME]), (true, vec![HOME, MEASURE, HOME])] {
         machine.press_key();
-        machine.run_until("standby", |seen| seen.view.function == 0x69);
+        machine.run_until("standby", |seen| seen.view.function == Function::Standby);
         machine.set_closed(!is_out);
         machine.idle(100);
         machine.set_closed(true);
@@ -163,8 +162,8 @@ fn a_warm_machine_needs_no_rinse_soon_after_it_turned_itself_off() {
         let mut machine = Machine::new(&Settings { auto_off, ..Settings::default() });
         machine.idle(1_000);
         machine.press_key();
-        machine.run_until("ready", |seen| seen.view.function == 0x67);
-        machine.run_until("standby", |seen| seen.view.function == 0x69);
+        machine.run_until("ready", |seen| seen.view.function == Function::Ready);
+        machine.run_until("standby", |seen| seen.view.function == Function::Standby);
         machine.idle(pause);
         machine.set_boiler(Reading::at(Temperature::from_degrees(60)));
         machine.press_key();
@@ -181,7 +180,7 @@ fn a_warm_machine_needs_no_rinse_soon_after_the_user_turned_it_off() {
         serve(&mut machine, 0x02, espresso());
         machine.observation.inputs.is_water_low = !has_water;
         machine.press_key();
-        machine.run_until("standby", |seen| seen.view.function == 0x69);
+        machine.run_until("standby", |seen| seen.view.function == Function::Standby);
         machine.observation.inputs.is_water_low = false;
         machine.idle(pause);
         machine.set_boiler(Reading::at(Temperature::from_degrees(60)));
@@ -216,13 +215,13 @@ fn a_brew_unit_that_has_cooled_gets_hotter_water() {
     machine.idle(400_000);
     assert_eq!(machine.session.warmth().0, Warmth::Hot, "for some minutes");
     machine.idle(700_000);
-    assert_eq!((machine.view.function, machine.session.warmth().0), (0x67, Warmth::Warm), "not for ever");
+    assert_eq!((machine.view.function, machine.session.warmth().0), (Function::Ready, Warmth::Warm), "not for ever");
     machine.press_key();
-    machine.run_until("standby", |seen| seen.view.function == 0x69);
+    machine.run_until("standby", |seen| seen.view.function == Function::Standby);
     // The warm rinse counts for some time.
     machine.idle(200_000);
     machine.press_key();
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
     assert_eq!(machine.session.warmth().0, Warmth::Warm, "a hot boiler alone does not warm it");
 }
 
@@ -239,7 +238,7 @@ fn a_saving_machine_is_cooler() {
     let mut machine = Machine::new(&Settings { is_saving: true, ..Settings::default() });
     machine.idle(1_000);
     machine.press_key();
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
     machine.step(None);
     assert_eq!(machine.demand.heat, Heat::Hold(Reading::at(Temperature::from_degrees(50))), "saving");
     machine.fit(Accessory::HotMilk);
@@ -261,7 +260,7 @@ fn a_coffee_has_all_steps() {
 #[test]
 fn ground_coffee_is_not_ground_again() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(Recipe { dose: None, ..espresso() }));
+    machine.start(0x02, Some(Recipe { dose: None, ..espresso() }));
     machine.run_until("the brew unit is home", |seen| deed(&seen.demand) == Some(PRESS));
     machine.loaded = 40;
     let rest = deeds(&mut machine);
@@ -272,14 +271,14 @@ fn ground_coffee_is_not_ground_again() {
 #[test]
 fn the_second_cup_of_ground_coffee_waits_for_it() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(Recipe { cups: 2, dose: None, ..espresso() }));
+    machine.start(0x02, Some(Recipe { cups: 2, dose: None, ..espresso() }));
     machine.run_until("the brew unit presses", |seen| deed(&seen.demand) == Some(PRESS));
     machine.loaded = 40;
-    machine.run_until("the machine waits", |seen| seen.view.step == 6);
+    machine.run_until("the machine waits", |seen| seen.view.question == Some(Question::Coffee));
     machine.idle(5_000);
     assert!(is_off(&machine.demand), "it waits");
     assert!(!machine.view.alarms.contains(Alarm::Waiting), "beans are not missing");
-    machine.send(Action::Confirm, 0x02, None);
+    machine.send(Command::Confirm);
     assert_eq!(deed(&machine.demand), Some(HOME), "it goes on");
 }
 
@@ -304,21 +303,17 @@ fn special_coffees_have_their_own_pump_patterns() {
 fn a_cold_brew_leaves_the_boiler_off() {
     let mut machine = Machine::ready();
     for _ in 0_u8..2 {
-        machine.send(Action::Start, 0x6D, None);
+        machine.start(0x6D, None);
         deeds(&mut machine);
     }
-    machine.send(Action::Start, 0x36, Some(Recipe { pre_rinse: true, ..espresso() }));
-    assert_eq!((machine.view.step, machine.view.state), (5, 0x1C), "it asks for a cup");
+    machine.start(0x36, Some(Recipe { pre_rinse: true, ..espresso() }));
+    assert_eq!(machine.view.question, Some(Question::PlaceCup), "it asks for a cup");
     let mut answers = 0_u8;
-    while machine.view.function == 0x36 {
+    while machine.view.function == Function::Drink {
         assert_eq!(machine.demand.heat, Heat::Off, "no heat");
         assert_eq!(machine.demand.valves, Valves::default(), "no way through the boiler");
-        if matches!(machine.view.step, 5 | 7) {
-            answers = answers.strict_add(1);
-            machine.send(Action::Confirm, 0x36, None);
-        } else {
-            machine.step(None);
-        }
+        answers = answers.strict_add(machine.is_asking().into());
+        machine.answer();
     }
     assert_eq!(answers, 2, "an empty cup, and its removal");
 }
@@ -341,11 +336,11 @@ fn the_parts_have_the_order_of_the_recipe() {
 fn a_long_coffee_gets_its_water_through_the_brew_unit() {
     let mut machine = Machine::ready();
     let recipe = Recipe { water: Millilitres::new(110), ..espresso() };
-    machine.send(Action::Start, 0x29, Some(recipe));
+    machine.start(0x29, Some(recipe));
     machine.run_until("the water", |seen| {
         deed(&seen.demand) == Some(brew(Pattern::Fill, 110)) && seen.view.water > Millilitres::ZERO
     });
-    assert_eq!((machine.view.step, machine.view.sub_state), (0x0B, 0x7F), "numbers of this beverage");
+    assert_eq!(machine.view.step, Shown::Water, "the water of the cup");
     assert_eq!(deeds(&mut machine).last(), Some(&HOME), "and goes home");
 }
 
@@ -371,22 +366,16 @@ fn a_coffee_before_milk_is_brewed_without_the_container() {
 fn a_beverage_asks_for_a_rinse_only_if_the_brew_unit_needs_it() {
     let recipe = Recipe { pre_rinse: true, ..espresso() };
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(recipe));
-    assert_eq!(machine.view.step, 9, "a warm one needs none");
+    machine.start(0x02, Some(recipe));
+    assert_eq!(machine.view.step, Shown::Move, "a warm one needs none");
     deeds(&mut machine);
     serve(&mut machine, 0x32, espresso());
-    for action in [9, 4] {
-        machine.send(Action::Start, 0x02, Some(recipe));
-        assert_eq!((machine.view.step, machine.view.chamber), (5, Chamber::Cold), "a cold one asks");
-        machine.step(Some(Command { code: 0x02, number: action, action: answer(action), ..Command::default() }));
-        assert_eq!(machine.view.step, if action == 9 { 9 } else { 0x0D }, "action {action}");
-        machine.send(Action::Stop, 0x02, None);
-        machine.run_until("ready", |seen| seen.view.function == 0x67);
-    }
+    machine.start(0x02, Some(recipe));
+    let asked = (machine.view.question, machine.view.chamber);
+    assert_eq!(asked, (Some(Question::PlaceCup), Chamber::Cold), "a cold one asks");
+    machine.send(Command::Confirm);
+    machine.run_until("the rinse", |seen| seen.view.step == Shown::Rinse);
 }
-
-/// Get the action with `number`.
-const fn answer(number: u8) -> Action { if number == 4 { Action::Confirm } else { Action::None } }
 
 #[test]
 fn tea_water_has_its_own_temperatures() {
@@ -394,7 +383,7 @@ fn tea_water_has_its_own_temperatures() {
         let mut machine = Machine::ready();
         machine.fit(Accessory::Spout);
         let recipe = Recipe { tea, water: Millilitres::new(200), ..Recipe::default() };
-        machine.send(Action::Start, 0x2B, Some(recipe));
+        machine.start(0x2B, Some(recipe));
         assert_eq!(machine.demand.heat, Heat::HeatUp(Reading::at(Temperature::from_degrees(degrees))), "profile {tea}");
     }
 }
@@ -404,7 +393,7 @@ fn cold_foam_is_cooler() {
     for (accessory, degrees) in [(Accessory::HotMilk, 145), (Accessory::ColdMilk, 135)] {
         let mut machine = Machine::ready();
         machine.fit(accessory);
-        machine.send(Action::Start, 0x0F, Some(Recipe { milk: 200, ..Recipe::default() }));
+        machine.start(0x0F, Some(Recipe { milk: 200, ..Recipe::default() }));
         let heat_up = Heat::SteamUp(Reading::at(Temperature::from_degrees(145)));
         assert_eq!(machine.demand.heat, heat_up, "{accessory:?}: the first water cools the boiler");
         machine.run_until("the steam", |seen| matches!(seen.demand.heat, Heat::Steam(_)));
@@ -425,19 +414,16 @@ fn each_milk_program_has_its_accessory() {
         Accessory::ColdMilk,
         Accessory::ColdMilkCleaning,
     ];
-    for (code, fitting) in [
-        (0x26, vec![Accessory::Spout]),
-        (0x27, vec![Accessory::HotMilkCleaning, Accessory::ColdMilkCleaning]),
-        (0x0F, vec![Accessory::HotMilk, Accessory::ColdMilk]),
-    ] {
+    for (code, fitting) in
+        [(0x13, vec![Accessory::HotMilk, Accessory::ColdMilk]), (0x0F, vec![Accessory::HotMilk, Accessory::ColdMilk])]
+    {
         for accessory in all {
             let mut machine = Machine::ready();
             machine.idle(100);
             machine.fit(accessory);
             let is_steaming = !serve(&mut machine, code, recipe).is_empty();
             assert_eq!(is_steaming, fitting.contains(&accessory), "{code:#04X} with {accessory:?}");
-            let is_dirty = is_steaming && code == 0x0F;
-            assert_eq!(machine.view.alarms.contains(Alarm::MilkDirty), is_dirty, "{code:#04X} with {accessory:?}");
+            assert_eq!(machine.view.alarms.contains(Alarm::MilkDirty), is_steaming, "{code:#04X} with {accessory:?}");
         }
     }
 }
@@ -445,8 +431,8 @@ fn each_milk_program_has_its_accessory() {
 #[test]
 fn a_rinse_goes_through_the_empty_brew_unit() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x6D, None);
-    assert_eq!((machine.view.function, machine.view.step, machine.view.state), (0x6D, 0x0A, 8), "a rinse");
+    machine.start(0x6D, None);
+    assert_eq!(machine.view.function, Function::Rinse, "a rinse");
     assert_eq!(deeds(&mut machine), vec![HOME, MEASURE, brew(Pattern::Fill, 70), HOME], "70 ml");
 }
 
@@ -454,7 +440,7 @@ fn a_rinse_goes_through_the_empty_brew_unit() {
 fn coffee_in_the_brew_unit_is_ejected_before_a_rinse() {
     let mut machine = Machine::ready();
     machine.loaded = 44;
-    machine.send(Action::Start, 0x6D, None);
+    machine.start(0x6D, None);
     machine.run_until("home", |seen| deed(&seen.demand) == Some(MEASURE));
     machine.loaded = 44;
     assert_eq!(deeds(&mut machine), vec![MEASURE, HOME, MEASURE, brew(Pattern::Fill, 70), HOME], "a second try");
@@ -463,7 +449,7 @@ fn coffee_in_the_brew_unit_is_ejected_before_a_rinse() {
 #[test]
 fn a_jammed_brew_unit_gets_no_water() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x6D, None);
+    machine.start(0x6D, None);
     machine.run_until("home", |seen| deed(&seen.demand) == Some(MEASURE));
     machine.loaded = 90;
     assert_eq!(deeds(&mut machine), vec![MEASURE, HOME], "given up");
@@ -474,19 +460,19 @@ fn a_jammed_brew_unit_gets_no_water() {
 fn cleaning_needs_a_container_in_the_cleaning_position() {
     let mut machine = Machine::ready();
     machine.idle(100);
-    machine.send(Action::Start, 0x6E, None);
-    assert_eq!(machine.view.function, 0x67, "refused");
+    machine.start(0x6E, None);
+    assert_eq!(machine.view.function, Function::Ready, "refused");
     machine.fit(Accessory::HotMilkCleaning);
     machine.idle(300);
-    assert_eq!((machine.view.function, machine.view.step), (0x6E, 3), "it asks");
+    assert_eq!((machine.code(), machine.view.question), (0x6E, Some(Question::Confirm)), "it asks");
     machine.idle(5_000);
     let expected = Demand { heat: Heat::Hold(Reading::at(Temperature::from_degrees(90))), ..Demand::default() };
     assert_eq!(machine.demand, expected, "only the boiler gets ready");
-    machine.send(Action::Confirm, 0x6E, None);
+    machine.send(Command::Confirm);
     let washing = Deed::Pump(Pattern::Clean, Amount::Time(8_500), OUTLET_PATH);
     assert_eq!(deeds(&mut machine), vec![washing], "cleaned");
     machine.idle(5_000);
-    assert_eq!(machine.view.function, 0x67, "once is enough");
+    assert_eq!(machine.view.function, Function::Ready, "once is enough");
 }
 
 #[test]
@@ -498,15 +484,15 @@ fn a_container_that_is_turned_after_the_milk_is_cleaned_at_once() {
         machine.observation.inputs.is_water_low = is_water_low;
         machine.fit(Accessory::HotMilkCleaning);
         machine.idle(300);
-        assert_eq!(machine.view.function, if is_water_low { 0x67 } else { 0x6E }, "enough water: {}", !is_water_low);
-        assert_ne!(machine.view.step, 3, "no question");
+        assert_eq!(machine.code(), if is_water_low { 0x67 } else { 0x6E }, "enough water: {}", !is_water_low);
+        assert!(!machine.is_asking(), "no question");
         if is_water_low {
             machine.set_closed(false);
             machine.idle(5_000);
             machine.observation.inputs.is_water_low = false;
             machine.set_closed(true);
             machine.idle(1_000);
-            assert_eq!((machine.view.function, machine.view.step), (0x6E, 3), "it asks after the refill");
+            assert_eq!((machine.code(), machine.is_asking()), (0x6E, true), "it asks after the refill");
         }
     }
 }
@@ -517,7 +503,7 @@ fn a_hot_boiler_is_not_cooled_before_the_cleaning() {
         let mut machine = Machine::ready();
         machine.fit(Accessory::ColdMilkCleaning);
         machine.set_boiler(Reading::new(reading));
-        machine.send(Action::Start, 0x6E, None);
+        machine.start(0x6E, None);
         let washing = Deed::Pump(Pattern::Clean, Amount::Time(8_500), OUTLET_PATH);
         assert_eq!(deeds(&mut machine), vec![washing], "{reading}: all water passes the milk container");
     }
@@ -526,13 +512,13 @@ fn a_hot_boiler_is_not_cooled_before_the_cleaning() {
 #[test]
 fn switching_off_rinses_only_after_coffee() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x6B, None);
-    assert_eq!((machine.view.function, machine.view.state), (0x6B, 2), "switching off");
+    machine.start(0x6B, None);
+    assert_eq!(machine.view.function, Function::SwitchOff, "switching off");
     let park = Deed::Move(Stroke::Park);
     assert_eq!(deeds(&mut machine), vec![HOME, MEASURE, park], "nothing to rinse");
-    assert_eq!(machine.view.function, 0x69, "standby");
+    assert_eq!(machine.view.function, Function::Standby, "standby");
     machine.press_key();
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
     serve(&mut machine, 0x02, espresso());
     machine.press_key();
     assert_eq!(deeds(&mut machine), vec![HOME, MEASURE, brew(Pattern::Full, 25), park], "after a coffee");
@@ -547,50 +533,41 @@ fn empty_recipes_end_cleanly() {
         Recipe { coffee: Millilitres::ZERO, ..espresso() },
         Recipe { pre_rinse: true, ..Recipe::default() },
     ] {
-        machine.send(Action::Start, 0x02, Some(recipe));
+        machine.start(0x02, Some(recipe));
         machine.idle(100);
-        assert_eq!(machine.view.function, 0x67, "ready after {recipe:?}");
+        assert_eq!(machine.view.function, Function::Ready, "ready after {recipe:?}");
     }
 }
 
 #[test]
-fn unknown_commands_leave_the_machine_ready() {
+fn other_functions_leave_the_machine_ready() {
     let mut machine = Machine::ready();
-    for code in [0x00, 0x01, 0x61, 0x65, 0x69, 0x6A, 0x6C, 0x70, 0x73, 0x75, 0x76, 0x78, 0xFF] {
-        machine.send(Action::Start, code, Some(espresso()));
-        assert_eq!(machine.view.function, 0x67, "code {code:#04X}");
+    for code in [0x00, 0x01, 0x67, 0x69, 0x6A, 0x6C, 0x6E, 0x70, 0x73, 0x75] {
+        machine.start(code, None);
+        assert_eq!(machine.view.function, Function::Ready, "code {code:#04X}");
     }
 }
 
 #[test]
-fn a_check_starts_nothing() {
+fn the_amounts_of_a_drink_stay_until_the_next_one() {
     let mut machine = Machine::ready();
-    machine.step(Some(Command { action: Action::Check, code: 0x02, errors: 1, ..Command::default() }));
-    assert_eq!(machine.view.function, 0x67, "invalid");
-    machine.send(Action::Check, 0x02, Some(espresso()));
-    assert_eq!(machine.view.function, 0x67, "good");
-}
-
-#[test]
-fn learning_reports_the_amounts() {
-    let mut machine = Machine::ready();
-    machine.send(Action::Learn, 0x02, Some(Recipe { coffee: Millilitres::new(200), ..espresso() }));
-    assert_eq!(machine.view.step, 0x15, "own step codes");
-    machine.run_until("60 ml in the cup", |seen| seen.view.coffee >= Millilitres::new(60));
-    machine.send(Action::Confirm, 0x02, None);
-    assert_eq!(machine.view.step, 0x19, "the amount is set");
-    assert!(machine.demand.pump.is_none(), "the pump stops");
-    assert_eq!(machine.view.coffee, Millilitres::new(60), "the amount stays");
-    machine.idle(1_000);
+    machine.start(0x02, Some(espresso()));
+    assert_eq!(machine.view.drink, 1, "its number");
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
+    machine.start(0x6D, None);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
+    assert_eq!((machine.view.drink, machine.view.coffee), (0, Millilitres::new(40)), "a rinse is no drink");
+    machine.start(0x02, Some(espresso()));
+    assert_eq!(machine.view.coffee, Millilitres::ZERO, "the next one");
 }
 
 #[test]
 fn a_confirmation_ends_the_milk_and_starts_the_coffee() {
     let mut machine = Machine::ready();
     machine.fit(Accessory::HotMilk);
-    machine.send(Action::Start, 0x10, Some(Recipe { milk: 300, ..espresso() }));
+    machine.start(0x10, Some(Recipe { milk: 300, ..espresso() }));
     machine.run_until("milk", |seen| seen.view.milk > 20);
-    machine.send(Action::Confirm, 0x10, None);
+    machine.send(Command::Confirm);
     assert_eq!(machine.demand.heat, Heat::Off, "no more heat");
     assert_eq!(machine.demand.valves, OUTLET_PATH, "the pressure falls");
     assert!(deeds(&mut machine).contains(&Deed::Grind(10_500)), "the coffee follows");
@@ -599,9 +576,9 @@ fn a_confirmation_ends_the_milk_and_starts_the_coffee() {
 #[test]
 fn a_confirmation_ends_all_cups() {
     let mut machine = Machine::ready();
-    machine.send(Action::Start, 0x02, Some(Recipe { cups: 2, ..espresso() }));
+    machine.start(0x02, Some(Recipe { cups: 2, ..espresso() }));
     machine.run_until("coffee", |seen| seen.view.coffee > Millilitres::new(10));
-    machine.send(Action::Confirm, 0x02, None);
+    machine.send(Command::Confirm);
     assert_eq!(deeds(&mut machine), vec![HOME], "no second cup");
 }
 
@@ -609,9 +586,9 @@ fn a_confirmation_ends_all_cups() {
 fn the_progress_only_rises() {
     let mut machine = Machine::ready();
     machine.fit(Accessory::HotMilk);
-    machine.send(Action::Start, 0x10, Some(Recipe { cups: 2, milk: 200, ..espresso() }));
+    machine.start(0x10, Some(Recipe { cups: 2, milk: 200, ..espresso() }));
     let mut last = 0;
-    while machine.view.function == 0x10 {
+    while machine.view.function == Function::Drink {
         assert!(machine.view.progress >= last, "{} after {last}", machine.view.progress);
         last = machine.view.progress;
         machine.step(None);
@@ -635,16 +612,16 @@ fn a_milk_container_that_is_turned_early_is_cleaned() {
     machine.idle(100);
     machine.fit(Accessory::HotMilk);
     machine.idle(300);
-    machine.send(Action::Start, 0x1C, Some(Recipe { milk: 100, ..Recipe::default() }));
+    machine.start(0x1C, Some(Recipe { milk: 100, ..Recipe::default() }));
     machine.run_until("milk", |seen| seen.view.milk > 50);
     machine.fit(Accessory::HotMilkCleaning);
-    machine.run_until("the question", |seen| (seen.view.function, seen.view.step) == (0x6E, 3));
+    machine.run_until("the question", |seen| (seen.code(), seen.is_asking()) == (0x6E, true));
     assert!(machine.view.alarms.contains(Alarm::MilkDirty), "the container is not clean");
-    machine.send(Action::Stop, 0x6E, None);
+    machine.send(Command::Stop);
     machine.idle(5_000);
-    assert_eq!(machine.view.function, 0x67, "it asks once");
-    machine.send(Action::Start, 0x6E, None);
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    assert_eq!(machine.view.function, Function::Ready, "it asks once");
+    machine.start(0x6E, None);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
     assert!(!machine.view.alarms.contains(Alarm::MilkDirty), "clean");
 }
 
@@ -654,21 +631,12 @@ fn a_recipe_can_have_temperatures_of_its_own() {
         let mut machine = Machine::ready();
         machine.set_boiler(Reading::at(Temperature::from_degrees(20)));
         machine.step(None);
-        machine.send(Action::Start, 0x02, Some(Recipe { is_fixed, ..espresso() }));
+        machine.start(0x02, Some(Recipe { is_fixed, ..espresso() }));
         machine.run_until("heat for the first water", |seen| matches!(seen.demand.heat, Heat::Flow(_)));
         machine.demand.heat
     };
     assert_eq!(hottest(false), Heat::Flow(Reading::at(Temperature::from_degrees(113))), "of the setting");
     assert_eq!(hottest(true), Heat::Flow(Reading::at(Temperature::from_degrees(111))), "of the recipe");
-}
-
-#[test]
-fn a_stop_cancels_the_learning() {
-    let mut machine = Machine::ready();
-    machine.send(Action::Learn, 0x02, Some(espresso()));
-    machine.run_until("20 ml in the cup", |seen| seen.view.coffee >= Millilitres::new(20));
-    machine.send(Action::Stop, 0x02, None);
-    assert_eq!(machine.view.step, 0x1B, "cancelled");
 }
 
 #[test]
@@ -678,7 +646,7 @@ fn a_hot_boiler_is_cooled_before_the_hot_water() {
         machine.fit(Accessory::Spout);
         machine.set_boiler(Reading::new(reading));
         let water = Recipe { water: Millilitres::new(200), ..Recipe::default() };
-        machine.send(Action::Start, 0x28, Some(water));
+        machine.start(0x28, Some(water));
         machine.run_until("water", |seen| seen.demand.pump.is_some());
         let pattern = machine.demand.pump.map(|order| order.task.pattern);
         assert_eq!(pattern == Some(Pattern::Chill), is_cooled, "{reading}: {pattern:?}");
@@ -694,10 +662,10 @@ fn ground_coffee_is_brewed_before_its_water() {
     machine.loaded = 40;
     machine.leftover = 40;
     let water = Millilitres::new(100);
-    machine.send(Action::Start, 0x2F, Some(Recipe { coffee_first: true, dose: None, water, ..espresso() }));
+    machine.start(0x2F, Some(Recipe { coffee_first: true, dose: None, water, ..espresso() }));
     machine.run_until("ready", |seen| {
-        assert!(!matches!(seen.view.step, 5..=7), "nothing is missing");
-        seen.view.function == 0x67
+        assert!(!seen.is_asking(), "nothing is missing");
+        seen.view.function == Function::Ready
     });
     assert!(machine.view.coffee >= Millilitres::new(40) && machine.view.water >= water, "coffee and water");
 }
@@ -706,16 +674,16 @@ fn ground_coffee_is_brewed_before_its_water() {
 fn few_beans_are_asked_for_once() {
     for (thickness, questions) in [(30, 0), (21, 1), (11, 1)] {
         let mut machine = Machine::ready();
-        machine.send(Action::Start, 0x02, Some(espresso()));
+        machine.start(0x02, Some(espresso()));
         let mut asked = 0_u32;
-        while machine.view.function == 0x02 {
+        while machine.view.function == Function::Drink {
             if machine.loaded > thickness {
                 machine.loaded = thickness;
             }
             if machine.view.alarms.contains(Alarm::Waiting) {
                 assert_eq!(machine.view.coffee, Millilitres::ZERO, "{thickness}: no brown water");
                 asked = asked.strict_add(1);
-                machine.send(Action::Confirm, 0x02, None);
+                machine.send(Command::Confirm);
             } else {
                 machine.step(None);
             }
@@ -730,10 +698,10 @@ fn standby_does_not_forget_the_milk() {
     for is_removed in [false, true] {
         let mut machine = Machine::ready();
         machine.fit(Accessory::HotMilk);
-        machine.send(Action::Start, 0x1C, Some(Recipe { milk: 100, ..Recipe::default() }));
-        machine.run_until("ready", |seen| seen.view.function == 0x67);
+        machine.start(0x1C, Some(Recipe { milk: 100, ..Recipe::default() }));
+        machine.run_until("ready", |seen| seen.view.function == Function::Ready);
         machine.press_key();
-        machine.run_until("standby", |seen| seen.view.function == 0x69);
+        machine.run_until("standby", |seen| seen.view.function == Function::Standby);
         machine.idle(1_000);
         assert!(!machine.view.alarms.contains(Alarm::MilkDirty), "nobody looks");
         if is_removed {
@@ -745,7 +713,7 @@ fn standby_does_not_forget_the_milk() {
             machine.fit(Accessory::HotMilk);
         }
         machine.press_key();
-        machine.run_until("ready", |seen| seen.view.function == 0x67);
+        machine.run_until("ready", |seen| seen.view.function == Function::Ready);
         machine.idle(1_000);
         assert_eq!(machine.view.alarms.contains(Alarm::MilkDirty), !is_removed, "removed: {is_removed}");
     }
@@ -756,7 +724,7 @@ fn a_coffee_that_is_ground_before_its_milk_survives_an_open_machine() {
     for name in ["Milk(Warm)", "Milk(Cool)"] {
         let mut machine = Machine::ready();
         machine.fit(Accessory::HotMilk);
-        machine.send(Action::Start, 0x10, Some(Recipe { milk: 120, ..espresso() }));
+        machine.start(0x10, Some(Recipe { milk: 120, ..espresso() }));
         machine.run_until(name, |seen| {
             let is_working = seen.demand.grinder.is_some() || name == "Milk(Cool)";
             is_working && format!("{:?}", seen.session).contains(name)
@@ -764,7 +732,7 @@ fn a_coffee_that_is_ground_before_its_milk_survives_an_open_machine() {
         machine.set_closed(false);
         machine.idle(300);
         machine.set_closed(true);
-        machine.run_until("ready", |seen| seen.view.function == 0x67);
+        machine.run_until("ready", |seen| seen.view.function == Function::Ready);
         assert!(machine.view.coffee >= Millilitres::new(40), "{name}: {:?}", machine.view.coffee);
         assert!(machine.view.milk > 0, "{name}: with its milk");
     }
@@ -774,7 +742,7 @@ fn a_coffee_that_is_ground_before_its_milk_survives_an_open_machine() {
 fn the_cooling_water_after_the_milk_is_no_steam_for_the_limescale() {
     let mut machine = Machine::ready();
     machine.fit(Accessory::HotMilk);
-    machine.send(Action::Start, 0x10, Some(Recipe { milk: 120, ..espresso() }));
+    machine.start(0x10, Some(Recipe { milk: 120, ..espresso() }));
     machine.run_until("the cooling water", |seen| {
         seen.demand.pump.is_some_and(|order| order.task.pattern == Pattern::Chill)
     });
@@ -796,7 +764,7 @@ fn the_boiler_is_cooled_between_milk_and_coffee_before_the_brew_unit_closes() {
     for (is_water_low, pattern) in [(false, Pattern::Chill), (true, Pattern::Cool)] {
         let mut machine = Machine::ready();
         machine.fit(Accessory::HotMilk);
-        machine.send(Action::Start, 0x10, Some(Recipe { milk: 120, ..espresso() }));
+        machine.start(0x10, Some(Recipe { milk: 120, ..espresso() }));
         machine.run_until("the steam", |seen| matches!(seen.demand.heat, Heat::Steam(_)));
         machine.observation.inputs.is_water_low = is_water_low;
         machine
@@ -809,13 +777,13 @@ fn the_boiler_is_cooled_between_milk_and_coffee_before_the_brew_unit_closes() {
 fn an_accessory_that_is_gone_after_the_pause_ends_the_milk() {
     let mut machine = Machine::ready();
     machine.fit(Accessory::HotMilk);
-    machine.send(Action::Start, 0x10, Some(Recipe { milk: 120, ..espresso() }));
+    machine.start(0x10, Some(Recipe { milk: 120, ..espresso() }));
     machine.run_until("grinding", |seen| seen.demand.grinder.is_some());
     machine.set_closed(false);
     machine.fit(Accessory::None);
     machine.idle(300);
     machine.set_closed(true);
-    machine.run_until("ready", |seen| seen.view.function == 0x67);
+    machine.run_until("ready", |seen| seen.view.function == Function::Ready);
 }
 
 #[test]
@@ -823,12 +791,16 @@ fn the_water_of_a_cold_coffee_is_cold() {
     let water = Millilitres::new(100);
     for coffee_first in [false, true] {
         let mut machine = Machine::ready();
-        machine.send(Action::Start, 0x34, Some(Recipe { coffee_first, water, ..espresso() }));
+        machine.start(0x34, Some(Recipe { coffee_first, water, ..espresso() }));
         machine.run_until("ready", |seen| {
-            assert!(seen.view.function != 0x34 || seen.demand.heat == Heat::Off, "no heat: {:?}", seen.demand);
+            assert!(
+                seen.view.function != Function::Drink || seen.demand.heat == Heat::Off,
+                "no heat: {:?}",
+                seen.demand
+            );
             let is_water = seen.demand.pump.is_some_and(|order| order.task.pattern == Pattern::ColdRinse);
             assert!(!is_water || seen.demand.valves == Valves::default(), "past the boiler");
-            seen.view.function == 0x67
+            seen.view.function == Function::Ready
         });
         assert!(machine.view.water >= water, "water first: {coffee_first}");
     }

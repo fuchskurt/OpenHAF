@@ -8,6 +8,7 @@ description = "Messages between the power board, the display board and the radio
 
 [dependencies]
 ecam-display.workspace = true
+ecam-messages.workspace = true
 ecam-model.workspace = true
 ecam-settings.workspace = true
 

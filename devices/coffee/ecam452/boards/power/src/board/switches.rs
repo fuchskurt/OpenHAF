@@ -1,6 +1,7 @@
 //! Slow inputs of the board.
 
 use ecam_control::inputs::Levels;
+use ecam_model::{demand::Auxiliary, time::Millis};
 use embassy_stm32::gpio::Input;
 
 /// Inputs without an interrupt, with external resistors.
@@ -24,10 +25,10 @@ pub struct Switches {
 }
 
 impl Switches {
-    /// Get the levels.
-    pub fn levels(&self) -> Levels {
+    /// Get the levels. Those of the accessory need the auxiliary `supply`.
+    pub fn levels(&self, now: Millis, supply: Auxiliary) -> Levels {
         Levels {
-            codes: self.codes.each_ref().map(Input::is_high),
+            codes: supply.is_steady(now).then(|| self.codes.each_ref().map(Input::is_high)),
             pb1:   self.pressed.is_high(),
             pb12:  self.pb12.is_high(),
             pb13:  self.water.is_high(),

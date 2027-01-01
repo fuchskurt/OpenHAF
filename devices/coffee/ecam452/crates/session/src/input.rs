@@ -8,15 +8,14 @@ pub const QUIET: u32 = 500;
 /// Silence in ms after which the program ends: all five transmissions of a
 /// notice of the original.
 const SILENT: u32 = 2_500;
-/// Silence in ms after which the machine goes to standby, and that keeps the
-/// auxiliary supply on in standby.
-pub const LOST: u32 = 10_000;
+/// Silence in ms after which the machine goes to standby.
+const LOST: u32 = 10_000;
 
 /// What happened since the last step.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[expect(clippy::exhaustive_structs, reason = "the firmware builds it: a new field concerns it")]
 pub struct Events {
-    /// New command of the control board or the radio module.
+    /// New command of the display board or the radio module.
     pub command:        Option<Command>,
     /// Time of the last valid block of the control board.
     pub heard:          Millis,

@@ -1,13 +1,14 @@
 //! First filling of the water circuit.
 
 use crate::{
-    phase::{Codes, Next, OUTLET_PATH, Phase, SPOUT_PATH},
+    phase::{Next, OUTLET_PATH, Phase, SPOUT_PATH},
     steps::Context,
 };
 use ecam_model::{
     demand::{Amount, Pattern, Stroke, Valves},
     observation::Accessory,
     units::Millilitres,
+    view::Step as Shown,
 };
 
 /// Water for both ways.
@@ -39,15 +40,6 @@ pub enum Fill {
 }
 
 impl Fill {
-    /// Get the numbers of the step.
-    pub const fn codes(self) -> Codes {
-        match self {
-            Self::Ask => Codes::new(Codes::WAITING, 0),
-            Self::Home | Self::Last | Self::Main => Codes::new(0x0A, 3),
-            Self::Rest | Self::Store => Codes::new(Codes::FINISHING, 4),
-        }
-    }
-
     /// Whether the user has done what the step waits for.
     pub const fn is_prepared(self, seen: &Context) -> bool {
         !matches!(self, Self::Ask) || (!seen.is_water_low && matches!(seen.accessory, Accessory::Spout))
@@ -79,6 +71,17 @@ impl Fill {
             Self::Main => prime(MAIN, MAIN_TIME, OUTLET_PATH),
             Self::Rest => Phase::wait(PAUSE),
             Self::Store => Phase::STORE,
+        }
+    }
+
+    /// Get what the step does for the state.
+    pub const fn shown(self) -> Shown {
+        match self {
+            Self::Ask => Shown::Wait,
+            Self::Home => Shown::Move,
+            Self::Last | Self::Main => Shown::Rinse,
+            Self::Rest => Shown::Finish,
+            Self::Store => Shown::Store,
         }
     }
 
