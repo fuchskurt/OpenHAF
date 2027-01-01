@@ -1,26 +1,34 @@
-//! First sectors of the flash of the processor, and their write protection.
+//! Flash of the processor, and the write protection of its sectors.
 #![expect(unsafe_code, reason = "it programs the flash")]
 
-use core::ptr::{with_exposed_provenance, with_exposed_provenance_mut};
+use core::{
+    ptr::{with_exposed_provenance, with_exposed_provenance_mut},
+    time::Duration,
+};
 use cortex_m::asm;
-use ecam_display::time::Span;
-use ecam452_display_chip::clock::Clock;
+use ecam452_display_chip::clock::Timer;
 use embassy_stm32::pac::{DBGMCU, FLASH, flash::vals::Rdp};
 
 /// Address of the flash.
 const MEMORY: usize = 0x0800_0000;
 
-/// Bytes of the loader with its sectors.
+/// Bytes of the flash.
+const SIZE: usize = 0x2_0000;
+
+/// Bytes of the sectors of the loader.
 pub const ROOM: usize = 0x8000;
 
 /// Bytes that are programmed at once.
 pub const WORD: usize = 16;
 
-/// Sectors of the loader.
-const SECTORS: u8 = 4;
+/// Sectors of the flash.
+const SECTORS: u8 = 16;
 
-/// Bit for these sectors in the write protection, which is 0 while it is on.
-const GROUP: usize = 0;
+/// Bits of the write protection, each for four sectors and 0 while it is on.
+const GROUPS: usize = 4;
+
+/// Bit for the sectors of the loader.
+const OWN_GROUP: usize = 0;
 
 /// Identification of the STM32H7B0.
 const CHIP: u16 = 0x480;
@@ -35,7 +43,7 @@ const KEYS: [u32; 2] = [0x4567_0123, 0xCDEF_89AB];
 const OPTION_KEYS: [u32; 2] = [0x0819_2A3B, 0x4C5D_6E7F];
 
 /// Longest time of a change, an erase of a sector takes 2 ms.
-const LIMIT: Span = Span::millis(1_000);
+const LIMIT: Duration = Duration::from_millis(1_000);
 
 /// Bits of the state of the option bytes that are no options.
 const STATE: u32 = 0x4000_0001;
@@ -65,30 +73,30 @@ pub enum Fault {
     Silent,
 }
 
-/// Write protection of the sectors of the loader.
+/// Write protection of the flash.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shield {
-    /// They can change.
+    /// The sectors of the loader cannot change, and all others can.
+    Loader,
+    /// All sectors can change.
     Off,
-    /// They cannot change.
-    On,
 }
 
 /// Flash with its control.
 pub struct Flash {
-    /// Clock for the timeouts.
-    clock: Clock,
+    /// Timer for the timeouts.
+    timer: Timer,
 }
 
 impl Flash {
-    /// Erase the sectors of the loader.
+    /// Erase all sectors, the one with the seal of a firmware first.
     ///
     /// # Errors
     ///
     /// A [`Fault`] of the flash.
-    pub fn erase(&mut self) -> Result<(), Fault> {
+    pub fn erase(&self) -> Result<(), Fault> {
         self.open()?;
-        for sector in 0..SECTORS {
+        for sector in (0..SECTORS).rev() {
             FLASH.bank(0).cr().modify(|control| {
                 control.set_per(true);
                 control.set_pnb(sector);
@@ -106,10 +114,10 @@ impl Flash {
     }
 
     /// Get the control of the flash.
-    pub const fn new(clock: Clock) -> Self { Self { clock } }
+    pub const fn new(timer: Timer) -> Self { Self { timer } }
 
     /// Open the control and clear the errors of the last change.
-    fn open(&mut self) -> Result<(), Fault> {
+    fn open(&self) -> Result<(), Fault> {
         self.settle_before()?;
         if FLASH.bank(0).cr().read().lock() {
             for key in KEYS {
@@ -124,7 +132,7 @@ impl Flash {
     /// # Errors
     ///
     /// A [`Fault`] of the flash.
-    pub fn program(&mut self, image: &[u8]) -> Result<(), Fault> {
+    pub fn program(&self, image: &[u8]) -> Result<(), Fault> {
         self.open()?;
         let places = (MEMORY..MEMORY.saturating_add(ROOM)).step_by(WORD);
         for (address, part) in places.zip(image.chunks(WORD)).rev() {
@@ -149,8 +157,8 @@ impl Flash {
     }
 
     /// Wait for the end of a change, and check it.
-    fn settle(&mut self) -> Result<(), Fault> {
-        let is_ready = self.clock.wait(LIMIT, || {
+    fn settle(&self) -> Result<(), Fault> {
+        let is_ready = self.timer.wait(LIMIT, || {
             let state = FLASH.bank(0).sr().read();
             !state.bsy() && !state.qw() && !state.wbne()
         });
@@ -163,7 +171,7 @@ impl Flash {
     }
 
     /// Wait for a change of another program, and clear its errors.
-    fn settle_before(&mut self) -> Result<(), Fault> {
+    fn settle_before(&self) -> Result<(), Fault> {
         if self.settle() == Err(Fault::Silent) {
             return Err(Fault::Silent);
         }
@@ -177,17 +185,18 @@ impl Flash {
         Ok(())
     }
 
-    /// Change the write protection of the sectors of the loader, and check that
-    /// all other options stay.
+    /// Change the write protection, and check that all other options stay.
     ///
     /// # Errors
     ///
     /// A [`Fault`] of the flash, or [`Fault::Options`].
-    pub fn shield(&mut self, shield: Shield) -> Result<(), Fault> {
+    pub fn shield(&self, shield: Shield) -> Result<(), Fault> {
         let before = options();
         let groups = FLASH.bank(0).wpsn_cur().read();
         let mut wanted = groups;
-        wanted.set_wrps(GROUP, shield == Shield::Off);
+        for group in 0..GROUPS {
+            wanted.set_wrps(group, shield == Shield::Off || group != OWN_GROUP);
+        }
         if groups != wanted {
             self.settle_before()?;
             if has_other_changes() {
@@ -205,7 +214,7 @@ impl Flash {
             FLASH.bank(0).wpsn_prg().write_value(wanted);
             asm::dsb();
             FLASH.optcr().modify(|control| control.set_optstrt(true));
-            let is_ready = self.clock.wait(LIMIT, || !FLASH.optsr_cur().read().opt_busy());
+            let is_ready = self.timer.wait(LIMIT, || !FLASH.optsr_cur().read().opt_busy());
             FLASH.optcr().modify(|control| control.set_optlock(true));
             if !is_ready {
                 return Err(Fault::Silent);
@@ -265,14 +274,14 @@ pub fn options() -> [u32; 5] {
 /// Get the write protection of all sectors.
 pub fn shields() -> u32 { FLASH.bank(0).wpsn_cur().read().0 }
 
-/// Compare the sectors of the loader.
+/// Compare the flash: the loader, and behind it nothing.
 ///
 /// # Errors
 ///
 /// [`Fault::Content`] for another content.
 pub fn verify(image: &[u8]) -> Result<(), Fault> {
     let wanted = image.iter().copied().chain([0xFF; WORD].into_iter().cycle());
-    let is_same = (MEMORY..MEMORY.saturating_add(ROOM)).zip(wanted).all(|(address, byte)| {
+    let is_same = (MEMORY..MEMORY.saturating_add(SIZE)).zip(wanted).all(|(address, byte)| {
         // SAFETY: the address is in the flash.
         let stored = unsafe { with_exposed_provenance::<u8>(address).read_volatile() };
         stored == byte

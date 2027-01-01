@@ -11,8 +11,6 @@
 pub mod checksum;
 pub mod exchange;
 pub mod firmware;
-pub mod flash;
 pub mod loader;
-pub mod place;
-pub mod time;
+pub mod seal;
 pub mod update;

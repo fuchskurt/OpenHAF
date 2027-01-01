@@ -1,8 +1,13 @@
 //! Parts of the chip, each with one owner.
 
-use crate::{checksum::Checker, clock::Clock, flash::Storage, link::Link, pins, watchdog::Watchdog};
+use crate::{
+    checksum::Checker,
+    clock::{Clock, Timer},
+    link::Link,
+    pins,
+    watchdog::Watchdog,
+};
 use cortex_m::{Peripherals, asm};
-use ecam_display::loader::Cause;
 use embassy_stm32::pac::RCC;
 
 /// Parts that both programs use.
@@ -13,10 +18,10 @@ pub struct Parts {
     pub clock:    Clock,
     /// Core.
     pub core:     Peripherals,
-    /// External flash.
-    pub flash:    Storage,
     /// Link to the power board.
     pub link:     Link,
+    /// Timer for short waits.
+    pub timer:    Timer,
     /// Watchdog.
     pub watchdog: Watchdog,
 }
@@ -36,39 +41,27 @@ impl Parts {
         });
         let _enabled = RCC.ahb4enr().read();
         pins::hold();
-        let clock = Clock::new();
+        let timer = Timer::new();
         Self {
             checker: Checker::new(),
-            clock,
+            clock: Clock::new(timer),
             core,
-            flash: Storage::new(clock),
-            link: Link::new(clock),
+            link: Link::new(timer),
+            timer,
             watchdog: Watchdog::new(),
         }
     }
 }
 
-/// Get why the chip starts. The flags stay for the firmware, which clears them.
-#[inline]
-#[must_use = "the cause is only read"]
-pub fn cause() -> Cause {
-    let flags = RCC.rsr().read();
-    if flags.porrstf() || flags.borrstf() { Cause::Supply } else { Cause::Reset }
-}
-
 /// Reset these parts, the clock and the pins. Only the watchdog is not as
 /// after a reset of the chip then.
 #[inline]
-pub fn release((_checker, _flash, _link): (Checker, Storage, Link)) {
+pub fn release(_link: Link) {
     RCC.apb1lrstr().modify(|resets| {
         resets.set_spi2rst(true);
         resets.set_tim5rst(true);
     });
     RCC.ahb1rstr().modify(|resets| resets.set_crcrst(true));
-    RCC.ahb3rstr().modify(|resets| {
-        resets.set_octospi1rst(true);
-        resets.set_octospimrst(true);
-    });
     RCC.ahb4rstr().modify(|resets| {
         resets.set_gpioarst(true);
         resets.set_gpiobrst(true);
@@ -79,17 +72,12 @@ pub fn release((_checker, _flash, _link): (Checker, Storage, Link)) {
     let _reset = RCC.ahb4rstr().read();
     RCC.apb1lrstr().write(|_none| {});
     RCC.ahb1rstr().write(|_none| {});
-    RCC.ahb3rstr().write(|_none| {});
     RCC.ahb4rstr().write(|_none| {});
     RCC.apb1lenr().modify(|clocks| {
         clocks.set_spi2en(false);
         clocks.set_tim5en(false);
     });
     RCC.ahb1enr().modify(|clocks| clocks.set_crcen(false));
-    RCC.ahb3enr().modify(|clocks| {
-        clocks.set_octospi1en(false);
-        clocks.set_octospimen(false);
-    });
     RCC.ahb4enr().modify(|clocks| {
         clocks.set_gpioaen(false);
         clocks.set_gpioben(false);
@@ -100,7 +88,3 @@ pub fn release((_checker, _flash, _link): (Checker, Storage, Link)) {
     RCC.d2ccip1r().write(|_none| {});
     asm::dsb();
 }
-
-/// Clear the causes of the last start, so that the next one tells its own.
-#[inline]
-pub fn forget_cause() { RCC.rsr().modify(|flags| flags.set_rmvf(true)); }

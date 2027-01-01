@@ -2,7 +2,7 @@
 
 use crate::{
     exchange::{CONTENT, Program},
-    place::{Label, State},
+    seal::{Label, WORD, WORD_U32},
 };
 
 /// Kind of a message from the radio module to the display board.
@@ -23,6 +23,9 @@ const MAGIC: u8 = 0xF5;
 /// Version of the messages. The loader in a machine keeps it for good.
 const VERSION: u8 = 1;
 
+/// State of the room with a whole firmware, 0 for one without.
+const WHOLE: u8 = 2;
+
 /// Bit of an answer in its command.
 const IS_ANSWER: u8 = 0x80;
 
@@ -41,16 +44,16 @@ const LABEL: usize = 11;
 /// Part of a firmware.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Part<'content> {
-    /// Content, 4 to 160 bytes and a multiple of 4.
+    /// Content, 16 to 160 bytes and a multiple of 16.
     pub data:   &'content [u8],
-    /// Distance from the start of the firmware, a multiple of 4.
+    /// Distance from the start of the firmware, a multiple of 16.
     pub offset: u32,
 }
 
 /// What the radio module asks for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Request<'content> {
-    /// Erase the place.
+    /// Erase the room.
     Begin(Label),
     /// Check the firmware and seal it.
     Finish(Label),
@@ -79,7 +82,10 @@ impl<'content> Request<'content> {
                 .split_first_chunk::<4>()
                 .map(|(offset, data)| (u32::from_le_bytes(*offset), data))
                 .filter(|&(offset, data)| {
-                    offset.is_multiple_of(4) && data.len().is_multiple_of(4) && !data.is_empty() && data.len() <= DATA
+                    offset.is_multiple_of(WORD_U32)
+                        && data.len().is_multiple_of(WORD)
+                        && !data.is_empty()
+                        && data.len() <= DATA
                 })
                 .map(|(offset, data)| Self::Write(Part { data, offset })),
             (FINISH, _) => label(body).map(Self::Finish),
@@ -136,44 +142,6 @@ impl Outcome {
     }
 }
 
-/// What the place has, as an answer tells it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Standing {
-    /// Confirmed firmware.
-    Confirmed,
-    /// No firmware, or a damaged one.
-    #[default]
-    Empty,
-    /// Firmware that is not confirmed.
-    Fresh,
-    /// Firmware without a start left.
-    Spent,
-}
-
-impl Standing {
-    /// Get its number.
-    const fn number(self) -> u8 {
-        match self {
-            Self::Empty => 0,
-            Self::Fresh => 1,
-            Self::Confirmed => 2,
-            Self::Spent => 3,
-        }
-    }
-}
-
-impl From<State> for Standing {
-    #[inline]
-    fn from(state: State) -> Self {
-        match state {
-            State::Confirmed(_) => Self::Confirmed,
-            State::Empty => Self::Empty,
-            State::Fresh(_) => Self::Fresh,
-            State::Spent(_) => Self::Spent,
-        }
-    }
-}
-
 /// Answer to a request.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Answer {
@@ -185,10 +153,8 @@ pub struct Answer {
     pub program:  Program,
     /// Progress of an erase in 1/1000, else 0.
     pub progress: u16,
-    /// State of the place.
-    pub standing: Standing,
-    /// Version of the running firmware, in the loader that of the next one.
-    pub version:  [u8; 3],
+    /// Version of the whole firmware, `None` without one.
+    pub version:  Option<[u8; 3]>,
 }
 
 impl Answer {
@@ -197,7 +163,7 @@ impl Answer {
     #[must_use = "the answer is only read"]
     pub fn read(content: &[u8]) -> Option<Self> {
         let (bytes, _later) = content.split_first_chunk::<LENGTH>()?;
-        let &[MAGIC, command, outcome, VERSION, program, major, minor, patch, standing, _reserved, low, high] = bytes
+        let &[MAGIC, command, outcome, VERSION, program, major, minor, patch, state, _reserved, low, high] = bytes
         else {
             return None;
         };
@@ -212,10 +178,11 @@ impl Answer {
                 _ => return None,
             },
             progress: u16::from_le_bytes([low, high]),
-            standing: [Standing::Confirmed, Standing::Empty, Standing::Fresh, Standing::Spent]
-                .into_iter()
-                .find(|own| own.number() == standing)?,
-            version:  [major, minor, patch],
+            version:  match state {
+                0 => None,
+                WHOLE => Some([major, minor, patch]),
+                _ => return None,
+            },
         })
     }
 
@@ -227,11 +194,14 @@ impl Answer {
             Program::Loader => 0,
             Program::Firmware => 1,
         };
-        let [major, minor, patch] = self.version;
+        let ([major, minor, patch], state) = match self.version {
+            None => ([0; 3], 0),
+            Some(version) => (version, WHOLE),
+        };
         let [low, high] = self.progress.to_le_bytes();
-        let [outcome, standing] = [self.outcome.number(), self.standing.number()];
+        let outcome = self.outcome.number();
         // The byte behind the state is reserved.
-        [MAGIC, self.command | IS_ANSWER, outcome, VERSION, program, major, minor, patch, standing, 0, low, high]
+        [MAGIC, self.command | IS_ANSWER, outcome, VERSION, program, major, minor, patch, state, 0, low, high]
     }
 }
 
@@ -253,26 +223,28 @@ fn label(bytes: &[u8]) -> Option<Label> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, DATA, Outcome, Part, Request, Standing};
+    use super::{Answer, DATA, Outcome, Part, Request};
     use crate::{
         exchange::{CONTENT, Program},
-        place::Label,
+        seal::Label,
     };
 
     #[test]
     fn requests_have_the_bytes_of_the_documentation() {
-        let label = Label::new(0x1_2344, 0x8899_AABB, [1, 2, 3]);
-        let data = [1, 2, 3, 4];
+        let label = Label::new(0x1_2340, 0x8899_AABB, [1, 2, 3]);
+        let data = [7; 16];
         let mut buffer = [0; CONTENT];
         for (request, bytes) in [
             (Request::Hold, &[0xF5, 1][..]),
             (Request::Restart, &[0xF5, 2, 0xB0, 7]),
             (label.map_or(Request::Hold, Request::Begin), &[
-                0xF5, 3, 0x44, 0x23, 1, 0, 0xBB, 0xAA, 0x99, 0x88, 1, 2, 3,
+                0xF5, 3, 0x40, 0x23, 1, 0, 0xBB, 0xAA, 0x99, 0x88, 1, 2, 3,
             ]),
-            (Request::Write(Part { data: &data, offset: 0x204 }), &[0xF5, 4, 4, 2, 0, 0, 1, 2, 3, 4]),
+            (Request::Write(Part { data: &data, offset: 0x210 }), &[
+                0xF5, 4, 0x10, 2, 0, 0, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+            ]),
             (label.map_or(Request::Hold, Request::Finish), &[
-                0xF5, 5, 0x44, 0x23, 1, 0, 0xBB, 0xAA, 0x99, 0x88, 1, 2, 3,
+                0xF5, 5, 0x40, 0x23, 1, 0, 0xBB, 0xAA, 0x99, 0x88, 1, 2, 3,
             ]),
             (Request::Start, &[0xF5, 6]),
         ] {
@@ -291,11 +263,11 @@ mod tests {
             &[0xF5, 2, 0xB0, 8],
             &[0xF5, 3, 0, 4, 0, 0, 0, 0, 0, 0, 1, 2],
             &[0xF5, 3, 0, 3, 0, 0, 0, 0, 0, 0, 1, 2, 3],
-            &[0xF5, 3, 4, 0, 0xC, 0, 0, 0, 0, 0, 1, 2, 3],
-            &[0xF5, 3, 2, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3],
+            &[0xF5, 3, 0, 0x80, 1, 0, 0, 0, 0, 0, 1, 2, 3],
+            &[0xF5, 3, 4, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3],
             &[0xF5, 4, 0, 0, 0, 0],
-            &[0xF5, 4, 0, 0, 0, 0, 1, 2, 3],
-            &[0xF5, 4, 2, 0, 0, 0, 1, 2, 3, 4],
+            &[0xF5, 4, 0, 0, 0, 0, 1, 2, 3, 4],
+            &[0xF5, 4, 4, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
             &[0xF5, 6, 1],
         ] {
             let command = bytes.get(1).copied().unwrap_or_default();
@@ -320,12 +292,14 @@ mod tests {
             outcome:  Outcome::Busy,
             program:  Program::Loader,
             progress: 0x0102,
-            standing: Standing::Spent,
-            version:  [7, 8, 9],
+            version:  Some([7, 8, 9]),
         };
-        let bytes = [0xF5, 0x83, 1, 1, 0, 7, 8, 9, 3, 0, 2, 1];
+        let bytes = [0xF5, 0x83, 1, 1, 0, 7, 8, 9, 2, 0, 2, 1];
         assert_eq!(answer.to_bytes(), bytes, "of the loader");
         assert_eq!(Answer::read(&bytes), Some(answer), "and back");
+        let empty = Answer { version: None, ..answer };
+        assert_eq!(empty.to_bytes(), [0xF5, 0x83, 1, 1, 0, 0, 0, 0, 0, 0, 2, 1], "without a firmware");
+        assert_eq!(Answer::read(&empty.to_bytes()), Some(empty), "and back");
         let firmware = Answer { program: Program::Firmware, outcome: Outcome::Refused, ..answer };
         assert_eq!(Answer::read(&firmware.to_bytes()), Some(firmware), "of the firmware");
         for place in [0, 1, 2, 3, 4, 8] {

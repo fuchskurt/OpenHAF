@@ -58,22 +58,27 @@ the loader never touches it.
 
 | Address                  | Content                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------ |
-| 0x08000000 to 0x08007FFF | Loader. The option bytes protect these four sectors                            |
-| 0x08008000 to 0x0801FFEF | Firmware, at most 98288 bytes                                                  |
+| 0x08000000 to 0x08007FFF | Loader. The option bytes protect these four sectors, 0 to 3                    |
+| 0x08008000 to 0x0801FFEF | Firmware, at most 98288 bytes. The sectors 4 to 15 must have no protection     |
 | 0x0801FFF0 to 0x0801FFFF | Seal: length and CRC-32/MPEG-2 of the firmware (4 each), version (3), 0, `4F 48 44 31` |
 
 The seal is one word of the flash. It is erased first and written last, so a firmware that is not whole has none. A firmware is whole if
 its seal has the mark, its length is 0x400 to 98288 and a multiple of 16, its CRC-32 is right, its stack pointer is a multiple of 8 from
-0x20000008 to 0x20020000 or from 0x24000008 to 0x24100000, and its reset vector is odd and in the firmware. All numbers are little endian.
+0x20000008 to 0x20020000 or from 0x24000008 to 0x24100000, and its reset vector is odd and in the firmware behind its first 8 bytes. All
+numbers are little endian.
+
+The flash is written by words of 16 bytes with a check value each. A word that lost its supply while it was written can have a wrong one. A
+firmware or a seal with such a word is not whole.
 
 ## Start
 
 1. The loader starts the watchdog with about 4 s and looks at the firmware.
 2. It exchanges blocks. 500 ms after the first valid block of the power board, or 5 s after its start without one, it starts a whole
-   firmware. A request of an update before that keeps it.
+   firmware. A Hold, Begin, Write or Finish before that keeps it.
 3. Without a whole firmware it waits for an update.
 
-The light of the key hot is on while the loader waits for an update or writes one. Nothing else shows its state.
+The light of the key hot is on while the loader waits for an update or writes one. Nothing else shows its state. Backlight, buzzer and
+display are off.
 
 The firmware starts with the clocks of a reset (HSI, 64 MHz), all used peripherals reset, interrupts allowed, caches and MPU off, and a
 running watchdog. The loader writes nothing to the supply of the core (`PWR_CR3`) and leaves the cause of the reset in `RCC_RSR`.
@@ -105,13 +110,15 @@ Each answer has the same form:
 | 9     | 0, reserved                                                                                       |
 | 10–11 | Progress of an erase in 1/1000, else 0                                                            |
 
-- **Begin** erases one sector between two exchanges and answers busy until all are erased. The same Begin again changes nothing as long as
-  no Write has failed.
-- **Write** needs a Begin and its erase. Bytes that are there already count as done, so each Write can be repeated.
-- **Finish** needs a Begin with the same values. The same Finish again is done.
-- After the result 3 the update has ended, and the next Begin erases again.
+- **Begin** erases one sector between two exchanges and answers busy until all twelve are erased. The same Begin again changes nothing as
+  long as the flash has not failed.
+- **Write** needs a Begin and its erase. Bytes that are there already count as done, so each Write can be repeated. No word is written twice,
+  and none after the seal: other bytes there have the result 3.
+- **Finish** needs a Begin with the same values. The same Finish again is done. If the firmware is not whole, its result is 2, and the
+  missing parts can follow.
+- After the result 3 the update has ended, and the next Begin erases again. A Begin after a restart of the loader erases, too.
 - **Start** needs a whole firmware. The loader stays for 50 ms more, so that the answer arrives.
-- Without a request for 10 s the loader starts a whole firmware.
+- Without a Hold, Begin, Write or Finish for 10 s the loader starts a whole firmware.
 - The firmware answers Hold and Start with done, Restart with done and a restart 50 ms later, and all others with not possible.
 
 A firmware that crashes comes back to the loader, whose 500 ms a repeated Hold meets.
@@ -121,19 +128,22 @@ A firmware that crashes comes back to the loader, whose 500 ms a repeated Hold m
 The pins PB13 to PB15, the blocks with version 1, the kinds 07 and 87, the place of the firmware with its seal, the state of the chip at the
 start, and version 1 of the messages of an update.
 
+No firmware may change the option bytes: a protection of the sectors 4 to 15 or another boot address ends all updates.
+
 ## Installation
 
 ```sh
 cargo make display-flash
 ```
 
-This builds the loader and a program that `probe-rs` starts in the RAM of the display board. It writes the first 32 KiB of the flash and
-tells each step, see [its description](../boards/display-install/README.md). Afterwards pull the probe off and turn the supply off and on:
-the lights of the keys run one after the other.
+This builds the loader and a program that `probe-rs` starts in the RAM of the display board. It erases the whole flash, writes the loader
+and tells each step, see [its description](../boards/display-install/README.md). The factory protects the sectors 0 to 7. The program
+leaves only the protection of the sectors 0 to 3, as the loader cannot change the option bytes. Afterwards pull the probe off and turn the
+supply off and on: the light of the key hot is on.
 
 > **Warning**
-> The boot program of the factory is gone then. Before the display board is closed for good, check with the supply turned off and on that the
-> loader takes an update, starts it, and takes another one.
+> The boot program, the recipes and the counters of the factory are gone then. Before the display board is closed for good, check with the
+> supply turned off and on that the loader takes an update, starts it, and takes another one.
 
 ## File
 
@@ -143,7 +153,7 @@ cargo make display-ota 1.0.1
 
 This sets the version, builds the firmware and writes `display.update` into the component for ESPHome, if its repository is beside this one
 as `ecam452-esphome`, and otherwise into this folder. Without a version it keeps the present one. The file has `ECDU`, the version (3 bytes),
-a zero, the length (4), the CRC-32/MPEG-2 (4) and the firmware.
+a zero, the length (4), the CRC-32/MPEG-2 (4) and the firmware, filled up with `FF` to a multiple of 16 bytes.
 
 ## What can go wrong
 
@@ -151,8 +161,6 @@ a zero, the length (4), the CRC-32/MPEG-2 (4) and the firmware.
 | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Supply is lost during an update           | The loader waits. Install the firmware again                                             |
 | Module, power board or cable is lost      | The same once they are back                                                              |
-| New firmware crashes                      | The loader waits after its three starts. Install another one                             |
-| New firmware gets no answer for 10 s      | It is not confirmed, and the same happens after three starts                             |
-| Confirmed firmware crashes                | It starts again each time, and a Hold in the 300 ms before keeps the loader              |
-| Confirmed firmware does not answer        | Repeat the installation, pull the plug and put it in again                               |
+| Firmware crashes                          | It starts again each time. Install another one: the loader takes it between two starts   |
+| Firmware runs, but does not answer        | Start the installation, then pull the plug and put it in again                           |
 | Firmware of another board                 | The loader refuses it at its Finish, as its first words do not start this chip           |

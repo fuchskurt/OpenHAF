@@ -1,13 +1,11 @@
 //! Link to the power board at SPI2, as the master without a chip select.
 
 use crate::{
-    clock::Clock,
+    clock::Timer,
     pins::{Pin, Pull},
 };
-use ecam_display::{
-    exchange::{Block, LENGTH},
-    time::{Clock as _, Span},
-};
+use core::time::Duration;
+use ecam_display::exchange::{Block, LENGTH};
 use embassy_stm32::pac::{
     GPIOB,
     RCC,
@@ -23,7 +21,7 @@ const FUNCTION: u8 = 5;
 const FIFO: usize = 16;
 
 /// Longest time of an exchange, which takes 0.8 ms.
-const LIMIT: Span = Span::millis(3);
+const LIMIT: Duration = Duration::from_millis(3);
 
 /// Bits of a byte, less 1.
 const BITS: u8 = 7;
@@ -31,8 +29,8 @@ const BITS: u8 = 7;
 /// SPI2 with its pins: clock at PB13, answers at PB14 and requests at PB15.
 #[derive(Debug)]
 pub struct Link {
-    /// Clock for the timeout.
-    clock: Clock,
+    /// Timer for the timeout.
+    timer: Timer,
 }
 
 impl Link {
@@ -45,8 +43,7 @@ impl Link {
         let mut answer = [0; LENGTH];
         let mut places = answer.iter_mut();
         let mut bytes = block.iter();
-        let end = self.clock.now().after(LIMIT);
-        let is_done = loop {
+        let is_done = self.timer.wait(LIMIT, || {
             let state = SPI2.sr().read();
             if state.rxp()
                 && let Some(place) = places.next()
@@ -60,13 +57,8 @@ impl Link {
             {
                 SPI2.txdr8().write_value(byte);
             }
-            if state.eot() && places.len() == 0 {
-                break true;
-            }
-            if end.is_reached(self.clock.now()) {
-                break false;
-            }
-        };
+            state.eot() && places.len() == 0
+        });
         SPI2.cr1().modify(|control| control.set_spe(false));
         SPI2.ifcr().write(|flags| {
             flags.set_eotc(true);
@@ -80,7 +72,7 @@ impl Link {
     }
 
     /// Set the SPI up.
-    pub(crate) fn new(clock: Clock) -> Self {
+    pub(crate) fn new(timer: Timer) -> Self {
         RCC.d2ccip1r().modify(|sources| sources.set_spi123sel(Saisel::Per));
         RCC.apb1lenr().modify(|clocks| clocks.set_spi2en(true));
         let _enabled = RCC.apb1lenr().read();
@@ -89,7 +81,7 @@ impl Link {
         for number in [13, 14, 15] {
             Pin::new(GPIOB, number).connect(FUNCTION, Pull::Up);
         }
-        Self { clock }
+        Self { timer }
     }
 }
 

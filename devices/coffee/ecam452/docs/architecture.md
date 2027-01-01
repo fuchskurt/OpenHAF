@@ -6,7 +6,6 @@
 | ------------------ | ---------------------------------------------------------------------------- |
 | `crates/model`     | Units, measurements, demands, reports and faults                             |
 | `crates/settings`  | Settings in the EEPROM                                                       |
-| `crates/display`   | Blocks between the display board and this board                               |
 | `crates/protocol`  | Messages with the display board and the radio module                         |
 | `crates/control`   | Filters, actuators, boiler control and the guard                             |
 | `crates/display`   | Blocks between both boards, and the loader and the updates of the display    |

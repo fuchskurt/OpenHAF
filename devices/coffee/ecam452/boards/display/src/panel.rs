@@ -2,10 +2,9 @@
 //! LTDC.
 
 use crate::picture::{ADDRESS, HEIGHT, POINT, WIDTH};
-use core::iter;
-use ecam_display::time::Span;
+use core::{iter, time::Duration};
 use ecam452_display_chip::{
-    clock::Clock,
+    clock::Timer,
     pins::{Level, Pin, Pull},
     watchdog::Watchdog,
 };
@@ -62,10 +61,10 @@ const OTHER_LINES: [Pin; 2] = [Pin::new(GPIOB, 0), Pin::new(GPIOB, 1)];
 const PLL: usize = 2;
 
 /// Longest time until the PLL runs.
-const LOCK: Span = Span::millis(10);
+const LOCK: Duration = Duration::from_millis(10);
 
 /// Half of a clock for the registers.
-const HALF: Span = Span::micros(1);
+const HALF: Duration = Duration::from_micros(1);
 
 /// First byte of the identification of a display with longer pauses.
 const WIDE: u8 = 0x54;
@@ -93,31 +92,31 @@ enum Kind {
 
 /// Registers of the controller.
 struct Registers<'parts> {
-    /// Clock.
-    clock:    &'parts mut Clock,
+    /// Timer.
+    timer:    Timer,
     /// Watchdog, which the long pauses feed.
     watchdog: &'parts mut Watchdog,
 }
 
 impl Registers<'_> {
     /// Move one bit to the display.
-    fn bit(&mut self, level: Level) {
+    fn bit(&self, level: Level) {
         CLOCK.set(Level::Low);
         TO.set(level);
-        self.clock.pause(HALF);
+        self.timer.pause(HALF);
         CLOCK.set(Level::High);
-        self.clock.pause(HALF);
+        self.timer.pause(HALF);
     }
 
     /// Wait for the display.
-    fn pause(&mut self, millis: u32) {
+    fn pause(&mut self, millis: u64) {
         self.watchdog.feed();
-        self.clock.pause(Span::millis(millis));
+        self.timer.pause(Duration::from_millis(millis));
         self.watchdog.feed();
     }
 
     /// Read the first byte of the identification.
-    fn read_kind(&mut self) -> Kind {
+    fn read_kind(&self) -> Kind {
         self.send(0xFB, &[0x13]);
         SELECT.set(Level::Low);
         self.write(Word::Command(0x04));
@@ -128,18 +127,18 @@ impl Registers<'_> {
             first = first.wrapping_shl(1) | u8::from(FROM.level() == Level::High);
         }
         SELECT.set(Level::High);
-        self.clock.pause(HALF);
+        self.timer.pause(HALF);
         self.send(0xFB, &[0]);
         if first == WIDE { Kind::Wide } else { Kind::Narrow }
     }
 
     /// Send a command with its data.
-    fn send(&mut self, command: u8, data: &[u8]) {
+    fn send(&self, command: u8, data: &[u8]) {
         for word in iter::once(Word::Command(command)).chain(data.iter().copied().map(Word::Data)) {
             SELECT.set(Level::Low);
             self.write(word);
             SELECT.set(Level::High);
-            self.clock.pause(HALF);
+            self.timer.pause(HALF);
         }
     }
 
@@ -187,7 +186,7 @@ impl Registers<'_> {
     }
 
     /// Send nine bits: 0 for a command, then the byte.
-    fn write(&mut self, word: Word) {
+    fn write(&self, word: Word) {
         let (first, byte) = match word {
             Word::Command(byte) => (Level::Low, byte),
             Word::Data(byte) => (Level::High, byte),
@@ -200,15 +199,15 @@ impl Registers<'_> {
 }
 
 /// Start the display with its light.
-pub fn start(clock: &mut Clock, watchdog: &mut Watchdog) {
-    let kind = Registers { clock, watchdog }.set_up();
-    start_clock(clock);
+pub fn start(timer: Timer, watchdog: &mut Watchdog) {
+    let kind = Registers { timer, watchdog }.set_up();
+    start_clock(timer);
     start_lines(kind);
     Pin::BACKLIGHT.set(Level::High);
 }
 
 /// Start PLL3 with 11 MHz for the points, from the HSI of 64 MHz.
-fn start_clock(clock: &mut Clock) {
+fn start_clock(timer: Timer) {
     RCC.pllckselr().modify(|source| {
         source.set_pllsrc(Pllsrc::Hsi);
         source.set_divm(PLL, Pllm::Div32);
@@ -229,7 +228,7 @@ fn start_clock(clock: &mut Clock) {
     });
     RCC.cr().modify(|control| control.set_pllon(PLL, true));
     // Without the clock the display stays dark, and all others go on.
-    let _runs = clock.wait(LOCK, || RCC.cr().read().pllrdy(PLL));
+    let _runs = timer.wait(LOCK, || RCC.cr().read().pllrdy(PLL));
 }
 
 /// Let the LTDC show the picture.

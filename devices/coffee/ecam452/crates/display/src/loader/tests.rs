@@ -1,147 +1,157 @@
-use super::{Board, Cause, Hardware, Light, Lights, Loader, Memory, Next};
+use super::{Light, Loader, Next, Phase, Port, Room};
 use crate::{
     exchange::{Block, CONTENT, Message, Program, Sender},
-    flash::{Area, BLOCK, Fault, Flash, PAGE, SECTOR},
-    place::{self, Label, ROOM, SEAL},
-    time::{Clock, Moment},
-    update::{ANSWER, Answer, DATA, Outcome, Part, REQUEST, Request, Standing},
+    seal::{ERASED, Label, ROOM, SEAL, SECTOR, SECTORS, SHORTEST, WORD, Word},
+    update::{ANSWER, Answer, DATA, Outcome, Part, REQUEST, Request},
 };
 use alloc::{vec, vec::Vec};
-use core::cell::{Cell, RefCell, RefMut};
-use ecam_model::checksum::{Checksum as _, Software};
+use ecam_model::{
+    checksum::{Checksum as _, Software},
+    time::Millis,
+};
 
-/// Bytes of the place. What is behind them belongs to the firmware.
-const PLACE: usize = 0x10_0000;
+/// Words of the room.
+const WORDS: usize = ROOM.saturating_cast::<usize>().strict_div(WORD);
 
-/// Bytes of the modelled flash.
-const SIZE: usize = 0x11_0000;
+/// Words of a sector.
+const SECTOR_WORDS: usize = SECTOR.saturating_cast::<usize>().strict_div(WORD);
 
-/// Longest run in µs.
-const LIMIT: u32 = 200_000_000;
+/// Longest run in ms.
+const LIMIT: u32 = 100_000;
 
-/// Starts of a firmware that is confirmed.
-const CONFIRMED: [u8; 4] = [0, 0xFF, 0xFF, 0];
-
-/// Starts of a firmware that has not run.
-const FRESH: [u8; 4] = [0xFF; 4];
-
-/// Starts of a firmware that has crashed each time.
-const SPENT: [u8; 4] = [0, 0, 0, 0xFF];
+/// Ways to lose the supply.
+const TEARS: [Tear; 5] = [Tear::All, Tear::Half, Tear::Nothing, Tear::Spoilt, Tear::Some];
 
 /// What a change does that loses its supply.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tear {
     /// All of it.
     All,
-    /// The first half.
+    /// The first half, without an error.
     Half,
     /// Nothing.
     Nothing,
-    /// Some bits everywhere.
+    /// Some bits everywhere, with an error in each third word.
     Some,
+    /// Right bits with an error.
+    Spoilt,
 }
 
-/// How a flash fails.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Defect {
-    /// It never ends a change.
-    Endless,
-    /// It does not answer.
-    Missing,
-    /// It is sound.
-    None,
-    /// Changes have no effect.
-    Stuck,
-}
-
-/// Flash of the NOR type: a program only turns bits to 0.
+/// Flash of the processor.
 #[derive(Clone, Debug)]
-struct Nor {
-    /// Content.
-    bytes:  Vec<u8>,
-    /// How it fails.
-    defect: Defect,
-    /// Erases of blocks and sectors.
-    erases: (u32, u32),
+struct Flash {
+    /// Erased sectors, one after the other.
+    erased:   Vec<u32>,
     /// Changes until the supply is lost.
-    fuel:   Option<u32>,
+    fuel:     Option<u32>,
     /// Whether the supply is lost.
-    is_off: bool,
-    /// What the last change does then.
-    tear:   Tear,
-    /// End of the running change.
-    until:  u32,
+    is_off:   bool,
+    /// Whether changes have no effect.
+    is_stuck: bool,
+    /// Written words.
+    programs: u32,
+    /// What the last change does.
+    tear:     Tear,
+    /// Words, `None` for one with an error.
+    words:    Vec<Option<Word>>,
 }
 
-impl Nor {
-    /// Change `length` bytes from `address` on.
-    fn change(&mut self, address: u32, length: usize, value: impl Fn(usize, u8) -> u8) -> Result<(), Fault> {
+impl Flash {
+    /// Change words from `start` on.
+    fn change(&mut self, start: usize, words: &[Word]) {
+        if self.is_off || self.is_stuck {
+            return;
+        }
         let is_last = self.fuel == Some(0);
         self.fuel = self.fuel.map(|fuel| fuel.saturating_sub(1));
-        let start: usize = address.saturating_cast();
-        for (place, byte) in self.bytes.iter_mut().skip(start).take(length).enumerate() {
-            let new = value(place, *byte);
-            let noise: u8 =
-                place.wrapping_mul(0x9D).wrapping_add(address.count_ones().saturating_cast()).wrapping_cast();
-            *byte = match self.tear {
-                _ if self.defect == Defect::Stuck => *byte,
-                _ if !is_last => new,
-                Tear::All => new,
-                Tear::Half if place < length.div_ceil(2) => new,
-                Tear::Half | Tear::Nothing => *byte,
-                Tear::Some => new & noise | *byte & !noise,
+        self.is_off = is_last;
+        let bytes = words.len().strict_mul(WORD);
+        for (number, (stored, &new)) in self.words.iter_mut().skip(start).zip(words).enumerate() {
+            let before = number.strict_mul(WORD);
+            let mut mixed = stored.unwrap_or([0x5A; WORD]);
+            for (place, (into, from)) in (before..).zip(mixed.iter_mut().zip(new)) {
+                let noise: u8 = place.wrapping_mul(0x9D).wrapping_add(start).wrapping_cast();
+                match self.tear {
+                    Tear::Half if place >= bytes.div_ceil(2) => {},
+                    Tear::Some => *into = from & noise | *into & !noise,
+                    Tear::All | Tear::Half | Tear::Nothing | Tear::Spoilt => *into = from,
+                }
+            }
+            *stored = match self.tear {
+                _ if !is_last => Some(new),
+                Tear::Nothing => *stored,
+                Tear::Spoilt => None,
+                Tear::Some if number.is_multiple_of(3) => None,
+                Tear::All | Tear::Half | Tear::Some => Some(mixed),
             };
         }
-        self.is_off = is_last;
-        if is_last { Err(Fault) } else { Ok(()) }
     }
 
-    /// Put a firmware with its seal into the place.
-    fn install(&mut self, firmware: &[u8], marks: [u8; 4]) {
-        let [starts @ .., confirmation] = marks;
-        let mut seal = b"OHD1".to_vec();
-        let length: u32 = firmware.len().saturating_cast();
-        for word in [1, length, Software.crc32(firmware)] {
-            seal.extend_from_slice(&word.to_le_bytes());
-        }
-        seal.extend_from_slice(&[9, 8, 7, 0]);
-        let sum = Software.crc32(&seal);
-        seal.extend_from_slice(&sum.to_le_bytes());
-        for (offset, content) in
-            [(0, firmware), (SEAL, &seal), (SEAL.strict_add(0x100), &starts), (SEAL.strict_add(0x200), &[confirmation])]
-        {
-            let start = offset.saturating_cast();
-            for (into, from) in self.bytes.iter_mut().skip(start).zip(content) {
-                *into = *from;
-            }
-        }
+    /// Get the firmware that the seal tells, `None` if it is not whole.
+    fn firmware(&self) -> Option<Vec<u8>> {
+        let label = Label::from_seal(self.words.last().copied().flatten()?)?;
+        let count = label.length().saturating_cast::<usize>().strict_div(WORD);
+        let words: Option<Vec<Word>> = self.words.iter().take(count).copied().collect();
+        words.map(|all| all.as_flattened().to_vec()).filter(|bytes| Software.crc32(bytes) == label.checksum())
     }
 
     /// Create an empty flash.
     fn new() -> Self {
         Self {
-            bytes:  vec![0xFF; SIZE],
-            defect: Defect::None,
-            erases: (0, 0),
-            fuel:   None,
-            is_off: false,
-            tear:   Tear::All,
-            until:  0,
+            erased:   Vec::new(),
+            fuel:     None,
+            is_off:   false,
+            is_stuck: false,
+            programs: 0,
+            tear:     Tear::All,
+            words:    vec![Some(ERASED); WORDS],
         }
     }
 
     /// Create a flash with a firmware.
-    fn with(firmware: &[u8], marks: [u8; 4]) -> Self {
+    fn with(firmware: &[u8]) -> Self {
         let mut flash = Self::new();
-        flash.install(firmware, marks);
+        for (into, from) in flash.words.iter_mut().zip(firmware.as_chunks::<WORD>().0) {
+            *into = Some(*from);
+        }
+        if let Some(seal) = flash.words.last_mut() {
+            *seal = label(firmware).map(Label::to_seal);
+        }
         flash
+    }
+}
+
+impl Room for Flash {
+    #[inline]
+    fn erase(&mut self, sector: u32) {
+        assert!(sector < SECTORS, "a sector of the room");
+        self.erased.push(sector);
+        let start = sector.saturating_cast::<usize>().strict_mul(SECTOR_WORDS);
+        self.change(start, &[ERASED; SECTOR_WORDS]);
+    }
+
+    #[inline]
+    fn program(&mut self, place: u32, word: Word) {
+        assert!(place.is_multiple_of(WORD.saturating_cast()) && place < ROOM, "a word of the room");
+        let start = place.saturating_cast::<usize>().strict_div(WORD);
+        assert!(self.is_off || self.words.get(start) == Some(&Some(ERASED)), "a word is written once: {place:#X}");
+        self.programs = self.programs.strict_add(1);
+        self.change(start, &[word]);
+    }
+
+    #[inline]
+    fn read(&mut self, place: u32) -> Option<Word> {
+        if self.is_off {
+            return None;
+        }
+        self.words.get(place.saturating_cast::<usize>().strict_div(WORD)).copied().flatten()
     }
 }
 
 /// How the line between both boards fails.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Line {
-    /// Blocks are lost and damaged by chance.
+    /// Blocks are damaged by chance.
     Bad,
     /// The power board sends nothing.
     Silent,
@@ -149,646 +159,435 @@ enum Line {
     Sound,
 }
 
-/// Step of the radio module.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Stage {
-    /// It asks for the place.
-    Begin,
-    /// It asks for the check.
-    Finish,
-    /// It asks to stay.
-    Hold,
-    /// It asks nothing.
-    Idle,
-    /// It asks for the start.
-    Start,
-    /// It sends the part at this distance.
-    Write(usize),
-}
-
-/// Radio module behind the power board.
+/// Power board with the radio module behind it.
 #[derive(Clone, Debug)]
 struct Radio {
-    /// Answers.
-    answers:  Vec<Answer>,
-    /// Firmware that it installs.
-    firmware: Vec<u8>,
-    /// Longest time between two exchanges.
-    gap:      u32,
-    /// Label that it tells.
-    label:    Option<Label>,
-    /// Time of the last exchange.
-    last:     u32,
+    /// Answers with their times.
+    answers:  Vec<(u32, Answer)>,
+    /// Exchanges.
+    blocks:   u32,
+    /// Light with the time of its last change.
+    light:    (u32, Light),
     /// Line.
     line:     Line,
     /// Chance.
     noise:    u32,
-    /// Exchanges until it repeats its request.
-    patience: u32,
-    /// Step.
-    stage:    Stage,
-    /// Number of the request.
+    /// Requests with the earliest time of each.
+    requests: Vec<(u32, Vec<u8>)>,
+    /// Request that runs, and its tag.
+    step:     usize,
+    /// Tag of the last request.
     tag:      u8,
+    /// Time in ms.
+    time:     u32,
 }
 
 impl Radio {
-    /// Take an answer and go on.
-    fn advance(&mut self, answer: Answer) {
-        self.answers.push(answer);
-        self.tag = self.tag.wrapping_add(1);
-        self.patience = 0;
-        self.stage = match (self.stage, answer.outcome) {
-            (stage, Outcome::Busy) => stage,
-            (Stage::Hold, _) => Stage::Begin,
-            (Stage::Begin, Outcome::Done) => Stage::Write(0),
-            (Stage::Write(offset), Outcome::Done) => {
-                let next = offset.strict_add(DATA);
-                if next < self.firmware.len() { Stage::Write(next) } else { Stage::Finish }
-            },
-            (Stage::Finish, Outcome::Done) => Stage::Start,
-            (Stage::Begin | Stage::Write(_) | Stage::Finish | Stage::Start | Stage::Idle, _) => Stage::Idle,
-        };
+    /// Whether the line damages this block.
+    fn damages(&mut self) -> bool {
+        self.noise = self.noise.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
+        match self.line {
+            Line::Bad => self.noise.wrapping_shr(16).is_multiple_of(8),
+            Line::Silent => true,
+            Line::Sound => false,
+        }
     }
 
-    /// Get the next chance in eight.
-    const fn chance(&mut self) -> bool {
-        self.noise = self.noise.wrapping_mul(0x0001_9660).wrapping_add(0x3C6E_F35F).rotate_left(7);
-        self.noise.trailing_zeros() >= 3
-    }
-
-    /// Exchange a block at this time.
-    fn exchange(&mut self, time: u32, block: &Block) -> Block {
-        if self.last > 0 {
-            self.gap = self.gap.max(time.strict_sub(self.last));
-        }
-        self.last = time;
-        if self.line == Line::Silent {
-            return [0xFF; _];
-        }
-        let is_lost = self.line == Line::Bad && self.chance();
-        if let Some((sender, message)) = Message::read(block, &mut Software)
-            && !is_lost
-        {
-            assert_eq!(sender.program, Program::Loader, "the loader sends");
-            if message.kind() == ANSWER && message.tag() == self.tag {
-                let answer = Answer::read(message.content());
-                assert!(answer.is_some(), "a valid answer");
-                if let Some(own) = answer {
-                    self.advance(own);
-                }
-            }
-        }
-        let message = if self.patience == 0 { self.request() } else { Message::NONE };
-        self.patience = self.patience.checked_sub(1).unwrap_or(5);
-        let mut answer = message.to_block(Sender::default(), &mut Software);
-        if self.line == Line::Bad && self.chance() {
-            answer.iter_mut().skip(40).take(1).for_each(|byte| *byte ^= 4);
-        }
-        answer
-    }
-
-    /// Create a module that installs `firmware`, if there is one.
-    fn new(firmware: &[u8], stage: Stage) -> Self {
+    /// Create one with these requests, each at its time or after the answer to
+    /// the one before.
+    fn new(requests: &[(u32, Vec<u8>)], line: Line) -> Self {
         Self {
             answers: Vec::new(),
-            firmware: firmware.to_vec(),
-            gap: 0,
-            label: Label::new(firmware.len().saturating_cast(), Software.crc32(firmware), [1, 2, 3]),
-            last: 0,
-            line: Line::Sound,
-            noise: 1,
-            patience: 0,
-            stage,
+            blocks: 0,
+            light: (0, Light::Dark),
+            line,
+            noise: 7,
+            requests: requests.to_vec(),
+            step: 0,
             tag: 1,
+            time: 0,
         }
     }
 
-    /// Get the request of this step.
-    fn request(&self) -> Message {
-        let mut buffer = [0; CONTENT];
-        let request = match self.stage {
-            Stage::Idle => return Message::NONE,
-            Stage::Hold => Some(Request::Hold),
-            Stage::Begin => self.label.map(Request::Begin),
-            Stage::Write(offset) => self.firmware.get(offset..).map(|rest| {
-                let data = rest.get(..DATA).unwrap_or(rest);
-                Request::Write(Part { data, offset: offset.saturating_cast() })
-            }),
-            Stage::Finish => self.label.map(Request::Finish),
-            Stage::Start => Some(Request::Start),
-        };
-        request.and_then(|own| Message::new(REQUEST, self.tag, own.write(&mut buffer))).unwrap_or(Message::NONE)
+    /// Take a block of the loader.
+    fn take(&mut self, block: &Block) {
+        let Some((sender, message)) = Message::read(block, &mut Software) else { return };
+        assert_eq!(sender.program, Program::Loader, "it tells that it is the loader");
+        if message.kind() != ANSWER || message.tag() != self.tag {
+            return;
+        }
+        let Some(answer) = Answer::read(message.content()) else { return };
+        self.answers.push((self.time, answer));
+        self.tag = self.tag.wrapping_add(1);
+        if answer.outcome != Outcome::Busy {
+            self.step = self.step.strict_add(1);
+        }
     }
 }
 
-/// Board with its supply on.
-struct World {
-    /// Flash.
-    flash:  RefCell<Nor>,
-    /// Lights.
-    lights: Cell<Lights>,
-    /// Radio module.
-    radio:  RefCell<Radio>,
-    /// Time in µs.
-    time:   Cell<u32>,
-}
-
-/// RAM, whose writes can have no effect.
-#[derive(Debug)]
-struct Ram {
-    /// Content.
-    bytes:  Vec<u8>,
-    /// Whether a bit of it is stuck.
-    is_bad: bool,
-}
-
-/// End of a run.
-#[derive(Clone, PartialEq, Eq, Debug)]
-enum End {
-    /// The supply was lost.
-    Cut,
-    /// It started this firmware.
-    Firmware(Vec<u8>),
-    /// The time was over.
-    Waits,
-}
-
-impl Board for &World {
+impl Port for Radio {
     #[inline]
     fn exchange(&mut self, block: &Block) -> Option<Block> {
-        let answer = self.radio.borrow_mut().exchange(self.time.get(), block);
-        self.time.update(|time| time.strict_add(780));
-        Some(answer)
-    }
-
-    #[inline]
-    fn show(&mut self, lights: Lights) { self.lights.set(lights); }
-}
-
-impl Clock for &World {
-    #[inline]
-    fn now(&mut self) -> Moment {
-        self.time.update(|time| time.strict_add(50));
-        Moment::new(self.time.get())
-    }
-}
-
-impl Flash for &World {
-    #[inline]
-    fn erase(&mut self, area: Area, address: u32) -> Result<(), Fault> {
-        let mut flash = self.ready()?;
-        let size = match area {
-            Area::Block => BLOCK,
-            Area::Sector => SECTOR,
-        };
-        claim(address.is_multiple_of(size), "an erase begins at its part");
-        flash.until = self.time.get().strict_add(if area == Area::Block { 150_000 } else { 45_000 });
-        let (ref mut blocks, ref mut sectors) = flash.erases;
-        let count = if area == Area::Block { blocks } else { sectors };
-        *count = count.strict_add(1);
-        flash.change(address, size.saturating_cast(), |_, _| 0xFF)
-    }
-
-    #[inline]
-    fn is_busy(&mut self) -> Result<bool, Fault> {
-        let flash = self.flash.borrow();
-        match flash.defect {
-            _ if flash.is_off => Err(Fault),
-            Defect::Missing => Err(Fault),
-            Defect::Endless => Ok(flash.until > 0),
-            Defect::None | Defect::Stuck => Ok(flash.until > self.time.get()),
+        self.blocks = self.blocks.strict_add(1);
+        let message = self
+            .requests
+            .get(self.step)
+            .filter(|&&(at, _)| at <= self.time && self.blocks.is_multiple_of(2))
+            .and_then(|request| Message::new(REQUEST, self.tag, &request.1))
+            .unwrap_or(Message::NONE);
+        self.time = self.time.strict_add(1);
+        if !self.damages() {
+            self.take(block);
         }
-    }
-
-    #[inline]
-    fn open(&mut self) -> Result<(), Fault> {
-        let mut flash = self.flash.borrow_mut();
-        flash.until = 0;
-        if flash.is_off || flash.defect == Defect::Missing { Err(Fault) } else { Ok(()) }
-    }
-
-    #[inline]
-    fn program(&mut self, address: u32, bytes: &[u8]) -> Result<(), Fault> {
-        let mut flash = self.ready()?;
-        let inside: usize = address.strict_rem(0x100).saturating_cast();
-        claim(inside.strict_add(bytes.len()) <= PAGE, "a program stays in its page");
-        flash.until = self.time.get().strict_add(700);
-        flash.change(address, bytes.len(), |place, old| old & bytes.get(place).copied().unwrap_or(0xFF))
-    }
-
-    #[inline]
-    fn read(&mut self, address: u32, bytes: &mut [u8]) -> Result<(), Fault> {
-        let flash = self.ready()?;
-        self.time.update(|time| time.strict_add(bytes.len().strict_div(2).saturating_cast()));
-        let start: usize = address.saturating_cast();
-        for (into, from) in bytes.iter_mut().zip(flash.bytes.iter().skip(start)) {
-            *into = *from;
+        let mut answer = message.to_block(Sender::default(), &mut Software);
+        if self.damages() {
+            answer.iter_mut().skip(90).take(1).for_each(|byte| *byte ^= 1);
         }
-        Ok(())
+        (self.line != Line::Silent).then_some(answer)
     }
-}
-
-impl Memory for Ram {
-    #[inline]
-    fn content(&self, length: u32) -> &[u8] { self.bytes.get(..length.saturating_cast::<usize>()).unwrap_or_default() }
 
     #[inline]
-    fn write(&mut self, offset: u32, bytes: &[u8]) {
-        for (into, from) in self.bytes.iter_mut().skip(offset.saturating_cast()).zip(bytes) {
-            *into = if self.is_bad { *from | 1 } else { *from };
+    fn now(&mut self) -> Millis { Millis::new(self.time.into()) }
+
+    #[inline]
+    fn show(&mut self, light: Light) {
+        if self.light.1 != light {
+            self.light = (self.time, light);
         }
     }
 }
 
-impl World {
-    /// Turn the supply on.
-    fn new(flash: Nor, radio: Radio) -> Self {
-        Self {
-            flash:  RefCell::new(Nor { is_off: false, until: 0, ..flash }),
-            lights: Cell::new([Light::Dark; 4]),
-            radio:  RefCell::new(radio),
-            time:   Cell::new(0),
-        }
-    }
-
-    /// Get the flash, which answers only without a running change.
-    fn ready(&self) -> Result<RefMut<'_, Nor>, Fault> {
-        let flash = self.flash.borrow_mut();
-        if flash.is_off || flash.defect == Defect::Missing {
-            return Err(Fault);
-        }
-        claim(flash.until <= self.time.get(), "nothing comes before the end of a change");
-        Ok(flash)
-    }
-
-    /// Run the loader until it starts a firmware or for this time.
-    fn run(&self, cause: Cause, limit: u32, is_bad: bool) -> End {
-        let memory = Ram { bytes: vec![0; ROOM.saturating_cast()], is_bad };
-        let mut loader = Loader::new(Hardware { board: self, checksum: Software, flash: self, memory }, cause);
-        let end = self.time.get().strict_add(limit);
-        while self.time.get() < end {
-            if loader.pass() == Next::Firmware {
-                let mut bytes = loader.release().memory.bytes;
-                // It tells its length there.
-                let length = bytes.get(8..).and_then(|rest| rest.first_chunk()).copied().map_or(0, u32::from_le_bytes);
-                bytes.truncate(length.saturating_cast());
-                return End::Firmware(bytes);
-            }
-            if self.flash.borrow().is_off {
-                return End::Cut;
-            }
-        }
-        End::Waits
-    }
-
-    /// Get the flash back.
-    fn stop(self) -> Nor { self.flash.into_inner() }
+/// How a run ends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum End {
+    /// The firmware starts.
+    Firmware,
+    /// The supply is lost.
+    Off,
+    /// The loader still waits at the limit.
+    Waiting,
 }
 
-/// Check what the loader promises.
-fn claim(is_kept: bool, promise: &str) {
-    assert!(is_kept, "{promise}");
+/// Run the loader, at most this long.
+fn run(flash: &mut Flash, radio: Radio, limit: u32) -> (End, Radio) {
+    let mut loader = Loader::new(radio, flash.clone(), Software);
+    let end = loop {
+        match loader.pass() {
+            _ if loader.room.is_off => break End::Off,
+            Next::Firmware => break End::Firmware,
+            Next::Again if loader.port.time >= limit => break End::Waiting,
+            Next::Again => loader.port.time = loader.port.time.strict_add(1),
+        }
+    };
+    *flash = Flash { fuel: None, is_off: false, ..loader.room.clone() };
+    (end, loader.release())
 }
 
-/// Make a firmware that can start.
+/// Get a firmware with this length.
 fn firmware(seed: u32, length: u32) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    for word in [0x2002_0000, 0x2400_0101, length] {
-        bytes.extend_from_slice(&u32::to_le_bytes(word));
-    }
-    let mut noise = seed;
-    while bytes.len() < length.saturating_cast() {
-        noise = noise.wrapping_mul(0x41C6_4E6D).wrapping_add(0x3039);
-        bytes.extend_from_slice(&noise.rotate_left(9).to_le_bytes());
-    }
+    let mut state = seed;
+    let mut bytes: Vec<u8> = [0x2002_0000_u32, 0x0800_8101].into_iter().flat_map(u32::to_le_bytes).collect();
+    bytes.resize_with(length.saturating_cast(), || {
+        state = state.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
+        state.wrapping_shr(16).wrapping_cast()
+    });
+    // A word like an erased one.
+    bytes.iter_mut().skip(0x40).take(WORD).for_each(|byte| *byte = 0xFF);
     bytes
 }
 
-/// Run a loader once without a radio module.
-fn start(flash: &Nor) -> (End, Nor) {
-    let world = World::new(flash.clone(), Radio::new(&[], Stage::Idle));
-    let end = world.run(Cause::Reset, 2_000_000, false);
-    (end, world.stop())
+/// Get the label of a firmware.
+fn label(bytes: &[u8]) -> Option<Label> { Label::new(bytes.len().saturating_cast(), Software.crc32(bytes), [1, 2, 3]) }
+
+/// Get the bytes of a request.
+fn bytes(request: Request<'_>) -> Vec<u8> { request.write(&mut [0; CONTENT]).to_vec() }
+
+/// Get the request with the label of a firmware.
+fn named(image: &[u8], request: fn(Label) -> Request<'static>) -> Vec<u8> {
+    label(image).map_or_else(Vec::new, |own| bytes(request(own)))
 }
 
-/// Install a firmware by the radio module.
-fn update(flash: &Nor, firmware: &[u8], line: Line) -> (End, Nor, Radio) {
-    let world = World::new(flash.clone(), Radio { line, ..Radio::new(firmware, Stage::Hold) });
-    let end = world.run(Cause::Reset, LIMIT, false);
-    let radio = world.radio.borrow().clone();
-    (end, world.stop(), radio)
+/// Get the requests for the parts of a firmware.
+fn parts(image: &[u8]) -> Vec<Vec<u8>> {
+    (0..)
+        .step_by(DATA)
+        .zip(image.chunks(DATA))
+        .map(|(offset, data)| bytes(Request::Write(Part { data, offset })))
+        .collect()
+}
+
+/// Get the requests of an update.
+fn requests(image: &[u8]) -> Vec<(u32, Vec<u8>)> {
+    let mut all = vec![bytes(Request::Hold), named(image, Request::Begin)];
+    all.extend(parts(image));
+    all.extend([named(image, Request::Finish), bytes(Request::Start)]);
+    at_once(all)
+}
+
+/// Let requests follow each other.
+fn at_once(all: Vec<Vec<u8>>) -> Vec<(u32, Vec<u8>)> { all.into_iter().map(|request| (0, request)).collect() }
+
+/// Update the flash, and get how it ends.
+fn update(flash: &mut Flash, image: &[u8], line: Line) -> (End, Radio) {
+    run(flash, Radio::new(&requests(image), line), LIMIT)
+}
+
+/// Get the outcomes of all answers, those that are busy left out.
+fn outcomes(radio: &Radio) -> Vec<Outcome> {
+    radio.answers.iter().map(|&(_, answer)| answer.outcome).filter(|&own| own != Outcome::Busy).collect()
 }
 
 #[test]
 fn updates_follow_each_other() {
-    let mut flash = Nor::new();
-    flash.bytes.iter_mut().skip(PLACE).for_each(|byte| *byte = 0xA5);
-    for round in 0..4_u32 {
-        let new = firmware(round, 0x1234_u32.strict_add(round.strict_mul(0x400)));
-        let (end, mut after, radio) = update(&flash, &new, Line::Sound);
-        assert!(end == End::Firmware(new.clone()), "round {round}: {:?}", radio.answers.last());
-        assert_eq!(after.bytes.get(..new.len()), Some(new.as_slice()), "round {round}");
-        assert!(after.bytes.iter().skip(PLACE).all(|&byte| byte == 0xA5), "the pictures stay");
-        assert!(radio.gap < 12_000, "{} µs between two exchanges", radio.gap);
-        let last = radio.answers.last().copied();
-        assert_eq!(last.map(|answer| (answer.version, answer.standing)), Some(([1, 2, 3], Standing::Fresh)));
-        after.install(&new, CONFIRMED);
-        flash = after;
+    let mut flash = Flash::new();
+    for (seed, length) in [(1, 0x5010), (2, SEAL), (3, SHORTEST), (4, SEAL.strict_sub(16)), (4, SEAL.strict_sub(16))] {
+        let image = firmware(seed, length);
+        flash.erased.clear();
+        flash.programs = 0;
+        let (end, radio) = update(&mut flash, &image, Line::Sound);
+        assert_eq!((end, flash.firmware().as_ref()), (End::Firmware, Some(&image)), "{length:#X}");
+        assert_eq!(flash.erased, (0..SECTORS).rev().collect::<Vec<_>>(), "the seal first, each sector once");
+        assert_eq!(flash.programs, length.strict_div(16), "each word once, but the erased one, and the seal");
+        assert!(outcomes(&radio).iter().all(|&own| own == Outcome::Done), "{length:#X}: all done");
+        let states: Vec<_> = radio.answers.iter().map(|&(_, answer)| answer.version).collect();
+        let whole = states.iter().rev().take_while(|own| own.is_some()).count();
+        assert_eq!(whole, 2, "{length:#X}: whole from its finish on");
+        let progress: Vec<_> =
+            radio.answers.iter().map(|&(_, answer)| answer.progress).filter(|&own| own > 0).collect();
+        assert!(!progress.is_empty() && progress.is_sorted(), "the erase goes on: {progress:?}");
     }
 }
 
 #[test]
-fn a_long_firmware_is_erased_in_blocks() {
-    let mut flash = Nor::new();
-    flash.bytes.fill(0);
-    let new = firmware(1, ROOM);
-    let (end, after, radio) = update(&flash, &new, Line::Sound);
-    assert!(end == End::Firmware(new), "it starts");
-    assert_eq!(after.erases, (12, 1), "blocks, and the sector of the seal");
-    assert!(radio.gap < 12_000, "{} µs between two exchanges", radio.gap);
-    let progress: Vec<u16> = radio.answers.iter().map(|answer| answer.progress).filter(|&own| own > 0).collect();
-    assert!(progress.len() > 10 && progress.is_sorted(), "the progress only grows");
-    assert!(progress.iter().all(|&own| own <= 1_000), "up to the end");
-    let rest = |from, to: usize| after.bytes.get(from..to).unwrap_or_default();
-    assert!(rest(0xC_0000, 0xF_F000).iter().all(|&byte| byte == 0), "nothing behind the firmware changes");
-    assert!(rest(PLACE, SIZE).iter().all(|&byte| byte == 0), "nor behind the place");
-}
-
-#[test]
-fn a_part_that_reads_as_empty_is_erased_too() {
-    for (length, erases) in [(0x1000, (0, 2)), (0x1004, (0, 3)), (0x1_0000, (1, 1)), (0x1_1004, (1, 3))] {
-        let new = firmware(1, length);
-        let (end, after, _) = update(&Nor::new(), &new, Line::Sound);
-        assert!(end == End::Firmware(new), "it starts");
-        assert_eq!(after.erases, erases, "blocks and sectors for {length:#X} bytes");
-    }
-}
-
-#[test]
-fn lost_and_damaged_blocks_are_repeated() {
-    for noise in 1..20 {
-        let new = firmware(noise, 0x1400);
-        let radio = Radio { line: Line::Bad, noise, ..Radio::new(&new, Stage::Hold) };
-        let world = World::new(Nor::new(), radio);
-        assert!(world.run(Cause::Supply, LIMIT, false) == End::Firmware(new), "chance {noise}");
-    }
+fn damaged_blocks_are_repeated() {
+    let image = firmware(5, 0x3000);
+    let mut flash = Flash::with(&firmware(6, 0x1000));
+    let (end, radio) = update(&mut flash, &image, Line::Bad);
+    assert_eq!((end, flash.firmware()), (End::Firmware, Some(image)), "installed");
+    assert!(radio.answers.iter().all(|&(_, answer)| answer.outcome != Outcome::Failed), "no error of the flash");
 }
 
 #[test]
 fn an_update_comes_after_a_cut_at_any_change() {
-    let [old, new] = [firmware(1, 0x1100), firmware(3, 0x1204)];
-    for (name, flash) in [
-        ("empty", Nor::new()),
-        ("confirmed", Nor::with(&old, CONFIRMED)),
-        ("fresh", Nor::with(&old, FRESH)),
-        ("spent", Nor::with(&old, SPENT)),
-    ] {
-        for tear in [Tear::All, Tear::Half, Tear::Nothing, Tear::Some] {
-            let mut cuts = 0;
-            loop {
-                let weak = Nor { fuel: Some(cuts), tear, ..flash.clone() };
-                let (end, after, _) = update(&weak, &new, Line::Sound);
-                if end != End::Cut {
-                    assert!(end == End::Firmware(new.clone()), "{name}: it starts without a cut");
-                    break;
-                }
-                let sound = Nor { fuel: None, ..after };
-                let (next, _) = start(&sound);
-                let is_whole = [&old, &new].into_iter().any(|bytes| next == End::Firmware(bytes.clone()));
-                assert!(is_whole || next == End::Waits, "{name}: no broken firmware after {tear:?} at change {cuts}");
-                // The supply is lost again, soon after the update has begun
-                // anew.
-                let (_, twice, _) = update(&Nor { fuel: Some(cuts.strict_rem(5)), ..sound }, &new, Line::Sound);
-                let (last, _, _) = update(&Nor { fuel: None, ..twice }, &new, Line::Sound);
-                assert!(last == End::Firmware(new.clone()), "{name}: an update after {tear:?} at change {cuts}");
-                cuts = cuts.strict_add(1);
+    let (old, new) = (firmware(7, 0x600), firmware(8, 0x500));
+    for tear in TEARS {
+        for fuel in 0_u32.. {
+            let mut flash = Flash { fuel: Some(fuel), tear, ..Flash::with(&old) };
+            let (end, _) = update(&mut flash, &new, Line::Sound);
+            if end == End::Firmware {
+                // 12 sectors, 79 words and the seal.
+                assert_eq!(fuel, 92, "each change was the last one");
+                break;
             }
-            assert!(cuts > 30, "{name}: {cuts} changes");
+            assert_eq!(end, End::Off, "{tear:?} {fuel}: the supply is lost");
+            let found = flash.firmware();
+            assert!(found.as_ref().is_none_or(|own| *own == old || *own == new), "{tear:?} {fuel}: one of both");
+            let (start, _) = run(&mut flash.clone(), Radio::new(&[], Line::Sound), 1_000);
+            let expected = if found.is_some() { End::Firmware } else { End::Waiting };
+            assert_eq!(start, expected, "{tear:?} {fuel}: only a whole one starts");
+
+            // The next update loses its supply, too.
+            flash.fuel = Some(fuel.strict_mul(37).strict_rem(92));
+            let (second, _) = update(&mut flash, &new, Line::Sound);
+            assert_eq!(second, End::Off, "{tear:?} {fuel}: the supply is lost again");
+            let (last, _) = update(&mut flash, &new, Line::Sound);
+            assert_eq!((last, flash.firmware().as_ref()), (End::Firmware, Some(&new)), "{tear:?} {fuel}: installed");
         }
-    }
-}
-
-#[test]
-fn a_firmware_that_crashes_uses_its_starts_up() {
-    let [old, new] = [firmware(1, 0x400), firmware(2, 0x800)];
-    let mut now = Nor::with(&new, FRESH);
-    for round in 0..3_u8 {
-        let (end, after) = start(&now);
-        assert!(end == End::Firmware(new.clone()), "start {round}");
-        now = after;
-    }
-    let (end, after) = start(&now);
-    assert!(end == End::Waits, "then it waits for an update");
-    assert_eq!(after.bytes, now.bytes, "without a change");
-    let (last, _, radio) = update(&now, &old, Line::Sound);
-    assert!(last == End::Firmware(old), "which comes");
-    let hold = radio.answers.iter().find(|own| own.outcome == Outcome::Done);
-    assert_eq!(hold.map(|own| (own.command, own.standing, own.version)), Some((1, Standing::Spent, [0; 3])));
-}
-
-#[test]
-fn a_cut_at_the_mark_of_a_start_uses_it_up() {
-    let own = firmware(2, 0x800);
-    for tear in [Tear::All, Tear::Half, Tear::Some] {
-        let mut flash = Nor::with(&own, FRESH);
-        for round in 0..3_u8 {
-            let (end, after) = start(&Nor { fuel: Some(0), tear, ..flash });
-            assert!(end == End::Cut, "cut {round}");
-            flash = Nor { fuel: None, ..after };
-        }
-        assert!(start(&flash).0 == End::Waits, "{tear:?}");
-    }
-}
-
-#[test]
-fn a_cut_at_the_confirmation_leaves_a_whole_firmware() {
-    let own = firmware(2, 0x800);
-    for (tear, standing) in [
-        (Tear::All, Standing::Confirmed),
-        (Tear::Half, Standing::Confirmed),
-        (Tear::Some, Standing::Confirmed),
-        (Tear::Nothing, Standing::Fresh),
-    ] {
-        let weak = Nor { fuel: Some(0), tear, ..Nor::with(&own, [0, 0xFF, 0xFF, 0xFF]) };
-        let world = World::new(weak, Radio::new(&[], Stage::Idle));
-        assert_eq!(place::confirm(&mut &world, &mut &world), Err(Fault), "the supply is lost");
-        let (end, after) = start(&Nor { fuel: None, ..world.stop() });
-        assert!(end == End::Firmware(own.clone()), "{tear:?}");
-        let (_, _, radio) = update(&after, &own, Line::Sound);
-        let hold = radio.answers.iter().find(|answer| answer.outcome == Outcome::Done);
-        assert_eq!(hold.map(|answer| answer.standing), Some(standing), "{tear:?}");
     }
 }
 
 #[test]
 fn a_damaged_firmware_does_not_start() {
-    let [old, new] = [firmware(1, 0x2400), firmware(2, 0x2800)];
-    let flash = Nor::with(&old, CONFIRMED);
-    assert!(start(&flash).0 == End::Firmware(old), "the whole one");
-    for offset in [0, 4, 0x23FF, 0xF_F000, 0xF_F004, 0xF_F008, 0xF_F00C, 0xF_F010, 0xF_F017] {
-        let mut damaged = flash.clone();
-        damaged.bytes.iter_mut().skip(offset).take(1).for_each(|byte| *byte ^= 1);
-        assert!(start(&damaged).0 == End::Waits, "a wrong bit at {offset:#X}");
-        let (end, _, _) = update(&damaged, &new, Line::Sound);
-        assert!(end == End::Firmware(new.clone()), "and an update repairs it");
+    let image = firmware(9, 0x1000);
+    let sound = Flash::with(&image);
+    assert_eq!(run(&mut sound.clone(), Radio::new(&[], Line::Sound), 1_000).0, End::Firmware, "a whole one");
+    for place in [0, 1, 255, WORDS.strict_sub(1)] {
+        for damage in [None, Some(ERASED), Some([0; WORD])] {
+            let mut flash = sound.clone();
+            flash.words.iter_mut().skip(place).take(1).for_each(|word| *word = damage);
+            let (end, _) = run(&mut flash, Radio::new(&[], Line::Sound), 1_000);
+            assert_eq!(end, End::Waiting, "word {place}: {damage:?}");
+        }
+    }
+    let mut foreign = image;
+    foreign.iter_mut().skip(7).take(1).for_each(|byte| *byte = 0x24);
+    let (end, _) = run(&mut Flash::with(&foreign), Radio::new(&[], Line::Sound), 1_000);
+    assert_eq!(end, End::Waiting, "its entry is somewhere else");
+}
+
+#[test]
+fn a_whole_firmware_waits_only_for_requests() {
+    let sound = Flash::with(&firmware(10, 0x800));
+    for (line, requests, earliest, light) in [
+        (Line::Sound, vec![], 530_u32, Light::Dark),
+        (Line::Silent, vec![], 5_000, Light::Dark),
+        (Line::Sound, vec![(400, bytes(Request::Hold))], 10_400, Light::Lit),
+        (Line::Sound, vec![(0, bytes(Request::Hold)), (9_900, bytes(Request::Hold))], 19_900, Light::Lit),
+        (Line::Sound, vec![(0, bytes(Request::Hold)), (5_000, bytes(Request::Start))], 5_050, Light::Lit),
+        (Line::Sound, vec![(400, bytes(Request::Restart))], 530, Light::Dark),
+        (Line::Sound, vec![(400, vec![0xF5, 9])], 530, Light::Dark),
+        (Line::Sound, vec![(400, vec![0x10, 1])], 530, Light::Dark),
+    ] {
+        let (end, radio) = run(&mut sound.clone(), Radio::new(&requests, line), LIMIT);
+        assert_eq!(end, End::Firmware, "{requests:X?}: it starts");
+        let times = earliest..earliest.strict_add(40);
+        assert!(times.contains(&radio.time), "{requests:X?}: after {} ms", radio.time);
+        assert_eq!(radio.light.1, light, "{requests:X?}: light");
     }
 }
 
 #[test]
-fn a_missing_flash_is_told_and_tried_again() {
-    let new = firmware(1, 0x400);
-    let radio = Radio::new(&new, Stage::Begin);
-    let world = World::new(Nor { defect: Defect::Missing, ..Nor::new() }, radio);
-    for _ in 0..8_u8 {
-        assert!(world.run(Cause::Reset, 250_000, false) == End::Waits, "there is none");
-        let lights = world.lights.get();
-        assert!(lights == [Light::Lit; 4] || lights == [Light::Dark; 4], "all lights blink");
+fn a_loader_without_a_firmware_waits_for_good() {
+    for line in [Line::Sound, Line::Silent] {
+        let mut flash = Flash::new();
+        let (end, radio) = run(&mut flash, Radio::new(&[], line), 300_000);
+        assert_eq!(end, End::Waiting, "{line:?}: nothing to start");
+        assert!(radio.light.1 == Light::Lit && radio.light.0 <= 31, "{line:?}: its light is on");
+        assert!(flash.erased.is_empty() && flash.programs == 0, "{line:?}: nothing changes");
+        let image = firmware(11, 0x800);
+        assert_eq!(update(&mut flash, &image, Line::Sound).0, End::Firmware, "{line:?}: an update");
     }
-    let answer = world.radio.borrow().answers.last().map(|own| own.outcome);
-    assert_eq!(answer, Some(Outcome::Failed), "an update is refused");
-    world.flash.borrow_mut().defect = Defect::None;
-    world.radio.borrow_mut().stage = Stage::Hold;
-    assert!(world.run(Cause::Reset, LIMIT, false) == End::Firmware(new), "then it comes");
+}
+
+#[test]
+fn a_hold_meets_each_start_of_a_firmware_that_crashes() {
+    let mut flash = Flash::with(&firmware(12, 0x800));
+    let image = firmware(13, 0x900);
+    for _ in 0..3_u8 {
+        assert_eq!(run(&mut flash, Radio::new(&[], Line::Sound), LIMIT).0, End::Firmware, "it starts again");
+    }
+    let (end, radio) = update(&mut flash, &image, Line::Sound);
+    assert_eq!((end, flash.firmware()), (End::Firmware, Some(image)), "another one");
+    assert!(radio.answers.first().is_some_and(|&(time, _)| time < 100), "the answer comes at once");
 }
 
 #[test]
 fn a_flash_that_fails_ends_the_update() {
-    let [old, new] = [firmware(1, 0x400), firmware(2, 0x1000)];
-    for (defect, is_kept) in [(Defect::Endless, false), (Defect::Stuck, true)] {
-        let mut flash = Nor { defect, ..Nor::new() };
-        flash.bytes.fill(0xF0);
-        flash.install(&old, CONFIRMED);
-        let world = World::new(flash, Radio::new(&new, Stage::Hold));
-        let end = if is_kept { End::Firmware(old.clone()) } else { End::Waits };
-        assert!(world.run(Cause::Reset, 60_000_000, false) == end, "{defect:?}: what the flash still has");
-        let answers = world.radio.borrow().answers.clone();
-        assert_eq!(answers.last().map(|own| own.outcome), Some(Outcome::Failed), "{defect:?}");
-        let sound = Nor { defect: Defect::None, ..world.stop() };
-        assert!(update(&sound, &new, Line::Sound).0 == End::Firmware(new.clone()), "{defect:?}: and then it works");
+    let (old, new) = (firmware(14, 0x800), firmware(15, 0x800));
+    let mut flash = Flash { is_stuck: true, ..Flash::with(&old) };
+    let first = at_once(vec![named(&new, Request::Begin), named(&new, Request::Finish)]);
+    let (end, radio) = run(&mut flash, Radio::new(&first, Line::Sound), LIMIT);
+    assert_eq!(outcomes(&radio), [Outcome::Failed, Outcome::Refused], "told once, then there is no update");
+    assert_eq!((end, flash.firmware()), (End::Firmware, Some(old)), "the old one is still whole");
+    flash.is_stuck = false;
+    assert_eq!(update(&mut flash, &new, Line::Sound).0, End::Firmware, "the next update");
+
+    let mut loader = Loader::new(Radio::new(&[], Line::Sound), Flash::new(), Software);
+    assert_eq!(label(&new).map(|own| loader.begin(own)), Some(Outcome::Busy), "a begin");
+    for _ in 0..SECTORS {
+        loader.erase();
     }
+    loader.room.is_stuck = true;
+    let part = Part { data: new.get(..WORD).unwrap_or_default(), offset: 0 };
+    assert_eq!(loader.write(part), Outcome::Failed, "a word is not written");
+    assert_eq!(loader.write(part), Outcome::Refused, "the update has ended");
 }
 
 #[test]
-fn the_loader_waits_for_requests_only_for_a_while() {
-    let own = firmware(1, 0x400);
-    let flash = Nor::with(&own, CONFIRMED);
-    for (cause, line, stage, from, to) in [
-        (Cause::Reset, Line::Silent, Stage::Idle, 300, 320),
-        (Cause::Reset, Line::Sound, Stage::Idle, 300, 320),
-        (Cause::Supply, Line::Silent, Stage::Idle, 10_000, 10_020),
-        (Cause::Supply, Line::Sound, Stage::Idle, 1_030, 1_050),
-        (Cause::Reset, Line::Sound, Stage::Hold, 10_000, 10_100),
-        (Cause::Supply, Line::Sound, Stage::Start, 50, 200),
+fn nothing_changes_under_a_seal() {
+    let image = firmware(16, 0x800);
+    let other = [7; WORD];
+    let mut flash = Flash::new();
+    let mut all = requests(&image);
+    all.pop();
+    let again = all.clone();
+    all.extend(again);
+    for offset in [0, 0x40, 0x7F0] {
+        all.push((0, bytes(Request::Write(Part { data: &other, offset }))));
+    }
+    all.push((0, named(&image, Request::Finish)));
+    all.push((0, bytes(Request::Hold)));
+    let (end, radio) = run(&mut flash, Radio::new(&all, Line::Sound), LIMIT);
+    assert_eq!((end, flash.firmware()), (End::Firmware, Some(image)), "it stays whole");
+    assert_eq!(flash.erased.len().saturating_cast::<u32>(), SECTORS, "erased once");
+    let last: Vec<_> = outcomes(&radio).into_iter().rev().take(5).collect();
+    assert_eq!(
+        last,
+        [Outcome::Done, Outcome::Refused, Outcome::Refused, Outcome::Refused, Outcome::Failed],
+        "another word ends the update"
+    );
+}
+
+#[test]
+fn requests_out_of_order_are_refused() {
+    let (image, other) = (firmware(17, 0x800), firmware(18, 0x400));
+    let begin = named(&image, Request::Begin);
+    let write = |offset| bytes(Request::Write(Part { data: &[1; 32], offset }));
+    for (all, expected) in [
+        (vec![write(0)], vec![Outcome::Refused]),
+        (vec![named(&image, Request::Finish)], vec![Outcome::Refused]),
+        (vec![bytes(Request::Start)], vec![Outcome::Refused]),
+        (vec![begin.clone(), write(0x7F0)], vec![Outcome::Done, Outcome::Refused]),
+        (vec![begin.clone(), write(0xFFFF_FFF0)], vec![Outcome::Done, Outcome::Refused]),
+        (vec![begin.clone(), write(0x7E0), write(0x7E0)], vec![Outcome::Done; 3]),
+        (vec![begin.clone(), named(&image, Request::Finish)], vec![Outcome::Done, Outcome::Refused]),
+        (vec![begin.clone(), named(&other, Request::Finish)], vec![Outcome::Done, Outcome::Refused]),
+        (vec![begin.clone(), named(&other, Request::Begin), begin], vec![Outcome::Done; 3]),
     ] {
-        let radio = Radio { label: None, line, ..Radio::new(&[], stage) };
-        let world = World::new(flash.clone(), radio);
-        assert!(world.run(cause, LIMIT, false) == End::Firmware(own.clone()), "{cause:?} {line:?} {stage:?}");
-        let millis = world.time.get().strict_div(1_000);
-        assert!((from..to).contains(&millis), "{cause:?} {line:?} {stage:?}: {millis} ms");
+        let mut flash = Flash::new();
+        let (end, radio) = run(&mut flash, Radio::new(&at_once(all.clone()), Line::Sound), 2_000);
+        assert_eq!((end, outcomes(&radio)), (End::Waiting, expected), "{all:X?}");
+        assert_eq!(flash.words.last(), Some(&Some(ERASED)), "no seal");
     }
 }
 
 #[test]
-fn an_empty_loader_shows_that_it_waits() {
-    let world = World::new(Nor::new(), Radio::new(&[], Stage::Idle));
-    let mut seen = Vec::new();
-    assert!(world.run(Cause::Reset, 400_000, false) == End::Waits, "nothing starts");
-    for _ in 0..40_u8 {
-        assert!(world.run(Cause::Reset, 400_000, false) == End::Waits, "nothing starts");
-        let lights = world.lights.get();
-        assert_eq!(lights.iter().filter(|&&light| light == Light::Lit).count(), 1, "one light");
-        seen.push(lights);
-    }
-    seen.dedup();
-    assert!(seen.len() > 4, "one after the other");
+fn parts_that_are_missing_can_follow() {
+    let image = firmware(19, 0x800);
+    let mut all = vec![named(&image, Request::Begin)];
+    all.extend(parts(&image).into_iter().skip(1).rev());
+    all.push(named(&image, Request::Finish));
+    all.extend(parts(&image));
+    all.extend([named(&image, Request::Finish), bytes(Request::Start)]);
+    let mut flash = Flash::new();
+    let (end, radio) = run(&mut flash, Radio::new(&at_once(all), Line::Sound), LIMIT);
+    assert_eq!((end, flash.firmware()), (End::Firmware, Some(image)), "installed");
+    let refused = outcomes(&radio).iter().filter(|&&own| own == Outcome::Refused).count();
+    assert_eq!(refused, 1, "only the early finish");
 }
 
 #[test]
-fn a_loader_without_a_firmware_waits_for_an_update_for_good() {
-    let new = firmware(1, 0x800);
-    let world = World::new(Nor::new(), Radio { line: Line::Silent, ..Radio::new(&new, Stage::Hold) });
-    assert!(world.run(Cause::Supply, 100_000_000, false) == End::Waits, "a power board that is silent");
-    world.radio.borrow_mut().line = Line::Sound;
-    assert!(world.run(Cause::Supply, LIMIT, false) == End::Firmware(new), "and then answers");
-}
-
-#[test]
-fn a_firmware_that_is_not_the_announced_one_has_no_seal() {
-    let mut foreign = firmware(2, 0x800);
-    foreign.iter_mut().skip(7).take(1).for_each(|byte| *byte = 0x08);
-    for (bytes, sum) in [(firmware(2, 0x800), 1), (foreign.clone(), Software.crc32(&foreign))] {
-        let label = Label::new(0x800, sum, [1, 2, 3]);
-        let flash = Nor::with(&firmware(1, 0x400), CONFIRMED);
-        let world = World::new(flash, Radio { label, ..Radio::new(&bytes, Stage::Hold) });
-        assert!(world.run(Cause::Reset, 40_000_000, false) == End::Waits, "nothing starts");
-        let last = world.radio.borrow().answers.last().map(|own| (own.command, own.outcome));
-        assert_eq!(last, Some((5, Outcome::Refused)), "the check finds it");
-        assert!(world.stop().bytes.iter().skip(0xF_F000).take(0x1000).all(|&byte| byte == 0xFF), "no seal");
+fn a_busy_erase_is_told() {
+    let image = firmware(20, 0x800);
+    let mut loader = Loader::new(Radio::new(&[], Line::Sound), Flash::new(), Software);
+    let begun = label(&image).map(|own| [loader.begin(own), loader.begin(own), loader.finish(own)]);
+    assert_eq!(begun, Some([Outcome::Busy; 3]), "the erase runs");
+    assert_eq!(loader.write(Part { data: &[1; 16], offset: 0 }), Outcome::Busy, "a write waits, too");
+    for left in (0..SECTORS).rev() {
+        loader.erase();
+        let phase = if left == 0 { Phase::Write } else { Phase::Erase(left) };
+        assert_eq!(loader.update.map(|(_, own)| own), Some(phase), "{left} left");
     }
-}
-
-#[test]
-fn a_damaged_copy_does_not_start() {
-    let flash = Nor::with(&firmware(1, 0x400), CONFIRMED);
-    let world = World::new(flash, Radio::new(&[], Stage::Idle));
-    assert!(world.run(Cause::Reset, 20_000_000, true) == End::Waits, "a bit of the RAM is stuck");
-}
-
-#[test]
-fn another_begin_replaces_the_first_one() {
-    let new = firmware(1, 0x2000);
-    let mut flash = Nor::new();
-    flash.bytes.fill(0);
-    let world = World::new(flash, Radio::new(&firmware(2, 0x1_0000), Stage::Begin));
-    let memory = Ram { bytes: vec![0; 0x2000], is_bad: false };
-    let hardware = Hardware { board: &world, checksum: Software, flash: &world, memory };
-    let mut loader = Loader::new(hardware, Cause::Reset);
-    while world.radio.borrow().answers.last().is_none_or(|own| own.progress == 0) {
-        assert_eq!(loader.pass(), Next::Again, "it erases");
-    }
-    let tag = world.radio.borrow().tag;
-    *world.radio.borrow_mut() = Radio { tag, ..Radio::new(&new, Stage::Begin) };
-    while loader.pass() == Next::Again {
-        assert!(world.time.get() < LIMIT, "it ends");
-    }
-    assert!(loader.release().memory.bytes == new, "the second one starts");
+    assert_eq!(label(&image).map(|own| loader.begin(own)), Some(Outcome::Done), "erased");
 }
 
 #[test]
 fn no_order_of_requests_starts_a_broken_firmware() {
-    let [old, new, other] = [firmware(1, 0x800), firmware(2, 0x0C00), firmware(3, 0x1800)];
-    let flash = Nor::with(&old, CONFIRMED);
-    for seed in 1..40 {
-        let mut chance = Radio { noise: seed, ..Radio::new(&[], Stage::Idle) };
-        let world = World::new(flash.clone(), Radio::new(&new, Stage::Idle));
-        let memory = Ram { bytes: vec![0; 0x2000], is_bad: false };
-        let hardware = Hardware { board: &world, checksum: Software, flash: &world, memory };
-        let mut loader = Loader::new(hardware, Cause::Reset);
-        for _ in 0..3_000_u32 {
-            if chance.chance() {
-                let mut radio = world.radio.borrow_mut();
-                let (bytes, stage) = match chance.noise.wrapping_shr(28) {
-                    0 => (&other, Stage::Begin),
-                    1 => (&new, Stage::Begin),
-                    2 => (&other, Stage::Finish),
-                    3 => (&new, Stage::Finish),
-                    4 => (&new, Stage::Start),
-                    part => (&new, Stage::Write(DATA.strict_mul(part.saturating_cast::<usize>().strict_sub(5)))),
-                };
-                let tag = radio.tag;
-                *radio = Radio { tag, last: world.time.get(), ..Radio::new(bytes, stage) };
-            }
-            if loader.pass() == Next::Firmware {
-                break;
-            }
-            world.time.update(|time| time.strict_add(500));
+    let images = [firmware(21, 0x400), firmware(22, 0x410)];
+    let mut pool: Vec<Vec<u8>> = images
+        .iter()
+        .flat_map(|image| {
+            let mut own = parts(image);
+            own.extend([named(image, Request::Begin), named(image, Request::Finish), named(image, Request::Finish)]);
+            own
+        })
+        .collect();
+    pool.extend([bytes(Request::Hold), bytes(Request::Start)]);
+    let count: u32 = pool.len().saturating_cast();
+    let mut noise = 99_u32;
+    let mut flash = Flash::new();
+    for round in 0..100_u32 {
+        let mut all = Vec::new();
+        for _ in 0..60_u8 {
+            noise = noise.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
+            let choice = noise.wrapping_shr(8).strict_rem(count);
+            all.extend(pool.get(choice.saturating_cast::<usize>()).cloned());
         }
-        drop(loader);
-        let after = world.stop();
-        assert_eq!(after.bytes.get(PLACE..), flash.bytes.get(PLACE..), "chance {seed}: the rest stays");
-        let (end, _) = start(&after);
-        let is_whole = [&old, &new, &other].into_iter().any(|bytes| end == End::Firmware(bytes.clone()));
-        assert!(is_whole || end == End::Waits, "chance {seed}");
-        assert!(update(&after, &new, Line::Sound).0 == End::Firmware(new.clone()), "chance {seed}: an update comes");
+        flash.fuel = round.is_multiple_of(3).then(|| noise.wrapping_shr(20).strict_rem(200));
+        flash.tear = Tear::Some;
+        let (end, _) = run(&mut flash, Radio::new(&at_once(all), Line::Sound), 12_000);
+        let found = flash.firmware();
+        assert!(found.as_ref().is_none_or(|own| images.contains(own)), "round {round}: one of both");
+        assert!(end != End::Firmware || found.is_some(), "round {round}: only a whole one starts");
     }
 }

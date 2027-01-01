@@ -11,7 +11,6 @@
 
 #[cfg(target_arch = "arm")] pub mod checksum;
 #[cfg(target_arch = "arm")] pub mod clock;
-#[cfg(target_arch = "arm")] pub mod flash;
 #[cfg(target_arch = "arm")] pub mod link;
 #[cfg(target_arch = "arm")] pub mod parts;
 #[cfg(target_arch = "arm")] pub mod pins;

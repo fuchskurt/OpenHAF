@@ -6,7 +6,7 @@ use crate::{
     programs::{Folder, root},
 };
 use core::{error::Error, ops::Range};
-use ecam_display::place::{Label, MEMORY, ROOM, is_startable};
+use ecam_display::seal::{FIRMWARE, Label, MEMORY, SEAL, WORD, is_startable};
 use ecam_loader::VERSION;
 use ecam_model::checksum::{Checksum as _, Software};
 use std::{fs, path::Path};
@@ -18,7 +18,10 @@ const MAGIC: [u8; 4] = *b"ECDU";
 const ERASED: u8 = 0xFF;
 
 /// Part of the flash of the processor for the loader.
-pub const LOADER: Range<u32> = 0x0800_0000..0x0800_8000;
+pub const LOADER: Range<u32> = MEMORY..FIRMWARE;
+
+/// Part for the firmware, up to its seal.
+pub const ROOM: Range<u32> = FIRMWARE..FIRMWARE.strict_add(SEAL);
 
 /// Addresses that a stack can start at: the DTCM with its end.
 const STACKS: Range<u32> = 0x2000_0008..0x2002_0001;
@@ -29,14 +32,14 @@ const IMAGE: &str = "ECAM_DISPLAY_LOADER";
 /// Get the file for the radio module: the begin, the version, a zero, the
 /// length, the check value and the firmware.
 pub fn file(mut firmware: Vec<u8>) -> Result<Vec<u8>, Box<dyn Error>> {
-    firmware.resize(firmware.len().checked_next_multiple_of(4).ok_or("too large")?, ERASED);
+    firmware.resize(firmware.len().checked_next_multiple_of(WORD).ok_or("too large")?, ERASED);
     let mut version = [0; 3];
     for (number, text) in version.iter_mut().zip(VERSION) {
         *number = text.parse()?;
     }
     let length = u32::try_from(firmware.len())?;
     let label = Label::new(length, Software.crc32(&firmware), version)
-        .filter(|_| is_startable(&firmware, length))
+        .filter(|_| firmware.first_chunk().is_some_and(|first| is_startable(first, length)))
         .ok_or("the firmware does not fit to the loader")?;
     let mut file = MAGIC.to_vec();
     file.extend_from_slice(&label.version());
@@ -66,7 +69,7 @@ pub fn install(loader: &Path, installer: &Path) -> Result<String, Box<dyn Error>
 pub fn update(path: &Path) -> Result<String, Box<dyn Error>> {
     let root = root()?;
     let elf = Folder::new(&root)?.compile(&root, ["display-image", "ecam452-display"], &[])?;
-    let firmware = firmware::image(&elf, &STACKS, &(MEMORY..MEMORY.saturating_add(ROOM)))?;
+    let firmware = firmware::image(&elf, &STACKS, &ROOM)?;
     let size = firmware.len();
     fs::write(path, file(firmware)?)?;
     Ok(format!("firmware {size} bytes\n{}: for the radio module", path.display()))

@@ -1,6 +1,6 @@
 # ecam452-display-chip
 
-Drivers for the parts of the display board that both its loader and its firmware use: the link to the power board, the external flash, the
+Drivers for the parts of the display board that both its loader and its firmware use: the link to the power board, the
 CRC unit, the clock, the watchdog and the lights. They use the registers of the chip without the drivers of Embassy and without interrupts.
 Every wait has a timeout.
 

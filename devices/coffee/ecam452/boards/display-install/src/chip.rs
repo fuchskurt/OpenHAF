@@ -5,7 +5,6 @@ use crate::flash::{Fault, Flash, ROOM, Shield, check, options, shields, verify};
 use core::{ops::Range, panic::PanicInfo};
 use cortex_m::{Peripherals, asm};
 use cortex_m_rt::{ExceptionFrame, entry, exception};
-use ecam_display::{flash::Flash as _, place::Look, update::Standing};
 use ecam452_display_chip::{parts::Parts, watchdog::Watchdog};
 use rtt_target::{ChannelMode, rprintln, rtt_init_print};
 
@@ -33,19 +32,19 @@ const fn describe(fault: Fault) -> &'static str {
 }
 
 /// Do all steps.
-fn install(flash: &mut Flash, watchdog: &mut Watchdog) -> Result<(), Fault> {
+fn install(flash: &Flash, watchdog: &mut Watchdog) -> Result<(), Fault> {
     watchdog.feed();
     step("[1] Chip, Leseschutz, Startadresse und Option Bytes", check())?;
     watchdog.feed();
-    step("[2] Schreibschutz der Sektoren 0 bis 3 aufheben", flash.shield(Shield::Off))?;
+    step("[2] Schreibschutz aller Sektoren aufheben", flash.shield(Shield::Off))?;
     watchdog.feed();
-    step("[3] Sektoren 0 bis 3 loeschen", flash.erase())?;
+    step("[3] Alle Sektoren loeschen", flash.erase())?;
     watchdog.feed();
     step("[4] Loader schreiben", flash.program(LOADER))?;
     watchdog.feed();
-    step("[5] Loader vergleichen", verify(LOADER))?;
+    step("[5] Flash vergleichen", verify(LOADER))?;
     watchdog.feed();
-    step("[6] Sektoren 0 bis 3 wieder schuetzen", flash.shield(Shield::On))?;
+    step("[6] Nur die Sektoren 0 bis 3 schuetzen", flash.shield(Shield::Loader))?;
     watchdog.feed();
     step("[7] Alles noch einmal pruefen", check().and_then(|()| verify(LOADER)))
 }
@@ -61,30 +60,6 @@ fn is_loader(image: &[u8]) -> bool {
         && !reset.is_multiple_of(2)
 }
 
-/// Read the external flash, and tell what is in its place.
-fn look(parts: &mut Parts) {
-    let mut look = Look::new();
-    let result = parts.flash.open().and_then(|()| {
-        loop {
-            parts.watchdog.feed();
-            if let Some(state) = look.step(&mut parts.flash, &mut parts.checker)? {
-                return Ok(state);
-            }
-        }
-    });
-    let Ok(state) = result else {
-        rprintln!("[8] Externer Flash: FEHLER, er antwortet nicht");
-        return;
-    };
-    let text = match state.into() {
-        Standing::Confirmed => "bestaetigt",
-        Standing::Empty => "leer",
-        Standing::Fresh => "neu",
-        Standing::Spent => "ohne Start",
-    };
-    rprintln!("[8] Externer Flash: OK, Firmware: {}", text);
-}
-
 /// Install the loader, and tell the result.
 #[entry]
 fn main() -> ! {
@@ -96,13 +71,12 @@ fn main() -> ! {
     tell_options();
     if is_loader(LOADER) {
         rprintln!("    Loader mit {} Bytes", LOADER.len());
-        let result = install(&mut Flash::new(parts.clock), &mut parts.watchdog);
+        let result = install(&Flash::new(parts.timer), &mut parts.watchdog);
         tell_options();
         parts.watchdog.feed();
         if result.is_ok() {
-            look(&mut parts);
             rprintln!("=== FERTIG: der Loader ist installiert und geschuetzt ===");
-            rprintln!("    Strg+C, Sonde ab, Strom aus und wieder an: dann laufen die vier Lichter der Tasten");
+            rprintln!("    Strg+C, Sonde ab, Strom aus und wieder an: dann leuchtet die Taste Hot");
         } else {
             rprintln!("=== FEHLER: der Loader ist NICHT richtig installiert ===");
             rprintln!("    Die Sonde verbunden lassen und noch einmal starten");

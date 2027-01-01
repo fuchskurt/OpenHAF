@@ -1,45 +1,29 @@
-//! Loader: it exchanges blocks with the power board, takes updates, and copies
-//! the firmware that starts into the RAM.
+//! Loader: it starts the firmware in the flash, and takes a new one from the
+//! power board.
 //!
-//! Each pass does one step of a few ms at most, so the exchanges go on while
-//! the flash erases.
+//! The seal behind the firmware is erased first and written last, so a firmware
+//! that is not whole has none.
 
 use crate::{
-    checksum::Resume,
+    checksum::{Resume, START},
     exchange::{Block, Message, Pace, Program, Sender, Tempo, User},
-    flash::{Area, BLOCK, CHUNK, CHUNK_U32, ERASED, Fault, Flash, SECTOR, write},
-    place::{self, Label, Look, SEAL, Scan, State, is_startable},
-    time::{Clock, Moment, Span},
-    update::{ANSWER, Answer, Outcome, Part, REQUEST, Request, Standing},
+    seal::{ERASED, Label, SEAL, SECTOR, SECTORS, WORD, Word, is_startable},
+    update::{ANSWER, Answer, Outcome, Part, REQUEST, Request},
 };
+use ecam_model::time::Millis;
 
-/// Time after a reset in which a request holds the loader.
-const WINDOW: Span = Span::millis(300);
+/// Time in ms after the first block of the power board in which a request holds
+/// the loader.
+const WINDOW: u32 = 500;
 
-/// The same after the supply came on, from the first block of the power board
-/// on. The radio module starts with it, too.
-const LONG_WINDOW: Span = Span::millis(1_000);
+/// Longest wait in ms for this block.
+const SILENCE: u32 = 5_000;
 
-/// Longest wait for this block. The power board needs about 4 s.
-const SUPPLY: Span = Span::millis(10_000);
+/// Time in ms without a request after which a whole firmware starts.
+const PATIENCE: u32 = 10_000;
 
-/// Time without a request after which a firmware starts.
-const PATIENCE: Span = Span::millis(10_000);
-
-/// Time in which the answer to a start is sent and can be asked again.
-const FAREWELL: Span = Span::millis(50);
-
-/// Time after which a flash without an answer is tried again.
-const RETRY: Span = Span::millis(1_000);
-
-/// Time of a step of the lights.
-const BLINK: Span = Span::millis(250);
-
-/// Lights of the keys.
-const LIGHTS: usize = 4;
-
-/// Times that a part is erased or read before it counts as damaged.
-const ATTEMPTS: u8 = 3;
+/// Time in ms in which the answer to a start is sent and can be asked again.
+const FAREWELL: u32 = 50;
 
 /// Light of a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,35 +34,30 @@ pub enum Light {
     Lit,
 }
 
-/// Lights of the keys, in the order of their lines.
-pub type Lights = [Light; LIGHTS];
-
-/// Link and lights.
-pub trait Board: Clock {
+/// Link to the power board, clock and light.
+pub trait Port {
     /// Send a block and get the one of the power board, `None` if the link
-    /// hangs.
+    /// hangs. It also feeds the watchdog.
     fn exchange(&mut self, block: &Block) -> Option<Block>;
 
-    /// Show the state of the loader.
-    fn show(&mut self, lights: Lights);
+    /// Get the time since the start.
+    fn now(&mut self) -> Millis;
+
+    /// Show whether the loader waits for an update.
+    fn show(&mut self, light: Light);
 }
 
-/// RAM that the firmware runs in.
-pub trait Memory {
-    /// Get its first bytes, nothing for more than it has.
-    fn content(&self, length: u32) -> &[u8];
+/// Room for the firmware in the flash.
+pub trait Room {
+    /// Erase a sector of the room. The caller checks the content.
+    fn erase(&mut self, sector: u32);
 
-    /// Write `bytes` at a distance from its start.
-    fn write(&mut self, offset: u32, bytes: &[u8]);
-}
+    /// Write an erased word at its distance from the start of the room. The
+    /// caller checks the content.
+    fn program(&mut self, place: u32, word: Word);
 
-/// Why the loader starts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Cause {
-    /// Reset with the supply on.
-    Reset,
-    /// The supply came on.
-    Supply,
+    /// Read a word, `None` for one that lost its supply while it was written.
+    fn read(&mut self, place: u32) -> Option<Word>;
 }
 
 /// What to do after a pass.
@@ -86,538 +65,263 @@ pub enum Cause {
 pub enum Next {
     /// Another pass.
     Again,
-    /// Start the firmware in the RAM.
+    /// Start the firmware.
     Firmware,
 }
 
-/// What the loader is there for.
+/// What keeps the loader from a start.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Aim {
-    /// Start a firmware.
-    Leave,
-    /// Wait for requests.
-    Stay,
-}
-
-/// Check of a firmware that is written.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Checking {
-    /// Times that it was damaged.
-    reads: u8,
-    /// Check.
-    scan:  Scan,
-}
-
-/// Copy of a firmware into the RAM.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Copying {
-    /// Firmware.
-    label:  Label,
-    /// Bytes that are there.
-    offset: u32,
-    /// Times that the copy was damaged.
-    reads:  u8,
-}
-
-/// Erase of the place, the seal first.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-struct Erasing {
-    /// Bytes that are erased, those of the seal included.
-    done:  u32,
-    /// Bytes of the next part that were read as empty after its erase.
-    probe: u32,
-    /// Times that it was erased.
-    tries: u8,
+enum Stay {
+    /// A request.
+    Held,
+    /// The power board has answered.
+    Linked,
+    /// Nothing yet.
+    Silent,
 }
 
 /// Step of an update.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
-    /// The firmware is read back.
-    Check(Checking),
-    /// The seal is written.
-    Done,
-    /// The place is erased.
-    Erase(Erasing),
+    /// These first sectors are not erased yet.
+    Erase(u32),
     /// The flash did not take a change.
     Failed,
-    /// The firmware is not the one that was announced.
-    Refused,
-    /// Parts are written, the last one up to this distance.
-    Write(u32),
+    /// The room is erased and takes the firmware.
+    Write,
 }
 
-/// Update.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Session {
-    /// Firmware.
-    label: Label,
-    /// Step.
-    phase: Phase,
-}
-
-impl Session {
-    /// Whether the place is erased now.
-    const fn is_erasing(&self) -> bool { matches!(self.phase, Phase::Erase(_)) }
-
-    /// Get the bytes of the erase.
-    fn total(&self) -> u32 {
-        self.label.length().checked_next_multiple_of(SECTOR).unwrap_or(u32::MAX).saturating_add(SECTOR)
-    }
-}
-
-/// What a pass works on.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Work {
-    /// The flash did not answer, and is tried again at this time.
-    Broken(Moment),
-    /// A firmware is copied.
-    Copy(Copying),
-    /// Nothing.
-    Idle,
-    /// The place is read.
-    Look(Look),
-    /// The flash is not set up yet.
-    Open,
-    /// An update.
-    Update(Session),
-}
-
-/// Parts of the board that the loader uses.
+/// Loader with its hardware.
 #[derive(Debug)]
-pub struct Hardware<B, C, F, M> {
-    /// Link, clock and lights.
-    pub board:    B,
-    /// Calculator of the check values.
-    pub checksum: C,
-    /// External flash.
-    pub flash:    F,
-    /// RAM for the firmware.
-    pub memory:   M,
-}
-
-/// Loader.
-#[derive(Debug)]
-pub struct Loader<B, C, F, M> {
-    /// What it is there for.
-    aim:      Aim,
+pub struct Loader<P, R, C> {
     /// Message for the next exchange.
     answer:   Message,
-    /// Hardware.
-    hardware: Hardware<B, C, F, M>,
-    /// Whether the place is read again before the next start.
-    is_stale: bool,
-    /// Cause, until the time for a request has ended.
-    opening:  Option<Cause>,
+    /// Calculator of the check values.
+    checksum: C,
     /// Times of the exchanges.
     pace:     Pace,
-    /// State of the place, once it is known.
-    state:    Option<State>,
-    /// End of the wait for a request.
-    until:    Option<Moment>,
-    /// Latest end of a running change of the flash.
-    waits:    Option<Moment>,
-    /// Work.
-    work:     Work,
+    /// Link, clock and light.
+    port:     P,
+    /// Room for the firmware.
+    room:     R,
+    /// What keeps the loader.
+    stay:     Stay,
+    /// Time at which a whole firmware starts.
+    until:    Millis,
+    /// Firmware that is installed, and the step.
+    update:   Option<(Label, Phase)>,
+    /// Whole firmware.
+    whole:    Option<Label>,
 }
 
-impl<B, C, F, M> Loader<B, C, F, M>
+impl<P, R, C> Loader<P, R, C>
 where
-    B: Board,
+    P: Port,
+    R: Room,
     C: Resume,
-    F: Flash,
-    M: Memory,
 {
-    /// Go on with an update.
-    fn advance(&mut self, now: Moment, mut session: Session) -> Result<(), Fault> {
-        let Hardware { ref mut board, ref mut checksum, ref mut flash, memory: _ } = self.hardware;
-        session.phase = match session.phase {
-            Phase::Check(Checking { reads, mut scan }) => match scan.step(flash, checksum)? {
-                None => Phase::Check(Checking { reads, scan }),
-                Some(true) if place::seal(flash, board, checksum, session.label)? => {
-                    self.state = Some(State::Fresh(session.label));
-                    Phase::Done
-                },
-                Some(true) => Phase::Failed,
-                Some(false) if reads < ATTEMPTS => {
-                    Phase::Check(Checking { reads: reads.saturating_add(1), scan: Scan::new(session.label) })
-                },
-                Some(false) => Phase::Refused,
-            },
-            Phase::Erase(erasing) => self.erase(now, &session, erasing)?,
-            Phase::Done | Phase::Failed | Phase::Refused | Phase::Write(_) => return Ok(()),
+    /// Answer the request in a message.
+    fn answer(&mut self, message: &Message, command: u8, request: Option<Request<'_>>) -> Option<Message> {
+        let outcome = match request {
+            Some(Request::Begin(label)) => self.begin(label),
+            Some(Request::Finish(label)) => self.finish(label),
+            None => Outcome::Refused,
+            Some(Request::Start) if self.whole.is_none() => Outcome::Refused,
+            Some(Request::Hold | Request::Restart | Request::Start) => Outcome::Done,
+            Some(Request::Write(part)) => self.write(part),
         };
-        self.work = Work::Update(session);
-        Ok(())
-    }
-
-    /// Answer a request.
-    fn answer(&mut self, now: Moment, message: &Message) -> Option<Message> {
-        let (command, request) = Request::read(message.content())?;
-        let outcome = request.map_or(Outcome::Refused, |own| self.serve(now, own));
-        let state = self.state.unwrap_or_default();
-        let progress = match self.work {
-            Work::Update(session) => match session.phase {
-                Phase::Erase(Erasing { done, probe, tries: _ }) => {
-                    let parts = done.saturating_add(probe).saturating_mul(1_000);
-                    parts.checked_div(session.total()).unwrap_or_default()
-                },
-                Phase::Check(_) | Phase::Done | Phase::Failed | Phase::Refused | Phase::Write(_) => 0,
+        let progress = match self.update {
+            Some((_, Phase::Erase(left))) => {
+                // nonzero: the room has sectors.
+                SECTORS.saturating_sub(left).saturating_mul(1_000).checked_div(SECTORS).unwrap_or_default()
             },
-            Work::Broken(_) | Work::Copy(_) | Work::Idle | Work::Look(_) | Work::Open => 0,
+            Some((_, Phase::Failed | Phase::Write)) | None => 0,
         };
         let answer = Answer {
             command,
             outcome,
             program: Program::Loader,
             progress: progress.saturating_cast(),
-            standing: Standing::from(state),
-            version: state.can_start().map_or([0; 3], Label::version),
+            version: self.whole.map(Label::version),
         };
         Message::new(ANSWER, message.tag(), &answer.to_bytes())
     }
 
     /// Begin an update.
     fn begin(&mut self, label: Label) -> Outcome {
-        if let Work::Update(session) = self.work
-            && session.label == label
-        {
-            return match session.phase {
+        match self.update {
+            Some((own, phase)) if own == label => match phase {
                 Phase::Erase(_) => Outcome::Busy,
                 Phase::Failed => self.give_up(),
-                Phase::Check(_) | Phase::Done | Phase::Refused | Phase::Write(_) => Outcome::Done,
-            };
-        }
-        if self.state.is_none() {
-            return Outcome::Busy;
-        }
-        // The old firmware is not whole from now on.
-        self.state = Some(State::Empty);
-        self.work = Work::Update(Session { label, phase: Phase::Erase(Erasing::default()) });
-        Outcome::Busy
-    }
-
-    /// Choose the next work.
-    fn choose(&mut self, now: Moment) {
-        let Some(state) = self.state else {
-            self.work = Work::Look(Look::new());
-            return;
-        };
-        if self.aim == Aim::Stay {
-            return;
-        }
-        if let Some(label) = state.can_start() {
-            self.work = Work::Copy(Copying { label, offset: 0, reads: 0 });
-        } else {
-            self.aim = Aim::Stay;
-            self.is_stale = true;
-            self.opening = None;
-            self.until = Some(now.after(PATIENCE));
-        }
-    }
-
-    /// Go on with the copy of a firmware.
-    fn copy(&mut self, mut copying: Copying) -> Result<Next, Fault> {
-        let Hardware { ref mut board, ref mut checksum, ref mut flash, ref mut memory } = self.hardware;
-        let Copying { label, offset, reads } = copying;
-        let mut buffer = [0; CHUNK];
-        let length = label.length().saturating_sub(offset).min(CHUNK_U32);
-        if length > 0 {
-            let part = buffer.get_mut(..length.saturating_cast::<usize>()).unwrap_or_default();
-            flash.read(offset, part)?;
-            memory.write(offset, part);
-            copying.offset = offset.saturating_add(length);
-            self.work = Work::Copy(copying);
-            return Ok(Next::Again);
-        }
-        let firmware = memory.content(label.length());
-        let is_whole = checksum.crc32(firmware) == label.checksum() && is_startable(firmware, label.length());
-        if !is_whole && reads < ATTEMPTS {
-            self.work = Work::Copy(Copying { offset: 0, reads: reads.saturating_add(1), ..copying });
-            return Ok(Next::Again);
-        }
-        let is_ready = is_whole
-            && match self.state.unwrap_or_default() {
-                State::Confirmed(_) => true,
-                State::Fresh(_) => place::take_start(flash, board)?,
-                State::Empty | State::Spent(_) => false,
-            };
-        if is_ready {
-            return Ok(Next::Firmware);
-        }
-        self.state = Some(State::Empty);
-        self.work = Work::Idle;
-        Ok(Next::Again)
-    }
-
-    /// Go on with the erase of the place.
-    fn erase(&mut self, now: Moment, session: &Session, erasing: Erasing) -> Result<Phase, Fault> {
-        let Erasing { done, probe, tries } = erasing;
-        if done >= session.total() {
-            return Ok(Phase::Write(0));
-        }
-        let offset = done.checked_sub(SECTOR);
-        let is_block = offset
-            .is_some_and(|start| start.is_multiple_of(BLOCK) && start.saturating_add(BLOCK) <= session.label.length());
-        let area = if is_block { Area::Block } else { Area::Sector };
-        let address = offset.unwrap_or(SEAL);
-        // Parts whose erase lost its supply can read as empty, so all are
-        // erased.
-        if tries > 0 {
-            let mut buffer = [0; CHUNK];
-            self.hardware.flash.read(address.saturating_add(probe), &mut buffer)?;
-            if buffer.iter().all(|&byte| byte == ERASED) {
-                let end = probe.saturating_add(CHUNK_U32);
-                return Ok(Phase::Erase(if end < area.size() {
-                    Erasing { probe: end, ..erasing }
-                } else {
-                    Erasing { done: done.saturating_add(area.size()), ..Erasing::default() }
-                }));
-            }
-        }
-        if tries >= ATTEMPTS {
-            return Ok(Phase::Failed);
-        }
-        self.hardware.flash.erase(area, address)?;
-        self.waits = Some(now.after(area.limit()));
-        Ok(Phase::Erase(Erasing { done, probe: 0, tries: tries.saturating_add(1) }))
-    }
-
-    /// Go on with a start after the wait for a request.
-    const fn expire(&mut self) {
-        self.aim = Aim::Leave;
-        self.until = None;
-        if let Work::Update(_) = self.work {
-            self.work = Work::Idle;
-        }
-        if self.is_stale {
-            self.is_stale = false;
-            self.state = None;
-        }
-    }
-
-    /// Note that the flash does not answer.
-    const fn fail(&mut self, now: Moment) {
-        self.state = None;
-        self.waits = None;
-        self.work = Work::Broken(now.after(RETRY));
-    }
-
-    /// Finish an update.
-    fn finish(&mut self, label: Label) -> Outcome {
-        let Work::Update(ref mut session) = self.work else { return Outcome::Refused };
-        if session.label != label {
-            return Outcome::Refused;
-        }
-        match session.phase {
-            Phase::Check(_) | Phase::Erase(_) => Outcome::Busy,
-            Phase::Done => Outcome::Done,
-            Phase::Failed => self.give_up(),
-            Phase::Refused => {
-                session.phase = Phase::Write(label.length());
-                Outcome::Refused
+                Phase::Write => Outcome::Done,
             },
-            Phase::Write(_) => {
-                session.phase = Phase::Check(Checking { reads: 0, scan: Scan::new(label) });
+            Some(_) | None => {
+                self.whole = None;
+                self.update = Some((label, Phase::Erase(SECTORS)));
                 Outcome::Busy
             },
         }
     }
 
-    /// End an update that the flash did not take, so that it can begin anew.
+    /// Erase the next sector of an update, the one of the seal first.
+    fn erase(&mut self) {
+        let Some((label, Phase::Erase(left))) = self.update else { return };
+        let sector = left.saturating_sub(1);
+        self.room.erase(sector);
+        let start = sector.saturating_mul(SECTOR);
+        let is_erased =
+            (start..start.saturating_add(SECTOR)).step_by(WORD).all(|place| self.room.read(place) == Some(ERASED));
+        let phase = match sector {
+            _ if !is_erased => Phase::Failed,
+            0 => Phase::Write,
+            _ => Phase::Erase(sector),
+        };
+        self.update = Some((label, phase));
+    }
+
+    /// Get the whole firmware of the room.
+    fn find(&mut self) -> Option<Label> {
+        let label = Label::from_seal(self.room.read(SEAL)?)?;
+        self.is_firmware(label).then_some(label)
+    }
+
+    /// Finish an update.
+    fn finish(&mut self, label: Label) -> Outcome {
+        match self.update {
+            Some((own, phase)) if own == label => match phase {
+                Phase::Erase(_) => Outcome::Busy,
+                Phase::Failed => self.give_up(),
+                Phase::Write if self.whole.is_some() => Outcome::Done,
+                Phase::Write if !self.is_firmware(label) => Outcome::Refused,
+                Phase::Write => {
+                    self.room.program(SEAL, label.to_seal());
+                    self.whole = self.find();
+                    if self.whole.is_some() { Outcome::Done } else { self.give_up() }
+                },
+            },
+            Some(_) | None => Outcome::Refused,
+        }
+    }
+
+    /// End an update that the flash did not take. The next one erases again.
     const fn give_up(&mut self) -> Outcome {
-        self.work = Work::Idle;
+        self.update = None;
         Outcome::Failed
     }
 
-    /// Leave the loader soon.
-    const fn leave(&mut self, now: Moment) -> Outcome {
-        let Some(state) = self.state else { return Outcome::Busy };
-        let is_erasing = if let Work::Update(session) = self.work { session.is_erasing() } else { false };
-        if is_erasing || state.can_start().is_none() {
-            return Outcome::Refused;
+    /// Whether the room has the firmware with this label, and it can start.
+    fn is_firmware(&mut self, label: Label) -> bool {
+        let mut sum = START;
+        for place in (0..label.length()).step_by(WORD) {
+            let Some(word) = self.room.read(place) else { return false };
+            if place == 0 && !is_startable(&word, label.length()) {
+                return false;
+            }
+            sum = self.checksum.resume(sum, &word);
         }
-        self.aim = Aim::Stay;
-        self.opening = None;
-        self.until = Some(now.after(FAREWELL));
-        self.work = Work::Idle;
-        Outcome::Done
+        sum == label.checksum()
     }
 
-    /// Get the lights.
-    fn lights(&self, now: Moment) -> Lights {
-        let count = match self.work {
-            Work::Broken(_) => {
-                if now.step(BLINK, 2) == 0 {
-                    LIGHTS
-                } else {
-                    0
-                }
-            },
-            Work::Update(Session { label, phase }) => match phase {
-                Phase::Erase(_) | Phase::Failed => 1,
-                Phase::Write(end) => {
-                    let thirds = end.saturating_mul(3).checked_div(label.length()).unwrap_or_default();
-                    thirds.saturating_cast::<usize>().min(2).saturating_add(1)
-                },
-                Phase::Check(_) | Phase::Refused => 3,
-                Phase::Done => LIGHTS,
-            },
-            Work::Copy(_) | Work::Idle | Work::Look(_) | Work::Open => {
-                let mut lights = [Light::Dark; LIGHTS];
-                if self.aim == Aim::Stay && self.opening.is_none() {
-                    let place = now.step(BLINK, LIGHTS.saturating_cast()).saturating_cast::<usize>();
-                    lights.iter_mut().skip(place).take(1).for_each(|light| *light = Light::Lit);
-                }
-                return lights;
-            },
-        };
-        let mut lights = [Light::Dark; LIGHTS];
-        lights.iter_mut().take(count).for_each(|light| *light = Light::Lit);
-        lights
-    }
-
-    /// Create a loader that starts with this `cause`.
+    /// Look at the firmware, and begin to wait for a request.
     #[inline]
-    pub fn new(mut hardware: Hardware<B, C, F, M>, cause: Cause) -> Self {
-        let now = hardware.board.now();
-        let window = match cause {
-            Cause::Reset => WINDOW,
-            Cause::Supply => SUPPLY,
-        };
-        Self {
-            aim: Aim::Stay,
+    pub fn new(mut port: P, room: R, checksum: C) -> Self {
+        let now = port.now();
+        let mut loader = Self {
             answer: Message::NONE,
-            hardware,
-            is_stale: false,
-            opening: Some(cause),
+            checksum,
             pace: Pace::new(now),
-            state: None,
-            until: Some(now.after(window)),
-            waits: None,
-            work: Work::Open,
-        }
+            port,
+            room,
+            stay: Stay::Silent,
+            until: now.after(SILENCE),
+            update: None,
+            whole: None,
+        };
+        loader.whole = loader.find();
+        loader
     }
 
-    /// Do the next step.
+    /// Wait, or exchange a block and do what it asks for.
     #[inline]
     pub fn pass(&mut self) -> Next {
-        let now = self.hardware.board.now();
-        if self.until.is_some_and(|until| until.is_reached(now)) {
-            self.expire();
+        let now = self.port.now();
+        if now >= self.until {
+            self.whole = self.find();
+            if self.whole.is_some() {
+                return Next::Firmware;
+            }
+            self.until = now.after(PATIENCE);
         }
-        let lights = self.lights(now);
-        self.hardware.board.show(lights);
         if self.pace.is_due(now) {
+            let is_waiting = self.stay == Stay::Held || self.whole.is_none();
+            self.port.show(if is_waiting { Light::Lit } else { Light::Dark });
             self.talk(now);
-            return Next::Again;
+            self.erase();
         }
-        self.step(now).unwrap_or_else(|Fault| {
-            self.fail(now);
-            Next::Again
-        })
+        Next::Again
     }
 
-    /// Give the hardware back.
+    /// Give the link back.
     #[inline]
-    pub fn release(self) -> Hardware<B, C, F, M> { self.hardware }
-
-    /// Do what a request asks for.
-    fn serve(&mut self, now: Moment, request: Request<'_>) -> Outcome {
-        if request != Request::Restart && request != Request::Start {
-            self.aim = Aim::Stay;
-            self.opening = None;
-            self.until = Some(now.after(PATIENCE));
-            if let Work::Copy(_) = self.work {
-                self.work = Work::Idle;
-            }
-        }
-        if let (Work::Broken(_), false) = (self.work, request == Request::Restart) {
-            return Outcome::Failed;
-        }
-        match request {
-            Request::Begin(label) => self.begin(label),
-            Request::Finish(label) => self.finish(label),
-            Request::Hold if self.state.is_none() => Outcome::Busy,
-            Request::Hold | Request::Restart => Outcome::Done,
-            Request::Start => self.leave(now),
-            Request::Write(part) => self.write(now, part),
-        }
-    }
-
-    /// Go on with the work.
-    fn step(&mut self, now: Moment) -> Result<Next, Fault> {
-        if let Some(end) = self.waits {
-            if self.hardware.flash.is_busy()? {
-                return if end.is_reached(now) { Err(Fault) } else { Ok(Next::Again) };
-            }
-            self.waits = None;
-        }
-        let Hardware { board: _, ref mut checksum, ref mut flash, memory: _ } = self.hardware;
-        match self.work {
-            Work::Broken(at) if !at.is_reached(now) => {},
-            Work::Broken(_) | Work::Open => {
-                flash.open()?;
-                self.work = Work::Idle;
-            },
-            Work::Copy(copying) => return self.copy(copying),
-            Work::Idle => self.choose(now),
-            Work::Look(ref mut look) => {
-                if let Some(state) = look.step(flash, checksum)? {
-                    self.state = Some(state);
-                    self.work = Work::Idle;
-                }
-            },
-            Work::Update(session) => self.advance(now, session)?,
-        }
-        Ok(Next::Again)
-    }
+    pub fn release(self) -> P { self.port }
 
     /// Exchange a block, and answer its request.
-    fn talk(&mut self, begin: Moment) {
-        let Hardware { ref mut board, ref mut checksum, flash: _, memory: _ } = self.hardware;
+    fn talk(&mut self, begin: Millis) {
         let sender = Sender { program: Program::Loader, user: User::Away };
-        let block = self.answer.to_block(sender, checksum);
+        let sent = self.answer.to_block(sender, &mut self.checksum);
         self.answer = Message::NONE;
-        let answer = board.exchange(&block);
-        let end = board.now();
-        let Some((_, message)) = answer.and_then(|own| Message::read(&own, checksum)) else {
+        let block = self.port.exchange(&sent);
+        let end = self.port.now();
+        let Some((_, message)) = block.and_then(|own| Message::read(&own, &mut self.checksum)) else {
             self.pace.miss(end);
             return;
         };
-        if self.opening == Some(Cause::Supply) {
-            self.opening = Some(Cause::Reset);
-            self.until = self.until.map(|until| until.earlier(end.after(LONG_WINDOW)));
+        self.pace.plan(begin, end, if self.update.is_some() { Tempo::Quick } else { Tempo::Calm });
+        if self.stay == Stay::Silent {
+            self.stay = Stay::Linked;
+            self.until = end.after(WINDOW);
         }
-        if message.kind() == REQUEST {
-            self.answer = self.answer(end, &message).unwrap_or(Message::NONE);
+        if message.kind() != REQUEST {
+            return;
         }
-        let tempo = if let Work::Update(_) = self.work { Tempo::Quick } else { Tempo::Calm };
-        self.pace.plan(begin, end, tempo);
+        let Some((command, request)) = Request::read(message.content()) else { return };
+        match request {
+            Some(Request::Begin(_) | Request::Finish(_) | Request::Hold | Request::Write(_)) => {
+                self.stay = Stay::Held;
+                self.until = end.after(PATIENCE);
+            },
+            Some(Request::Start) if self.whole.is_some() => self.until = end.after(FAREWELL),
+            Some(Request::Restart | Request::Start) | None => {},
+        }
+        self.answer = self.answer(&message, command, request).unwrap_or(Message::NONE);
     }
 
     /// Write a part of the firmware.
-    fn write(&mut self, now: Moment, Part { data, offset }: Part<'_>) -> Outcome {
-        let Work::Update(ref mut session) = self.work else { return Outcome::Refused };
-        let end = offset.saturating_add(data.len().saturating_cast());
-        match session.phase {
+    fn write(&mut self, Part { data, offset }: Part<'_>) -> Outcome {
+        let Some((label, phase)) = self.update else { return Outcome::Refused };
+        match phase {
             Phase::Erase(_) => return Outcome::Busy,
             Phase::Failed => return self.give_up(),
-            _ if end > session.label.length() => return Outcome::Refused,
-            Phase::Done => {},
-            Phase::Check(_) | Phase::Refused | Phase::Write(_) => session.phase = Phase::Write(end),
+            Phase::Write => {},
         }
-        let Hardware { ref mut board, checksum: _, ref mut flash, memory: _ } = self.hardware;
-        match write(flash, board, offset, data) {
-            Ok(true) => Outcome::Done,
-            // A firmware with its seal stays.
-            Ok(false) if session.phase == Phase::Done => Outcome::Refused,
-            Ok(false) => self.give_up(),
-            Err(Fault) => {
-                self.fail(now);
-                Outcome::Failed
-            },
+        if offset.saturating_add(data.len().saturating_cast()) > label.length() {
+            return Outcome::Refused;
         }
+        for (place, &word) in (offset..label.length()).step_by(WORD).zip(data.as_chunks::<WORD>().0) {
+            let stored = self.room.read(place);
+            if stored == Some(word) {
+                continue;
+            }
+            // Nothing changes under a seal, and no word is written twice.
+            if self.whole.is_some() || stored != Some(ERASED) {
+                return self.give_up();
+            }
+            self.room.program(place, word);
+            if self.room.read(place) != Some(word) {
+                return self.give_up();
+            }
+        }
+        Outcome::Done
     }
 }
 

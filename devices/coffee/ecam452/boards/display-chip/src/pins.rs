@@ -1,11 +1,10 @@
 //! Pins of the display board, see `docs/display.md`.
 
-use ecam_display::loader::{Light, Lights};
+use ecam_display::loader::Light;
 use embassy_stm32::pac::{
     GPIOA,
     GPIOB,
     GPIOC,
-    GPIOD,
     GPIOE,
     gpio::{
         Gpio,
@@ -14,7 +13,7 @@ use embassy_stm32::pac::{
 };
 
 /// Lights of the keys to go, cold, hot and favourites.
-const LIGHTS: [Pin; 4] = [Pin::new(GPIOE, 4), Pin::new(GPIOE, 5), Pin::new(GPIOE, 6), Pin::new(GPIOC, 13)];
+const LIGHTS: [Pin; 4] = [Pin::new(GPIOE, 4), Pin::new(GPIOE, 5), Pin::HOT, Pin::new(GPIOC, 13)];
 
 /// Level of a pin.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,6 +22,16 @@ pub enum Level {
     High,
     /// 0 V.
     Low,
+}
+
+impl From<Light> for Level {
+    #[inline]
+    fn from(light: Light) -> Self {
+        match light {
+            Light::Dark => Self::Low,
+            Light::Lit => Self::High,
+        }
+    }
 }
 
 /// Resistor at an input.
@@ -60,6 +69,8 @@ impl Pin {
     pub const BUZZER: Self = Self::new(GPIOA, 5);
     /// Reset of the display, active low.
     pub const DISPLAY_RESET: Self = Self::new(GPIOA, 1);
+    /// Light of the key hot.
+    pub const HOT: Self = Self::new(GPIOE, 6);
 
     /// Connect it to a peripheral.
     #[inline]
@@ -120,9 +131,6 @@ impl Pin {
     }
 }
 
-/// Pins at port D, which the display and the flash share.
-pub(crate) const fn at_d(number: usize) -> Pin { Pin::new(GPIOD, number) }
-
 /// Hold the lights, the backlight, the buzzer and the display off.
 pub(crate) fn hold() {
     for pin in LIGHTS.into_iter().chain([Pin::BACKLIGHT, Pin::BUZZER, Pin::DISPLAY_RESET]) {
@@ -130,13 +138,10 @@ pub(crate) fn hold() {
     }
 }
 
-/// Turn the lights on and off.
+/// Turn the lights of the keys on and off, in the order of their lines.
 #[inline]
-pub fn show(lights: Lights) {
+pub fn show(lights: [Light; 4]) {
     for (pin, light) in LIGHTS.into_iter().zip(lights) {
-        pin.set(match light {
-            Light::Dark => Level::Low,
-            Light::Lit => Level::High,
-        });
+        pin.set(light.into());
     }
 }

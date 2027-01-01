@@ -1,6 +1,6 @@
 //! Firmware for the display board of the ECAM452.
 //!
-//! Its loader starts it in the RAM. One loop exchanges blocks with the power
+//! Its loader starts it in the flash. One loop exchanges blocks with the power
 //! board, reads the touch panel and answers the messages of an update.
 
 #![cfg_attr(target_arch = "arm", no_std, no_main)]

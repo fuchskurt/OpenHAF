@@ -1,9 +1,9 @@
 //! Touch panel: a maXTouch at an I2C bus that the program drives itself. It is
 //! only read.
 
-use ecam_display::time::Span;
+use core::time::Duration;
 use ecam452_display_chip::{
-    clock::Clock,
+    clock::Timer,
     pins::{Level, Pin, Pull},
 };
 use embassy_stm32::pac::{GPIOA, GPIOC, GPIOE};
@@ -21,13 +21,13 @@ const MESSAGE: Pin = Pin::new(GPIOE, 1);
 const CONTROLLER: u8 = 0x4A;
 
 /// Half of a clock.
-const HALF: Span = Span::micros(5);
+const HALF: Duration = Duration::from_micros(5);
 
 /// Longest time that the controller holds the clock.
-const STRETCH: Span = Span::micros(500);
+const STRETCH: Duration = Duration::from_micros(500);
 
 /// Time after the lines are released.
-const SETTLE: Span = Span::millis(5);
+const SETTLE: Duration = Duration::from_millis(5);
 
 /// Times that a read is tried.
 const ATTEMPTS: usize = 3;
@@ -93,22 +93,22 @@ impl Key {
 
 /// Touch panel.
 pub struct Touch {
-    /// Clock of the bus.
-    clock:    Clock,
     /// Report of the keys.
     keys:     u8,
     /// Address of the messages.
     messages: u16,
+    /// Timer for the bus.
+    timer:    Timer,
 }
 
 impl Touch {
     /// Look for the controller, `None` without one.
-    pub fn new(clock: Clock) -> Option<Self> {
+    pub fn new(timer: Timer) -> Option<Self> {
         for pin in [SCL, SDA] {
             pin.drive_open();
         }
         MESSAGE.listen(Pull::Up);
-        let mut bus = Bus(clock);
+        let bus = Bus(timer);
         bus.0.pause(SETTLE);
         let mut head = [0; HEAD];
         bus.fetch(0, &mut head).ok()?;
@@ -130,7 +130,7 @@ impl Touch {
             }
             report = report.wrapping_add(reports.wrapping_mul(instances.wrapping_add(1)));
         }
-        Some(Self { clock, keys: keys?, messages: messages? })
+        Some(Self { keys: keys?, messages: messages?, timer })
     }
 
     /// Read a message about the keys, `None` without one.
@@ -139,7 +139,7 @@ impl Touch {
             return None;
         }
         let mut message = [0; LENGTH];
-        Bus(self.clock).fetch(self.messages, &mut message).ok()?;
+        Bus(self.timer).fetch(self.messages, &mut message).ok()?;
         let [report, state, keys] = message;
         let key = if state & IS_TOUCHED == 0 { None } else { Key::read(keys) };
         (report == self.keys).then(|| key.map_or(Event::Released, Event::Touched))
@@ -147,11 +147,11 @@ impl Touch {
 }
 
 /// Bus.
-struct Bus(Clock);
+struct Bus(Timer);
 
 impl Bus {
     /// Move a bit in both directions.
-    fn bit(&mut self, level: Level) -> Level {
+    fn bit(&self, level: Level) -> Level {
         SDA.set(level);
         self.half();
         SCL.set(Level::High);
@@ -165,23 +165,23 @@ impl Bus {
     }
 
     /// Read `bytes` from an address of the controller.
-    fn fetch(&mut self, address: u16, bytes: &mut [u8]) -> Result<(), Silent> {
+    fn fetch(&self, address: u16, bytes: &mut [u8]) -> Result<(), Silent> {
         for _ in 0..ATTEMPTS {
             let is_done = self.try_fetch(address, bytes);
             self.stop();
             if is_done.is_ok() {
                 return Ok(());
             }
-            self.0.pause(Span::millis(2));
+            self.0.pause(Duration::from_millis(2));
         }
         Err(Silent)
     }
 
     /// Wait for half of a clock.
-    fn half(&mut self) { self.0.pause(HALF); }
+    fn half(&self) { self.0.pause(HALF); }
 
     /// Receive a byte, and tell whether it is the last one.
-    fn receive(&mut self, answer: Level) -> u8 {
+    fn receive(&self, answer: Level) -> u8 {
         let byte =
             (0..8_u8).fold(0_u8, |rest, _| rest.wrapping_shl(1) | u8::from(self.bit(Level::High) == Level::High));
         let _own = self.bit(answer);
@@ -189,7 +189,7 @@ impl Bus {
     }
 
     /// Send a byte.
-    fn send(&mut self, byte: u8) -> Result<(), Silent> {
+    fn send(&self, byte: u8) -> Result<(), Silent> {
         for shift in (0..8_u32).rev() {
             let _own = self.bit(if byte.wrapping_shr(shift) & 1 == 0 { Level::Low } else { Level::High });
         }
@@ -197,7 +197,7 @@ impl Bus {
     }
 
     /// Begin a transfer.
-    fn start(&mut self) {
+    fn start(&self) {
         for (pin, level) in [(SDA, Level::High), (SCL, Level::High), (SDA, Level::Low), (SCL, Level::Low)] {
             pin.set(level);
             self.half();
@@ -205,7 +205,7 @@ impl Bus {
     }
 
     /// End a transfer.
-    fn stop(&mut self) {
+    fn stop(&self) {
         for (pin, level) in [(SDA, Level::Low), (SCL, Level::High), (SDA, Level::High)] {
             pin.set(level);
             self.half();
@@ -213,14 +213,14 @@ impl Bus {
     }
 
     /// Read once.
-    fn try_fetch(&mut self, address: u16, bytes: &mut [u8]) -> Result<(), Silent> {
+    fn try_fetch(&self, address: u16, bytes: &mut [u8]) -> Result<(), Silent> {
         self.start();
         self.send(CONTROLLER.wrapping_shl(1))?;
         for part in address.to_le_bytes() {
             self.send(part)?;
         }
         self.stop();
-        self.0.pause(Span::micros(50));
+        self.0.pause(Duration::from_micros(50));
         self.start();
         self.send(CONTROLLER.wrapping_shl(1) | 1)?;
         let Some((last, others)) = bytes.split_last_mut() else { return Ok(()) };

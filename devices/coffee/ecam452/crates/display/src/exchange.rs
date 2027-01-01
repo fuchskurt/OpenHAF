@@ -1,8 +1,7 @@
 //! Exchange between the display board and the power board: both send a block of
 //! the same length at the same time.
 
-use crate::time::{Moment, Span};
-use ecam_model::checksum::Checksum;
+use ecam_model::{checksum::Checksum, time::Millis};
 
 /// Length of a block.
 pub const LENGTH: usize = 192;
@@ -28,14 +27,16 @@ const ACTIVE: u8 = 1;
 /// Flag of the loader.
 const LOADER: u8 = 2;
 
-/// Shortest pause after an exchange.
-const PAUSE: Span = Span::millis(2);
+/// Pause in ms after an exchange. At least 2 ms of it are over when the clock
+/// has counted it.
+const PAUSE: u32 = 3;
 
-/// Pause after a damaged block, in which the power board starts anew.
-const LONG_PAUSE: Span = Span::millis(30);
+/// Pause in ms after a damaged block, in which the power board starts anew.
+const LONG_PAUSE: u32 = 30;
 
-/// Time without a valid block after which the other side counts as absent.
-pub const ABSENT: Span = Span::millis(500);
+/// Time in ms without a valid block after which the other side counts as
+/// absent.
+pub const ABSENT: u32 = 500;
 
 const _: () = assert!(HEAD.strict_add(CONTENT) <= SUM, "a block has room for the longest content");
 
@@ -63,11 +64,11 @@ pub enum Tempo {
 }
 
 impl Tempo {
-    /// Get the time.
-    const fn period(self) -> Span {
+    /// Get the time in ms.
+    const fn period(self) -> u32 {
         match self {
-            Self::Calm => Span::millis(10),
-            Self::Quick => Span::millis(4),
+            Self::Calm => 10,
+            Self::Quick => 4,
         }
     }
 }
@@ -86,29 +87,28 @@ pub enum User {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Pace {
     /// Next exchange.
-    next: Moment,
+    next: Millis,
 }
 
 impl Pace {
     /// Whether the next exchange begins.
     #[inline]
     #[must_use = "the exchange has to begin"]
-    pub const fn is_due(&self, now: Moment) -> bool { self.next.is_reached(now) }
+    pub fn is_due(&self, now: Millis) -> bool { now >= self.next }
 
     /// Plan the exchange after one whose block was damaged.
     #[inline]
-    pub const fn miss(&mut self, end: Moment) { self.next = end.after(LONG_PAUSE); }
+    pub const fn miss(&mut self, end: Millis) { self.next = end.after(LONG_PAUSE); }
 
     /// Plan the first exchange after a start. A reset can have broken one off.
     #[inline]
     #[must_use = "the exchanges follow it"]
-    pub const fn new(now: Moment) -> Self { Self { next: now.after(LONG_PAUSE) } }
+    pub const fn new(now: Millis) -> Self { Self { next: now.after(LONG_PAUSE) } }
 
     /// Plan the exchange after one with a valid block.
     #[inline]
-    pub const fn plan(&mut self, begin: Moment, end: Moment, tempo: Tempo) {
-        let (regular, earliest) = (begin.after(tempo.period()), end.after(PAUSE));
-        self.next = if regular.is_reached(earliest) { earliest } else { regular };
+    pub fn plan(&mut self, begin: Millis, end: Millis, tempo: Tempo) {
+        self.next = begin.after(tempo.period()).max(end.after(PAUSE));
     }
 }
 
@@ -208,8 +208,7 @@ impl Message {
 #[cfg(test)]
 mod tests {
     use super::{CONTENT, LENGTH, Message, Pace, Program, Sender, Tempo, User};
-    use crate::time::{Moment, Span};
-    use ecam_model::checksum::Software;
+    use ecam_model::{checksum::Software, time::Millis};
 
     #[test]
     fn a_block_keeps_its_message() {
@@ -241,20 +240,18 @@ mod tests {
 
     #[test]
     fn exchanges_keep_their_pace() {
-        let start = Moment::new(u32::MAX);
+        let start = Millis::new(1_000);
         let mut pace = Pace::new(start);
-        assert!(!pace.is_due(start.after(Span::millis(29))), "the power board gets in step");
-        assert!(pace.is_due(start.after(Span::millis(30))), "the first one");
-        for (tempo, length, next) in
-            [(Tempo::Calm, 800, 10_000_u32), (Tempo::Quick, 800, 4_000), (Tempo::Quick, 3_000, 5_000)]
-        {
-            pace.plan(start, start.after(Span::micros(length)), tempo);
-            assert!(!pace.is_due(start.after(Span::micros(next.strict_sub(1)))), "{tempo:?} after {length} µs");
-            assert!(pace.is_due(start.after(Span::micros(next))), "{tempo:?} after {length} µs");
+        assert!(!pace.is_due(start.after(29)), "the power board gets in step");
+        assert!(pace.is_due(start.after(30)), "the first one");
+        for (tempo, length, next) in [(Tempo::Calm, 1, 10_u32), (Tempo::Quick, 1, 4), (Tempo::Quick, 3, 6)] {
+            pace.plan(start, start.after(length), tempo);
+            assert!(!pace.is_due(start.after(next.strict_sub(1))), "{tempo:?} after {length} ms");
+            assert!(pace.is_due(start.after(next)), "{tempo:?} after {length} ms");
         }
         pace.miss(start);
-        assert!(!pace.is_due(start.after(Span::millis(29))), "the power board starts anew");
-        assert!(pace.is_due(start.after(Span::millis(30))), "and is ready");
+        assert!(!pace.is_due(start.after(29)), "the power board starts anew");
+        assert!(pace.is_due(start.after(30)), "and is ready");
     }
 
     #[test]

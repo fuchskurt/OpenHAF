@@ -223,6 +223,7 @@ dependencies = [
  "cortex-m",
  "cortex-m-rt",
  "ecam-display",
+ "ecam-model",
  "ecam452-display-chip",
  "embassy-stm32",
  "embedded-graphics",
@@ -244,7 +245,6 @@ version = "0.1.0"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
- "ecam-display",
  "ecam452-display-chip",
  "embassy-stm32",
  "rtt-target",
@@ -257,6 +257,7 @@ dependencies = [
  "cortex-m",
  "cortex-m-rt",
  "ecam-display",
+ "ecam-model",
  "ecam452-display-chip",
  "embassy-stm32",
 ]

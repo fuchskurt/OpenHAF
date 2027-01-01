@@ -10,8 +10,8 @@ use embedded_graphics::{
     primitives::{PointsIter as _, Rectangle},
 };
 
-/// Address, behind the firmware and up to the end of the AXI SRAM.
-pub const ADDRESS: u32 = 0x240B_5000;
+/// Address, the start of the AXI SRAM.
+pub const ADDRESS: u32 = 0x2400_0000;
 
 /// Points in a line of the picture in landscape.
 pub const WIDTH: u32 = 480;
@@ -24,7 +24,7 @@ pub const POINT: u32 = 2;
 
 const _: () = {
     let end = ADDRESS.strict_add(WIDTH.strict_mul(HEIGHT).strict_mul(POINT));
-    assert!(end == 0x2410_0000, "the picture ends with the RAM");
+    assert!(end <= 0x2410_0000, "the RAM has room for the picture");
 };
 
 /// Picture.

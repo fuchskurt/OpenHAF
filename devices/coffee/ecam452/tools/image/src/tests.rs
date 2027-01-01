@@ -7,11 +7,8 @@ use crate::{
     vectors::{FLASH_SIZE, LOADER, RAM, ROOM},
 };
 use core::panic::AssertUnwindSafe;
-use ecam_display::place::{MEMORY, ROOM as PLACE};
 use ecam_loader::{Cause, FIRMWARE, Loader, PAGE, PAGES, Port, Room, SEAL, checksum::Software};
 use std::{fs, panic};
-
-const _: () = assert!(PLACE >= 0xB_5000, "a place takes the longest firmware");
 
 /// Time in ms after which a loader that still waits has found no firmware.
 const LONG: u32 = 60_000;
@@ -196,25 +193,31 @@ fn the_loader_starts_the_firmware_of_the_tool() {
 
 #[test]
 fn the_linker_has_the_layout_of_the_display_board() {
-    let loader = display::LOADER;
-    let length = loader.end.strict_sub(loader.start);
-    assert_eq!(memory("boards/display-loader/memory.x", "FLASH"), Some([loader.start, length]), "four sectors");
-    assert_eq!(memory("boards/display/memory.x", "FLASH"), Some([MEMORY, 0xB_5000]), "up to the picture");
-    for file in ["boards/display-loader/memory.x", "boards/display/memory.x"] {
+    assert_eq!(display::LOADER, 0x0800_0000..0x0800_8000, "four sectors");
+    assert_eq!(display::ROOM, 0x0800_8000..0x0801_FFF0, "up to the seal");
+    for (file, part) in
+        [("boards/display-loader/memory.x", display::LOADER), ("boards/display/memory.x", display::ROOM)]
+    {
+        assert_eq!(memory(file, "FLASH"), Some([part.start, part.end.strict_sub(part.start)]), "{file}");
         assert_eq!(memory(file, "RAM"), Some([0x2000_0000, 0x2_0000]), "{file}");
     }
 }
 
 #[test]
 fn the_file_for_the_display_has_its_head() {
-    let mut firmware: Vec<u8> = [0x2002_0000_u32, 0x2400_0101].into_iter().flat_map(u32::to_le_bytes).collect();
+    let mut firmware: Vec<u8> = [0x2002_0000_u32, 0x0800_8101].into_iter().flat_map(u32::to_le_bytes).collect();
     assert!(display::file(firmware.clone()).is_err(), "too short");
     firmware.resize(0x1001, 7);
     let file = display::file(firmware.clone()).unwrap_or_default();
-    assert_eq!(file.len(), 0x1014, "head and whole words");
+    assert_eq!(file.len(), 0x1020, "head and whole words");
     assert_eq!(file.first_chunk(), Some(b"ECDU"), "begin");
-    assert_eq!(file.get(7..12), Some(&[0, 4, 0x10, 0, 0][..]), "a zero and the length");
+    assert_eq!(file.get(7..12), Some(&[0, 0x10, 0x10, 0, 0][..]), "a zero and the length");
     assert_eq!(file.get(16..0x1011), Some(&*firmware), "firmware");
-    put(&mut firmware, 4, 0x0800_0101_u32.to_le_bytes());
-    assert!(display::file(firmware).is_err(), "it does not run in the RAM");
+    let mut foreign = firmware.clone();
+    put(&mut foreign, 4, 0x2400_0101_u32.to_le_bytes());
+    assert!(display::file(foreign).is_err(), "it does not run behind the loader");
+    firmware.resize(0x1_7FF0, 7);
+    assert!(display::file(firmware.clone()).is_ok(), "the longest one");
+    firmware.push(7);
+    assert!(display::file(firmware).is_err(), "too long");
 }

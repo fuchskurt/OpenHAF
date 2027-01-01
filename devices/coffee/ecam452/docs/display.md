@@ -53,5 +53,5 @@ With 3.3 V everything but the backlight works. It needs another supply, whose vo
 
 - The read protection is off. The boot program of the factory is at 0x08000000, and the recipes, profiles and counters of the display are
   from 0x08010000 on. The first 64 KB are write protected, and this boot program protects them again at each start.
-- The loader of this firmware takes the first 32 KB, whose write protection its [installation](display-update.md#installation) takes away and
-  sets again.
+- The [installation](display-update.md#installation) of the loader of this firmware erases all of it, protects the first 32 KB and takes the
+  protection of the rest away.
