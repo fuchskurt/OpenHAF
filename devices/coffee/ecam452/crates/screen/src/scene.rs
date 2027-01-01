@@ -691,6 +691,11 @@ impl Scene {
         self.push(Shape::Lens(lens));
         let first = self.count;
         draw(self);
+        for shape in self.shapes.get_mut(first..self.count).unwrap_or_default() {
+            if let &mut Shape::Surface(ref mut own) = shape {
+                own.is_quick = lens.is_quick;
+            }
+        }
         let album = self.album();
         let own = self.shapes.get(first..self.count).unwrap_or_default();
         let area = own.iter().filter_map(|shape| shape.bounds(album)).reduce(Area::around);

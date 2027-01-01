@@ -28,6 +28,7 @@ use crate::{
         Window,
     },
 };
+use core::ops::Range;
 
 /// Width of the display in points.
 pub const WIDTH: u16 = 480;
@@ -158,12 +159,17 @@ impl<'memory> Strip<'memory> {
             let Some(arc) = own.edge.arc(column.x) else { return };
             let hidden = veil.column(column.x);
             let front = own.edge.down().saturating_add(arc);
-            for ((dot, &byte), y) in column.dots.iter_mut().zip(source).zip(column.y..) {
+            // Far enough below the edge nothing fades.
+            let last = if hidden.0.is_none() { whole_row(front.saturating_add(soft)) } else { i32::MAX };
+            let [begin, plain] = [whole_row(front.saturating_add(1)), last]
+                .map(|row| row.saturating_sub(column.y).clamp(0_i32, HEIGHT.into()).saturating_cast::<usize>());
+            let (above, below) = column.dots.split_at_mut(plain.min(column.dots.len()));
+            for (dot, &byte) in below.iter_mut().zip(source.get(plain..).unwrap_or_default()) {
+                over(dot, look(&table, byte));
+            }
+            for ((dot, &byte), y) in above.iter_mut().zip(source).zip(column.y..).skip(begin) {
                 // 16 parts of a point.
                 let depth = y.saturating_mul(16).saturating_add(16).saturating_sub(front);
-                if depth <= 0_i32 {
-                    continue;
-                }
                 let cover = if depth < soft { depth.saturating_mul(FULL).checked_div(soft) } else { None };
                 let fading = scale(cover.unwrap_or(FULL).saturating_cast(), hidden.cover(y));
                 over(dot, faded(look(&table, byte), fading));
@@ -374,6 +380,14 @@ impl<'memory> Strip<'memory> {
         let font = album.find(own.font)?;
         self.mask(own.place, own.size, font.bytes.get(own.offset.saturating_cast()..)?, own.ink, own.alpha);
         Some(())
+    }
+
+    /// Get the lines of the strip that are at most `height` ones from `top` on.
+    fn lines(&self, top: i16, height: u16) -> Range<i32> {
+        let [begin, start] = [self.area.from[1].into(), i32::from(top)];
+        let end = start.saturating_add(height.into()).min(begin.saturating_add(self.area.size[1].into()));
+        let first = start.max(begin);
+        first..end.max(first)
     }
 
     /// Draw a mask with 4 bits of coverage for each point in one colour.
@@ -663,8 +677,9 @@ impl<'memory> Strip<'memory> {
         let (place, size) = own.edge.frame(own.above, own.below);
         let [above, below, soft] =
             [own.above, own.below, own.feather.max(1)].map(|length| i32::from(length).saturating_mul(16));
-        let (first, middle, plain) = (self.area.from[1], own.edge.down().saturating_sub(8), own.alpha);
-        let rows = mixtures([&one, &next], own.share, first);
+        let (middle, plain) = (own.edge.down().saturating_sub(8), own.alpha);
+        let lines = self.lines(place[1], size[1]);
+        let rows = mixtures([&one, &next], own.share, lines.clone());
         self.columns(place, Window { from: [0; 2], size }, |column| {
             let Some(arc) = own.edge.arc(column.x) else { return };
             let [left, right] = [&one, &next].map(|sampler| sampler.column(column.x));
@@ -672,9 +687,25 @@ impl<'memory> Strip<'memory> {
             let is_open = matches!((&hidden, &inner), (Hidden(None), Inner::Whole));
             // Between both edges nothing fades.
             let (from, to) = (arc.saturating_neg(), arc.saturating_add(below).saturating_add(9).saturating_sub(soft));
-            let skipped = column.y.saturating_sub(first.into()).saturating_cast::<usize>();
+            let blended = |row: &Mixture| {
+                let sides = [(left, &one.table), (right, &next.table)];
+                if own.is_quick { row.near(sides) } else { row.dot(sides) }
+            };
+            let skipped = column.y.saturating_sub(lines.start).saturating_cast::<usize>();
             let used = rows.get(skipped..).unwrap_or_default();
-            for ((dot, y), row) in column.dots.iter_mut().zip(column.y..).zip(used) {
+            // An opaque surface is only copied there.
+            let [begin, end] = [from, to].map(|edge| {
+                let row = whole_row(edge.saturating_add(middle).saturating_add(16)).saturating_sub(column.y);
+                if is_open && plain == u8::MAX { row.clamp(0_i32, HEIGHT.into()).saturating_cast::<usize>() } else { 0 }
+            });
+            let (head, others) = column.dots.split_at_mut(begin.min(column.dots.len()));
+            let (inside, tail) = others.split_at_mut(end.saturating_sub(begin).min(others.len()));
+            for (dot, row) in inside.iter_mut().zip(used.get(begin..).unwrap_or_default()) {
+                over(dot, blended(row));
+            }
+            let first = column.y.saturating_add(end.saturating_cast());
+            let (top, bottom) = (head.iter_mut().zip(column.y..).zip(used), tail.iter_mut().zip(first..));
+            for ((dot, y), row) in top.chain(bottom.zip(used.get(end..).unwrap_or_default())) {
                 let down = y.wrapping_mul(16).wrapping_sub(middle);
                 let usual = if (from..to).contains(&down) {
                     plain
@@ -692,7 +723,7 @@ impl<'memory> Strip<'memory> {
                 };
                 let cover = if is_open { usual } else { scale(usual, scale(inner.cover(y), hidden.cover(y))) };
                 if cover > 0 {
-                    let blend = row.dot([(left, &one.table), (right, &next.table)]);
+                    let blend = blended(row);
                     over(dot, if cover == u8::MAX { blend } else { faded(blend, cover) });
                 }
             }
@@ -802,6 +833,20 @@ impl Mixture {
         }
         joined(sums.map(|sum| sum.wrapping_add(sum.wrapping_shr(8) & PAIR).wrapping_shr(8) & PAIR))
     }
+
+    /// Get the colour as [`Self::dot`] does, only from the nearer row of each
+    /// picture.
+    #[inline]
+    fn near(self, [low, high]: [(&[u8], &Table); 2]) -> Dot {
+        let ([first, second], [lower, upper]) = (self.firsts, self.shares);
+        let colour = |(column, table): (&[u8], &Table), row: u16, [one, next]: [u8; 2]| {
+            let place = usize::from(row).saturating_add((next > one).into());
+            pairs(look(table, column.get(place).copied().unwrap_or_default()))
+        };
+        let share = u32::from(upper[0]).wrapping_add(upper[1].into());
+        let part = share.wrapping_add(share.wrapping_shr(7));
+        shared(joined(colour(low, first, lower)), colour(high, second, upper), [256_u32.wrapping_sub(part), part])
+    }
 }
 
 /// Stored surface that is scaled to the edge of a level.
@@ -835,13 +880,13 @@ impl<'flash> Sampler<'flash> {
         Some(Self { edge, picture, points, stored, table })
     }
 
-    /// Get the rows of the picture for those of the display from `y` on. What
-    /// is above and below the edge is not scaled.
-    fn rows(&self, y: u16) -> [Row; HEIGHT.saturating_cast()] {
+    /// Get the rows of the picture for these `lines` of the display. What is
+    /// above and below the edge is not scaled.
+    fn rows(&self, lines: Range<i32>) -> [Row; HEIGHT.saturating_cast()] {
         let [own, to] = [self.stored.edge.axes[1], self.edge.axes[1]].map(i32::from);
         let most = i32::from(self.picture.entry.height).saturating_sub(1);
         let mut rows = [Row { first: 0, share: 0 }; HEIGHT.saturating_cast()];
-        for (into, line_of) in rows.iter_mut().zip(i32::from(y)..) {
+        for (into, line_of) in rows.iter_mut().zip(lines) {
             let down = line_of.saturating_mul(16).saturating_add(8).saturating_sub(self.edge.down());
             let inside = down.clamp(to.saturating_neg(), to);
             let scaled = inside.saturating_mul(own).checked_div(to).unwrap_or_default();
@@ -1026,12 +1071,13 @@ fn lay(dot: &mut Dot, point: u32, share: u8) {
 /// Get a colour of a table.
 fn look(table: &Table, byte: u8) -> Dot { table.get(usize::from(byte)).copied().unwrap_or_default() }
 
-/// Get what two pictures give for each row of the display from `y` on, with
-/// this `share` of the second one.
-fn mixtures(samplers: [&Sampler<'_>; 2], share: u8, y: u16) -> [Mixture; HEIGHT.saturating_cast()] {
-    let [lows, highs] = samplers.map(|sampler| sampler.rows(y));
+/// Get what two pictures give for these `lines` of the display, with this
+/// `share` of the second one.
+fn mixtures(samplers: [&Sampler<'_>; 2], share: u8, lines: Range<i32>) -> [Mixture; HEIGHT.saturating_cast()] {
+    let count = lines.end.saturating_sub(lines.start).saturating_cast();
+    let [lows, highs] = samplers.map(|sampler| sampler.rows(lines.clone()));
     let mut mixtures = [Mixture { firsts: [0; 2], shares: [[0; 2]; 2] }; HEIGHT.saturating_cast()];
-    for ((into, low), high) in mixtures.iter_mut().zip(lows).zip(highs) {
+    for ((into, low), high) in mixtures.iter_mut().zip(lows).zip(highs).take(count) {
         let split = |row: Row, all: u8| {
             let second = scale(row.share, all);
             [all.saturating_sub(second), second]
@@ -1124,7 +1170,13 @@ fn scale(byte: u8, share: u8) -> u8 {
 #[inline(never)]
 fn seen(dots: &mut [Dot], rows: &[[u16; 2]], group: &[Dot]) {
     for (dot, &row) in dots.iter_mut().zip(rows) {
-        let point = mean(group, row);
+        let [upper, lower] = row;
+        // Only the edges of the group have no second row.
+        let pair = group.get(upper.into()..).and_then(<[Dot]>::first_chunk::<2>);
+        let point = pair.map_or_else(
+            || mean(group, row),
+            |&[one, next]| mean(&[one, if lower == upper { one } else { next }], [0, 1]),
+        );
         if point >= 0xFF00_0000 {
             *dot = point.to_le_bytes();
         } else if point != 0 {
@@ -1180,8 +1232,12 @@ fn table<'flash>(picture: &Picture<'flash>, alpha: u8, dim: u8) -> Option<(Table
     let mut table = [[0; 4]; 256];
     for (into, &[blue, green, red, own]) in table.iter_mut().zip(colours.as_chunks::<4>().0) {
         let share = if picture.entry.format == Format::Light { alpha } else { scale(own, alpha) };
-        let [b1, g1, r1] = [blue, green, red].map(|part| scale(scale(part, dim), share));
-        *into = [b1, g1, r1, scale(own, alpha)];
+        *into = if [share, own, alpha, dim] == [u8::MAX; 4] {
+            [blue, green, red, own]
+        } else {
+            let [b1, g1, r1] = [blue, green, red].map(|part| scale(scale(part, dim), share));
+            [b1, g1, r1, scale(own, alpha)]
+        };
     }
     Some((table, points))
 }
@@ -1206,6 +1262,10 @@ const fn whole(picture: &Picture<'_>) -> Window {
     Window { from: [0; 2], size: [picture.entry.width, picture.entry.height] }
 }
 
+/// Get the first line of the display that does not end above a `place` in 1/16
+/// of a point.
+const fn whole_row(place: i32) -> i32 { place.saturating_sub(1).wrapping_shr(4) }
+
 /// Get how much is drawn of a point whose `byte` may not be above the `limit`.
 const fn before(limit: u8, byte: u8) -> u8 {
     let steps = limit.saturating_add(SOFT).saturating_sub(byte);
@@ -1219,7 +1279,24 @@ mod tests {
     use crate::{
         album::Album,
         index::{Entry, Format, write},
-        layer::{Body, Dial, Ellipse, Glow, Layer, Lens, Paint, Rings, Scaled, Side, Solid, Tint, Veil, Window},
+        layer::{
+            Body,
+            Dial,
+            Ellipse,
+            Glow,
+            Layer,
+            Lens,
+            Paint,
+            Rings,
+            Scaled,
+            Side,
+            Solid,
+            Stored,
+            Surface,
+            Tint,
+            Veil,
+            Window,
+        },
         part::{Family, Part},
         sector::LENGTH,
     };
@@ -1336,6 +1413,33 @@ mod tests {
                 });
                 assert_eq!(quick, fine, "{x} with {alpha}");
             }
+        }
+    }
+
+    #[test]
+    fn a_surface_has_the_same_points_in_each_way_to_draw_it() {
+        let own = part(Family::Film, 0);
+        let Some(known) = album(&[(own, Format::Colours, [100, 50], &PICTURE)]) else { return };
+        let edge = Ellipse { axes: [640, 160], middle: [1_632, 816] };
+        let drawn = |alpha, is_quick| {
+            let (feather, pictures) = (1, [Stored { edge, part: own }; 2]);
+            let surface = Surface {
+                above: 0,
+                alpha,
+                below: 0,
+                edge,
+                feather,
+                is_quick,
+                pictures,
+                rim: None,
+                share: 100,
+                veil: None,
+            };
+            red(|strip| assert_eq!(strip.surface(&surface, &known), Some(()), "it is there"))
+        };
+        for is_quick in [false, true] {
+            assert_eq!(drawn(255, is_quick), [[200, 50, 50, 200], [200, 200, 50, 50]], "as it is stored");
+            assert_eq!(drawn(51, is_quick), [[40, 10, 10, 40], [40, 40, 10, 10]], "with a fifth of the opacity");
         }
     }
 

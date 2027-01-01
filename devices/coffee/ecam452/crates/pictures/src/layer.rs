@@ -166,6 +166,8 @@ pub struct Surface {
     pub edge:     Ellipse,
     /// Height in points in which it ends below.
     pub feather:  u8,
+    /// Whether the nearest line of a picture is fine enough, as it moves.
+    pub is_quick: bool,
     /// Pictures of the lower and of the higher level.
     pub pictures: [Stored; 2],
     /// Rim of a cup, outside of which nothing is drawn.

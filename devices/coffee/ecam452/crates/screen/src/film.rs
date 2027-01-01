@@ -754,6 +754,7 @@ impl Shaped {
             below: self.vessel.below,
             edge: self.edge(share),
             feather: self.vessel.feather,
+            is_quick: false,
             pictures: [below.1, above.1],
             rim: self.rim(),
             share: part.min(255).saturating_cast(),

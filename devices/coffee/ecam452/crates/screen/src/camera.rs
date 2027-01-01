@@ -32,7 +32,7 @@ const AWAY: [i32; 2] = [1_600, 2_300];
 const WHOLE: i32 = 2_950;
 
 /// Share of the way inwards up to which streams and rings vanish.
-const CALM: i32 = 800;
+const CALM: i32 = 500;
 
 /// Share of the way inwards up to which steam vanishes.
 const NEAR: i32 = 100;
@@ -53,6 +53,9 @@ const SLOW: i32 = 180;
 
 /// Power of two by which a film grows that the camera goes through.
 const THROUGH: i32 = 2_000;
+
+/// Least opacity that is seen.
+const SEEN: u8 = 8;
 
 /// What the camera looks at.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -124,7 +127,7 @@ impl Place {
         });
         let soft = share(behind.saturating_abs().max(ONE.saturating_sub(inwards)), 0, 1_000);
         let is_inside = spot.inside().is_some();
-        (alpha > 0)
+        (alpha >= SEEN)
             .then(|| Lens { is_quick: self.is_far(), ..lens(alpha, at, scaled, if is_inside { soft } else { 0 }) })
     }
 
@@ -138,7 +141,7 @@ impl Place {
         let at = [(left, x), (top, y)].map(|(middle, point)| {
             middle.saturating_mul(16).saturating_sub(point.saturating_mul(size).wrapping_div(ONE))
         });
-        (alpha > 0).then(|| Lens { is_quick: self.is_far(), ..lens(alpha, at, size, u8::MAX) })
+        (alpha >= SEEN).then(|| Lens { is_quick: self.is_far(), ..lens(alpha, at, size, u8::MAX) })
     }
 
     /// Whether it is not near to a place at which it stops, and so it moves.

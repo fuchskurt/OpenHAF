@@ -169,13 +169,14 @@ masks with a colour, areas.
    parts with a depth, which are compared point by point. It also draws characters and small pictures, for which a transfer takes longer.
 5. **Lens:** while the [camera](#camera) moves, the steps 3 and 4 draw each film into a strip of its own, and the processor scales it as one
    picture into the other strip, with one opacity for all of it, in parts of 25 to 48 columns. The lowest film begins with the glow, and one
-   before the front of the machine with clear points. On these the DMA2D does not multiply the colour with its alpha, so it draws only the
-   lowest pictures there, and the processor multiplies them. While the camera is fast, a film has steps of half a point.
+   before the front of the machine with clear points. On these the DMA2D does not multiply the colour with its alpha. If such a film has one
+   lowest picture, the DMA2D copies it with a table of multiplied colours. If it has several, the DMA2D draws only these, and the processor
+   multiplies them. While the camera is fast, a film has steps of half a point, and a surface takes the nearest line of its pictures.
 6. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of
    RGB565 stay as they are.
 
-The cache of the strip is cleaned before the DMA2D writes, and is invalid afterwards. `crates/pictures/src/canvas.rs` has the drawing of the
-processor.
+The cache of the strip is cleaned before the DMA2D writes, and is invalid afterwards. From 16 KB on this is done for the whole
+cache, which has fewer lines. `crates/pictures/src/canvas.rs` has the drawing of the processor.
 
 - **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 6 is measured
   by a timer with 1 µs. If more than one of 100 pictures needs longer than the display has for one, less 2.6 ms, only every second picture
@@ -233,7 +234,8 @@ front of the machine and stops before what works inside. The way out is the same
   begins and ends softly.
 - **Another step on the way:** the camera goes on from its present place with its present speed.
 - **Short steps:** the camera follows a step that lasts for 0.1 s. Name, step, amount and keys change at once.
-- **No movement:** the first film of a program, questions, and the films of the descaling and of the milk container.
+- **No movement:** the first film of a program, which another one replaces within 0.1 s, questions, and the films of the descaling and of the
+  milk container. The film after a question or after one of these films is also a first one.
 - **Far away:** streams, rings and steam are only drawn near the vessel, as a film has them only up to the upper edge of the display.
 - **Front:** the parts of the machine from the hand movements at the outlet.
 
