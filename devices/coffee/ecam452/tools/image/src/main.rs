@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod browser;
 mod display;
 mod dump;
 mod firmware;
@@ -18,7 +19,8 @@ use std::{env, fs, io, io::Write as _, path::Path, process::ExitCode};
 
 /// Usage of the tool.
 const USAGE: &str = "image <flash.bin> <firmware.update> | image --original <original-flash.bin>
-image --display <display.update> | image --display-install <loader.bin> <installer.elf>";
+image --display <display.update> | image --display-install <loader.bin> <installer.elf>
+image --browser <display.html> <pictures.update>";
 
 /// Check the dump of the original firmware at `path`.
 fn check(path: &Path) -> Result<String, Box<dyn Error>> {
@@ -36,6 +38,12 @@ fn main() -> ExitCode {
     if env::args_os().nth(1).is_some_and(|arg| arg == "--display-install") {
         return match (arguments.nth(1), arguments.next(), arguments.next()) {
             (Some(loader), Some(program), None) => report(display::install(Path::new(&loader), Path::new(&program)), 1),
+            _ => report(Err(USAGE.into()), 2),
+        };
+    }
+    if env::args_os().nth(1).is_some_and(|arg| arg == "--browser") {
+        return match (arguments.nth(1), arguments.next(), arguments.next()) {
+            (Some(page), Some(pictures), None) => report(browser::write(Path::new(&page), Path::new(&pictures)), 1),
             _ => report(Err(USAGE.into()), 2),
         };
     }

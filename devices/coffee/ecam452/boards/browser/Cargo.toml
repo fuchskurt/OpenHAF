@@ -1,0 +1,28 @@
+[package]
+name = "ecam452-browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Surface of the display and a simulated ECAM452 for a page in a browser"
+
+# The program runs only in a browser.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+ecam-display.workspace = true
+ecam-messages.workspace = true
+ecam-model.workspace = true
+ecam-pictures.workspace = true
+ecam-screen = { workspace = true, features = ["surface"] }
+ecam-simulator.workspace = true
+ecam-talk.workspace = true
+
+[dev-dependencies]
+ecam-model.workspace = true
+ecam-pictures.workspace = true
+
+[lib]
+bench = false
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true

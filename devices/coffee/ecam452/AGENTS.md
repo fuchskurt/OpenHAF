@@ -35,10 +35,12 @@ done
 cargo clippy --locked -p ecam452-loader --target thumbv6m-none-eabi
 cargo clippy --locked -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader -p ecam452-display-start --target thumbv7em-none-eabi
 cargo clippy --locked -p ecam452-display --features surface --target thumbv7em-none-eabi
+cargo clippy --locked -p ecam452-browser --target wasm32-unknown-unknown
 export RUSTDOCFLAGS="-D warnings"
 cargo doc --locked --workspace --no-deps
 cargo doc --locked --no-deps -p ecam452-power -p ecam452-loader --target thumbv6m-none-eabi
 cargo doc --locked --no-deps -p ecam452-display -p ecam452-display-chip -p ecam452-display-install -p ecam452-display-loader -p ecam452-display-start --target thumbv7em-none-eabi
+cargo doc --locked --no-deps -p ecam452-browser --target wasm32-unknown-unknown
 cargo test --locked --workspace
 cargo test --locked -p ecam-screen --features surface
 cargo run --locked --release --manifest-path ../../../tools/arith-check/Cargo.toml -- boards crates tools
@@ -49,6 +51,7 @@ cargo display-loader --locked
 cargo display-binary target/display.update
 cargo display-surface --locked
 cargo display-install --locked
+cargo browser --locked
 ```
 
 For a change in `tools`, also run `cargo fmt`, `cargo clippy` and `cargo test` with the manifest of the tool.

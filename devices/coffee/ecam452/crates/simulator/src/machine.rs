@@ -141,6 +141,9 @@ impl Machine {
     /// Whether there is little water in the tank.
     pub const fn is_low(&self) -> bool { self.water.is_low() }
 
+    /// Get the content of the tank in ml.
+    pub const fn left(&self) -> i64 { self.water.left() }
+
     /// Get the levels of the slow inputs. A missing tank gives 50 Hz.
     pub fn levels(&self, now: u32, defects: &[Defect]) -> Levels {
         let has = |defect| defects.contains(&defect);
@@ -220,7 +223,7 @@ impl Machine {
             (false, false) | (true, true) => None,
         };
         self.unit.step(way, has(Defect::Blocked));
-        if grinder {
+        if grinder && !has(Defect::BeansEmpty) {
             self.unit.add(self.model.grinding);
         }
         let resistance =

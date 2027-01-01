@@ -270,10 +270,13 @@ name = "ecam-simulator"
 version = "0.1.0"
 dependencies = [
  "ecam-control",
+ "ecam-display",
  "ecam-messages",
  "ecam-model",
+ "ecam-protocol",
  "ecam-session",
  "ecam-settings",
+ "ecam-talk",
 ]
 
 [[package]]
@@ -283,6 +286,19 @@ dependencies = [
  "ecam-display",
  "ecam-model",
  "ecam-pictures",
+]
+
+[[package]]
+name = "ecam452-browser"
+version = "0.1.0"
+dependencies = [
+ "ecam-display",
+ "ecam-messages",
+ "ecam-model",
+ "ecam-pictures",
+ "ecam-screen",
+ "ecam-simulator",
+ "ecam-talk",
 ]
 
 [[package]]

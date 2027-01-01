@@ -15,6 +15,8 @@ There are three programs. The loader only knows the first one:
 | Firmware | Packed in the starter                                  | All pages in both languages with plain areas and small fonts |
 | Surface  | [Part](display-pictures.md) of the external flash      | The same pages with pictures, films and large fonts, tiles of Home Assistant and the test of the beans |
 
+The surface also runs [in a browser](../boards/browser/README.md), with a simulated machine.
+
 Firmware and surface are two builds of `boards/display`. Both run at `240C0000` and have at most 256 KB. Both have the link, the answers to an
 update, the touch panel, the watchdog and the installation of the pictures. So an update of either is possible while either runs. Both tell the
 version that is in the seal of the starter.

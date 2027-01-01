@@ -95,6 +95,16 @@ impl Packet {
         Some(packet)
     }
 
+    /// Get the packet with a `message`.
+    #[inline]
+    #[must_use = "the packet is only made"]
+    pub fn from_message(message: &Message) -> Self {
+        let mut packet = Self::new(message.kind(), message.tag());
+        // Both have the same room.
+        packet.add(message.content());
+        packet
+    }
+
     /// Get the kind.
     pub(crate) const fn kind(&self) -> u8 { self.kind }
 

@@ -11,6 +11,7 @@ use crate::{
     random::Random,
 };
 use alloc::collections::VecDeque;
+use ecam_display::exchange::{Message, Sender};
 use ecam_model::{
     command::{Brew, Command, Recipe},
     demand::Demand,
@@ -22,6 +23,10 @@ use ecam_model::{
     units::Temperature,
     view::{Function, Question, View},
 };
+use ecam_protocol::{
+    link::{Link, Received},
+    packet::Packet,
+};
 use ecam_settings::{id::Id, parameters::Parameters};
 
 /// Interval between two blocks of the control board in ms.
@@ -30,6 +35,17 @@ const FRAME: u32 = 40;
 const THINKING: u32 = 1_600;
 /// Time in ms from a reset to the first step of the firmware.
 const BOOTING: u32 = 10;
+
+/// Who uses the machine.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum User {
+    /// Nobody does anything beside the commands of a test.
+    Away,
+    /// Somebody at a display, whose blocks come from outside.
+    Display,
+    /// Somebody confirms what the machine asks, and fills the tank.
+    Helpful,
+}
 
 /// Machine with its board and its user.
 #[derive(Clone, Debug)]
@@ -46,8 +62,6 @@ pub struct Bench {
     defects:    Vec<Defect>,
     /// Persistent bytes and the writer.
     eeprom:     Eeprom,
-    /// Whether the user confirms what the machine asks.
-    is_helpful: bool,
     /// Level of the input for the zero crossings.
     is_high:    bool,
     /// Machine.
@@ -68,9 +82,14 @@ pub struct Bench {
     refused:    Vec<Record>,
     /// Restarts by the watchdog.
     resets:     u32,
+    /// User.
+    user:       User,
 }
 
 impl Bench {
+    /// Let somebody use the machine at a display.
+    pub const fn attach(&mut self) { self.user = User::Display; }
+
     /// Get the temperature of the boiler.
     pub const fn boiler(&self) -> Temperature { self.machine.boiler() }
 
@@ -96,6 +115,15 @@ impl Bench {
     /// Get what the program asks of the actuators.
     pub const fn demand(&self) -> &Demand { &self.board.snapshot().demand }
 
+    /// Exchange a block with the display board. The answers are for the next
+    /// block and for the radio module.
+    pub fn exchange(&mut self, link: &mut Link, sender: Sender, message: &Message) -> (Packet, Option<Packet>) {
+        let received = Received::Block(&sender, message);
+        let turn = link.handle(self.uptime(), received, &self.board.machine(), &mut self.parameters);
+        self.obey(link, turn.command, turn.is_changed);
+        (turn.reply, turn.delivery)
+    }
+
     /// Get the fault of the guard.
     pub const fn fault(&self) -> Option<Fault> { self.board.fault() }
 
@@ -118,13 +146,13 @@ impl Bench {
     pub const fn is_off(&self) -> bool { !self.board.loads().is_any_on(self.now.saturating_mul(1_000)) }
 
     /// Whether the auxiliary supply is steady.
-    pub fn is_supplied(&self) -> bool { self.board.is_supplied(self.uptime()) }
+    pub const fn is_supplied(&self) -> bool { self.board.is_supplied(self.uptime()) }
 
     /// Get the last times of the loads.
     pub const fn last(&self) -> Last { self.monitor.last() }
 
     /// Let the user do nothing by himself.
-    pub const fn leave(&mut self) { self.is_helpful = false; }
+    pub const fn leave(&mut self) { self.user = User::Away; }
 
     /// Get the properties of the machine.
     pub const fn machine_model(&self) -> &Model { self.machine.model() }
@@ -163,6 +191,9 @@ impl Bench {
     /// Mend all defects.
     pub fn mend(&mut self) { self.defects.clear(); }
 
+    /// Mend one `defect`.
+    pub fn mend_one(&mut self, defect: Defect) { self.defects.retain(|&own| own != defect); }
+
     /// Create a machine at the mains.
     pub fn new(model: Model, initial: &Parameters, phases: Phases, seed: u32) -> Self {
         let eeprom = Eeprom::new(initial);
@@ -174,7 +205,6 @@ impl Bench {
             crossing: 3_000,
             defects: Vec::new(),
             eeprom,
-            is_helpful: true,
             is_high: false,
             machine: Machine::new(model),
             meters: (false, false),
@@ -185,11 +215,22 @@ impl Bench {
             random: Random::new(seed),
             refused: Vec::new(),
             resets: 0,
+            user: User::Helpful,
         }
     }
 
     /// Get the time in ms.
     pub const fn now(&self) -> u32 { self.now }
+
+    /// Tell the program a command and changed settings of the `link`.
+    fn obey(&mut self, link: &Link, command: Option<Command>, is_changed: bool) {
+        let now = self.uptime();
+        let heard = Millis::new(now.get().saturating_sub(link.silence(now).into()));
+        self.board.hear(heard, command, link.is_user_active(now));
+        if is_changed {
+            self.board.configure(&self.settings());
+        }
+    }
 
     /// Get the value with a number.
     pub fn parameter(&self, number: u16) -> u32 { self.parameters.get(Id::new(number)) }
@@ -202,6 +243,14 @@ impl Bench {
 
     /// Get the changes that the EEPROM did not accept.
     pub fn refused(&self) -> &[Record] { &self.refused }
+
+    /// Handle a request of the radio module, and get the answer.
+    pub fn request(&mut self, link: &mut Link, packet: &Packet) -> Option<Packet> {
+        let asked = (packet, self.eeprom.status());
+        let response = link.request(self.uptime(), asked, &self.board.machine(), &mut self.parameters);
+        self.obey(link, response.command, response.is_changed);
+        response.reply
+    }
 
     /// Get the restarts by the watchdog.
     pub const fn resets(&self) -> u32 { self.resets }
@@ -310,14 +359,18 @@ impl Bench {
 
     /// Let the control board send a block.
     fn talk(&mut self, uptime: Millis) {
-        if !self.now.is_multiple_of(FRAME) || self.has(Defect::Silent) || self.now <= self.boot {
+        if self.user == User::Display
+            || !self.now.is_multiple_of(FRAME)
+            || self.has(Defect::Silent)
+            || self.now <= self.boot
+        {
             return;
         }
         let (function, question) = (self.view().function, self.view().question);
         // What has to be put back is no question to confirm.
         let is_asking =
             question.is_some_and(|own| !matches!(own, Question::BrewUnit | Question::Refit | Question::Refresh));
-        if self.is_helpful && (is_asking || self.is_idle()) {
+        if self.user == User::Helpful && (is_asking || self.is_idle()) {
             if function == Function::Emptying {
                 self.machine.drain();
             } else if self.machine.is_low() {
@@ -326,7 +379,7 @@ impl Bench {
                 // There is enough water.
             }
         }
-        if self.is_helpful && is_asking && self.now.is_multiple_of(THINKING) {
+        if self.user == User::Helpful && is_asking && self.now.is_multiple_of(THINKING) {
             self.commands.push_back(Command::Confirm);
         }
         let command = self.commands.pop_front();
@@ -334,8 +387,11 @@ impl Bench {
     }
 
     /// Get the time of the firmware.
-    const fn uptime(&self) -> Millis { Millis::new(self.now.saturating_sub(self.boot).saturating_cast()) }
+    pub const fn uptime(&self) -> Millis { Millis::new(self.now.saturating_sub(self.boot).saturating_cast()) }
 
     /// Get the state for the user.
     pub const fn view(&self) -> &View { &self.board.snapshot().view }
+
+    /// Get the water in the tank in ml.
+    pub const fn water(&self) -> i64 { self.machine.left() }
 }

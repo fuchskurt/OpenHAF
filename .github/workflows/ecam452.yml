@@ -70,6 +70,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets
       - run: cargo clippy --locked -p ecam-screen --features surface --all-targets
+      - run: cargo clippy --locked -p ecam452-browser --target wasm32-unknown-unknown
+      - run: cargo browser --locked
       - run: cargo test --locked --workspace
       - run: cargo test --locked -p ecam-screen --features surface
       - name: Check the documentation
@@ -78,3 +80,4 @@ jobs:
         run: |
           cargo doc --locked --workspace --no-deps
           cargo doc --locked --no-deps -p ecam452-power -p ecam452-loader --target thumbv6m-none-eabi
+          cargo doc --locked --no-deps -p ecam452-browser --target wasm32-unknown-unknown

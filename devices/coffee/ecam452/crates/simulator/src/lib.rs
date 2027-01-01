@@ -1,19 +1,24 @@
-//! Runs the firmware on the PC with a simulated machine and with its faults.
+//! Runs the firmware with a simulated machine: in tests with its faults, and
+//! for a display that a person uses.
 
 #![forbid(unsafe_code)]
-#![cfg_attr(test, feature(const_trait_impl, integer_casts))]
+#![feature(const_trait_impl, integer_casts)]
+#![cfg_attr(not(test), expect(dead_code, reason = "only the tests break the machine and check it"))]
 
-#[cfg(test)] extern crate alloc;
+extern crate alloc;
 
-#[cfg(test)] mod bench;
-#[cfg(test)] mod board;
-#[cfg(test)] mod boiler;
-#[cfg(test)] mod defect;
-#[cfg(test)] mod eeprom;
-#[cfg(test)] mod loads;
-#[cfg(test)] mod machine;
-#[cfg(test)] mod monitor;
-#[cfg(test)] mod random;
+mod bench;
+mod board;
+mod boiler;
+mod defect;
+mod eeprom;
+mod example;
+mod home;
+mod loads;
+mod machine;
+mod monitor;
+pub mod play;
+mod random;
 #[cfg(test)] mod tests;
-#[cfg(test)] mod unit;
-#[cfg(test)] mod water;
+mod unit;
+mod water;

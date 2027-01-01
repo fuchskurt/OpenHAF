@@ -58,6 +58,19 @@ Pages of the firmware:
 Pictures and films are in the external flash of the display board, and the radio module [loads them](docs/display-pictures.md#installation) from
 the network. Without them all pages are there with plain areas. The same pages in [German](pictures/preview/de.png).
 
+### In a browser
+
+The whole display can be used without a machine: `display.html` has the surface as WebAssembly, its pictures and a simulated machine. It is
+one file of about 10 MB, which opens with a double click and needs no network. GitHub shows the source of such a file only, so it has to be
+saved first.
+
+```sh
+cargo make browser <folder>
+```
+
+The panel below the display does what a user does at the machine: water tank, grounds container, beans and accessories. It also
+lets the time of the machine pass faster. [ecam452-browser](boards/browser/README.md) has the details.
+
 ## Building
 
 Run all commands in this folder. `rust-toolchain.toml` installs the toolchain at the first build.
@@ -71,7 +84,8 @@ cargo make flash-standby  # no loads
 cargo make display-flash  # loader of the display board
 cargo make display-ota    # file for an update of the display board
 cargo make pictures-ota   # file with the pictures of the display
-cargo make release 1.0.1  # all three files for the radio module
+cargo make browser        # page with the display and a simulated machine
+cargo make release 1.0.1  # all three files for the radio module, and the page
 ```
 
 The flash commands are for the power board. **Choose one of them after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,
@@ -96,7 +110,7 @@ The installer uses the probe-rs library.
 
 | Path       | Contents                                                                                      |
 | ---------- | --------------------------------------------------------------------------------------------- |
-| `boards`   | Programs for the power board and the display board, with their loaders                        |
+| `boards`   | Programs for the power board and the display board with their loaders, and for a browser      |
 | `crates`   | Crates without hardware, see [Architecture](docs/architecture.md)                             |
 | `docs`     | [Documentation](docs/README.md)                                                               |
 | `pictures` | [Sources and parts](pictures/README.md) of the pictures of the display                        |
