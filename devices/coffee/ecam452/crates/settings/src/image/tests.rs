@@ -92,12 +92,11 @@ fn an_early_end_is_not_complete() {
 
 #[test]
 fn a_foreign_eeprom_is_not_used() {
-    // The original begins with its identification.
-    let mut original = vec![0; 4_096];
-    for (into, byte) in original.iter_mut().zip([0x13, 0xE0, 0xEC, 0x1F]) {
+    let mut other = vec![0; 4_096];
+    for (into, byte) in other.iter_mut().zip([0x12, 0x34, 0x56, 0x78]) {
         *into = byte;
     }
-    for image in [original, vec![0; 4_096], vec![0xFF; 4_096], Vec::new()] {
+    for image in [other, vec![0; 4_096], vec![0xFF; 4_096], Vec::new()] {
         let (mut parameters, map) = decode(&image);
         assert_eq!((&parameters, &map), (&Parameters::default(), &Map::default()), "defaults");
         let mut memory = Memory::new(image);

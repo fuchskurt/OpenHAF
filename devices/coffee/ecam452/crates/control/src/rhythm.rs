@@ -1,4 +1,4 @@
-//! Rhythms of the pump, the table 0x0801AC30 of the original firmware.
+//! Rhythms of the pump for each job.
 
 use ecam_model::{demand::Pattern, units::Millilitres};
 

@@ -35,7 +35,7 @@ echo 24c32 0x50 | sudo tee /sys/bus/i2c/devices/i2c-1/new_device
 sudo cat /sys/bus/i2c/devices/1-0050/eeprom > original-eeprom.bin
 ```
 
-Read it twice and compare both files. The file has 4096 bytes and starts with `13 E0 EC 1F`, and again at 0x800. It contains the serial
+Read it twice and compare both files. The file has 4096 bytes, not all of them FF. It contains the serial
 number of the machine, so do not publish it.
 
 To write it back:
@@ -63,11 +63,9 @@ cargo binary flash.bin firmware.update
 
 ## EEPROM of the original
 
-This firmware reads only its [own format](../crates/settings/README.md). With the EEPROM of the original it works with defaults, stores
-nothing and shows the alarm of the EEPROM.
-
-The branch `eeprom-import` takes the values over at its first start and needs about 2 s for that in standby. Install its build with the
-mechanics or the heater once, then this one. The import can lose its supply at any time and begins anew.
+This firmware reads only its [own format](../crates/settings/README.md), and does not take over the settings, counters and recipes of the
+original. With the EEPROM of the original or an erased one it works with defaults, stores nothing and shows the alarm of the EEPROM. This
+repository has no program that writes the first content of its own format.
 
 ## Protected installation
 

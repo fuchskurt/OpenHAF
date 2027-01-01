@@ -1,6 +1,6 @@
 # Faults of the original firmware
 
-The original firmware was read from the flash, decompiled and run in an emulator. This firmware does not copy the following faults.
+This page lists faults in the behaviour of the original firmware. This firmware does not have them.
 
 ## Loads
 
@@ -10,7 +10,7 @@ The original firmware was read from the flash, decompiled and run in an emulator
 - For a moment both relays of the brew unit are on when it changes its direction.
 - The motor of the brew unit pushes against a block for 9 s.
 - The pump has no time limit, and only the programs stop it without a tank.
-- The job that uses up the solution of the descaling overflows and ends after 949 ml. More solution then counts as rinse water.
+- The job that uses up the solution of the descaling ends after 949 ml. More solution then counts as rinse water.
 - A fault of the processor leaves all loads as they are.
 
 ## Boiler
@@ -31,11 +31,11 @@ The original firmware was read from the flash, decompiled and run in an emulator
 - The flow through the coffee is checked every 2 s. The pump pattern of the coffee pot works for 2 s and pauses for 3 s, so a cake of at
   least 51 edges always counts as too fine.
 - Coffee in the brew unit when the machine is switched on leaves the rinse out.
-- The water of a long coffee has no case for the cold beverages 0x32 to 0x36. It is heated to 96 °C and flows into the cold cup.
+- The water of a long coffee is heated to 96 °C also for some cold drinks, and flows into the cold cup.
 
 ## Communication
 
-- A long telegram of the radio module overwrites the memory, a function pointer included.
+- The length of a telegram of the radio module is not checked.
 - The radio module may switch single loads without permission.
 - Without the control board a program runs on. A stop command is lost while another telegram waits.
 - A recipe is valid if its last value is valid.

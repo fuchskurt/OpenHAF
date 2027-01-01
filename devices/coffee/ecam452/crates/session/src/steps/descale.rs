@@ -1,4 +1,4 @@
-//! Descaling in the amounts and the order of the original firmware.
+//! Descaling with solution, and then with fresh water.
 
 use crate::{
     phase::{BREW_PATH, Next, OUTLET_PATH, Phase, SPOUT_PATH},
@@ -480,7 +480,7 @@ mod tests {
     }
 
     #[test]
-    fn the_amounts_are_those_of_the_original() {
+    fn the_amounts_have_their_sums() {
         let (solution, water) = ENTRIES.split_at(29);
         assert_eq!(volume(solution), 700, "solution");
         assert_eq!(volume(water), 1_658, "fresh water");

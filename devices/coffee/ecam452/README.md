@@ -41,6 +41,9 @@ replaces that of the maker on the power board and on the display, and an ESP32 w
 > The power board switches 230 V and a boiler with 1400 W. Read [Flashing](docs/flashing.md) and [Protections](docs/safety.md) first. The
 > firmware is no replacement for the thermal fuses of the machine.
 
+This project is not affiliated with De'Longhi, whose names and trademarks only tell which machine is meant. It comes without any warranty,
+and can end that of the maker.
+
 ## Hardware
 
 - **Power board** of the ECAM452.67.G, De'Longhi spare part `AS00010614`. Its [pins](docs/hardware.md) come from the original firmware. A

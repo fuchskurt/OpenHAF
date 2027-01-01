@@ -1,5 +1,4 @@
-//! Water of the boiler that evaporates, the rule 0x0800D176 of the original
-//! firmware.
+//! Water of the boiler that evaporates.
 
 use ecam_model::{
     report::Evaporation,

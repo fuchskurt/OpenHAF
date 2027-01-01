@@ -25,7 +25,7 @@ All are on at a high level. During a reset the pins float, as with the original 
 
 PB5, PC14, PC15 and PD1 are always low.
 
-The names EV1, EV2, M3 and M4 come from the service manual DSDL_21015 of the ECAM450, a similar machine with a second heater.
+The names EV1, EV2, M3 and M4 come from the service manual of the ECAM450, a similar machine with a second heater.
 
 ## Heater
 

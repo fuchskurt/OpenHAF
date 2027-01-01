@@ -10,7 +10,7 @@ protections.
 - **Guard:** `crates/control/src/guard.rs` takes its own measurements and only withdraws permission. It uses no code of the controllers.
 - **EEPROM:** only `boards/power/src/tasks/storage.rs` uses it, with the steps of `ecam_settings::writer`. The format is in
   [crates/settings](crates/settings/README.md). A write never touches the newest values of a group before new ones were read back. Without
-  all groups nothing is written. Keep a dump before the first start. Only the branch `eeprom-import` reads the format of the original.
+  all groups nothing is written. Keep a dump before the first start. Nothing reads the format of the original.
 - **Original firmware:** it is a source of facts, not of code. [docs/original.md](docs/original.md) lists its faults, which must not
   return.
 - **Interrupts:** the high executor has half waves and guard, the thread executor everything else. A critical section is a few

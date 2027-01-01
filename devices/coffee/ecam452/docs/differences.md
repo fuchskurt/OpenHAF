@@ -20,10 +20,10 @@ values.
 | The motor pushes against a block for 9 s | 0.5 s, at the start of a movement 1 s, then the movement is repeated. A job has at most four movements |
 | After a block, both switches at once or too many movements the program waits for good | The brew unit is parked, and the user takes it out |
 | The pump has no time limit | 180 s without flow or at most 1818 ml, and 180 s for steam |
-| The last job with solution in the descaling ends after 949 ml by an overflow, and the rest of the solution counts as rinse water | It ends when the solution is used up |
+| The last job with solution in the descaling ends after 949 ml, and the rest of the solution counts as rinse water | It ends when the solution is used up |
 | Crashes and errors of the setup leave the loads as they are | All off at once, then a restart |
 | The watchdog is fed without a check | Only while all critical tasks run |
-| A long telegram of the radio module overwrites the memory | Rejected |
+| The length of a telegram of the radio module is not checked | A wrong one is rejected |
 | The radio module can switch single loads | No request switches a single load |
 | The radio module can change the serial number and the counters | No request can |
 | A stop is lost while another telegram waits, while a coffee drips or is ejected, and at the filter while the tank is out | Commands come first, and a stop acts as soon as it can |
@@ -175,5 +175,6 @@ values.
 - Emptying: the pump blows again only after the brew unit is parked, 3 s later than in the original, and pauses for a moment between its
   jobs.
 - Descaling: the brew unit goes home before the rest of the solution flows, not with it.
-- The EEPROM has a [format of its own](../crates/settings/README.md), in which a write goes to a free page only.
+- The EEPROM has a [format of its own](../crates/settings/README.md), in which a write goes to a free page only. Settings and
+  counters of the original are not taken over, see [Flashing](flashing.md#eeprom-of-the-original).
 - The state `78`, which no part of the original ever shows, does not exist.

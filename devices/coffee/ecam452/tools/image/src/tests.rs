@@ -92,7 +92,7 @@ fn put(dump: &mut [u8], place: usize, bytes: [u8; 4]) {
 /// Make a dump that the check accepts.
 fn valid() -> Vec<u8> {
     let mut dump = vec![0xFF; FLASH_SIZE];
-    for (place, word) in [(0, 0x2000_0D88_u32), (4, 0x0800_12D5), (0x2000, 0x2000_2078), (0x2004, 0x0801_C1F1)] {
+    for (place, word) in [(0, 0x2000_1000_u32), (4, 0x0800_0101), (0x2000, 0x2000_2000), (0x2004, 0x0800_2101)] {
         put(&mut dump, place, word.to_le_bytes());
     }
     let sum = checksum(dump.get(0x2000..0x1_FFF8).unwrap_or_default());

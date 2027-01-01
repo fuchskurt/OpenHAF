@@ -47,7 +47,7 @@ With 3.3 V everything but the backlight works. It needs another supply, whose vo
 - Object T15 reports an array of 2 x 4 fields for the four touch keys with report 3: bit 7 of the state while one is touched, then a byte
   with a bit for each field. Each key has two of them: to go 0x10 and 0x40, favourites 0x20 and 0x80, cold 0x01 and 0x04, hot
   0x02 and 0x08. A touch of one key can report either of its fields or both.
-- The configuration is in the touch controller and has the check value 4C25EF. Never write to it without a copy. Bit 3 of the state of T6
+- The configuration is in the touch controller. Never write to it without a copy. Bit 3 of the state of T6
   tells that it is damaged.
 
 ## Flash of the processor

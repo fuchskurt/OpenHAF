@@ -85,6 +85,8 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - **The original firmware of the display does not work any more.** The display board needs a new firmware, too.
   Without it the screen shows nothing of the machine, and no drink starts, not even by the radio module.
 - The recipes, profiles and pictures of the original display are gone with its firmware. The new one has its own.
+- Settings and counters of the original are not taken over. Without an EEPROM in its own format the machine works with defaults and
+  [stores nothing](docs/flashing.md#eeprom-of-the-original).
 - The radio module of the maker, its app and its cloud do not work.
 - The machine does not learn the amount of a drink while it flows. The recipe has the amounts.
 - There is no menu of the service and no test of single loads.

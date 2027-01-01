@@ -1,7 +1,6 @@
-//! Facts about the parameters of the original firmware, and their pages.
+//! Parameters of the EEPROM, their limits and their pages.
 
-/// All blocks. In the original each has a check value of 4 bytes directly
-/// behind its data.
+/// All blocks.
 pub const BLOCKS: [Block; BLOCK_COUNT] = [
     Block { group: 0, span: Span { count: 62, first: 0, start: 0, width: Width::Two } },
     Block { group: 6, span: Span { count: 9, first: 500, start: 62, width: Width::Four } },
