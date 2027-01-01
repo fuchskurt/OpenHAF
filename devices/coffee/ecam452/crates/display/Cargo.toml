@@ -1,0 +1,16 @@
+[package]
+name = "ecam-display"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Link of the display board, and its loader, independent of the chip"
+
+[lib]
+bench = false
+
+[dependencies]
+ecam-model.workspace = true
+
+[lints]
+workspace = true

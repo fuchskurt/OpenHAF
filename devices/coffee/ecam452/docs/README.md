@@ -4,6 +4,7 @@
 - [Protections](safety.md): layers and limits
 - [Hardware](hardware.md): pins, sensors and loads of the power board
 - [Display board](display.md): processor, pins and touch panel of the control board
+- [Link and updates of the display board](display-update.md): blocks, places in the flash and the messages of its loader
 - [Protocol](protocol.md): telegrams with the control board and the radio module
 - [Flashing](flashing.md): backup, first tests, and the way back to the original firmware
 - [Updates](update.md): loader, messages and file of an update by the radio module

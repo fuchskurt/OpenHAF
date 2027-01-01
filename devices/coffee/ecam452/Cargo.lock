@@ -160,6 +160,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecam-display"
+version = "0.1.0"
+dependencies = [
+ "ecam-model",
+]
+
+[[package]]
 name = "ecam-loader"
 version = "0.1.0"
 dependencies = [
