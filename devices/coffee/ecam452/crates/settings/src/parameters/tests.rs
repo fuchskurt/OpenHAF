@@ -1,5 +1,8 @@
 use super::{Condition, Groups, Id, Parameters, Refused};
-use crate::table::{BLOCKS, COUNT, GROUPS, LIMITS, group};
+use crate::{
+    limits::Limits,
+    table::{BLOCKS, COUNT, FIRST_GROUPS, GROUPS, Width, group},
+};
 use alloc::{format, vec::Vec};
 use core::num::NonZeroU16;
 use ecam_messages::{
@@ -47,11 +50,23 @@ fn the_tables_fit_together() {
     }
     assert_eq!((next, group(number)), (start, None), "the groups have all values");
     assert_eq!(usize::from(start), COUNT, "every value has its place");
-    for [first, last, default, least, most] in LIMITS {
-        assert!(first <= last, "{first} to {last}");
-        assert!((least..=most).contains(&default), "the default of {first} is valid");
+    for span in BLOCKS.map(|block| block.span) {
+        for id in (span.first..).take(span.count.into()).map(Id::new) {
+            let limits = Limits::of(id, span.width);
+            assert!(limits.valid.contains(&limits.default), "the default of {id:?} is valid");
+        }
     }
-    assert!(LIMITS.is_sorted(), "the limits are in order");
+}
+
+#[test]
+fn the_format_of_the_eeprom_stays() {
+    for (number, first, start, count) in
+        [(0, 0, 0, 12), (5, 60, 60, 2), (7, 506, 68, 3), (11, 1_012, 85, 3), (42, 8_000, 311, 6), (58, 9_090, 407, 6)]
+    {
+        let places = group(number).map(|span| (span.first, span.start, span.count));
+        assert_eq!(places, Some((first, start, count)), "group {number}");
+    }
+    assert_eq!((COUNT, GROUPS, FIRST_GROUPS), (413, 59, 42), "no value has moved");
 }
 
 #[test]
@@ -176,7 +191,17 @@ fn records_keep_the_limits_and_the_identity() {
 }
 
 #[test]
-fn learned_values_are_kept_as_the_original_does() {
+fn packed_values_have_the_limits_of_their_parts() {
+    for (id, least, most) in
+        [(Id::RESERVE, 0x1230, 0x4D70), (Id::STROKE_AVERAGE, 0, 0x8FC8), (Id::EMPTY_STROKE, 0, 505)]
+    {
+        let limits = Limits::of(id, Width::Two);
+        assert_eq!(limits.valid, least..=most, "{id:?}");
+    }
+}
+
+#[test]
+fn learned_values_stay_within_their_limits() {
     let mut parameters = Parameters::default();
     let learned = Grindings {
         doses:     [Milligrams::new(9_000), Milligrams::new(20_000)],

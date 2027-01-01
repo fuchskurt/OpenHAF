@@ -1,75 +1,46 @@
-//! Parameters of the EEPROM, their limits and their pages.
+//! Places of the parameters in the groups of the EEPROM.
 
-/// All blocks.
-pub const BLOCKS: [Block; BLOCK_COUNT] = [
-    Block { group: 0, span: Span { count: 62, first: 0, start: 0, width: Width::Two } },
-    Block { group: 6, span: Span { count: 9, first: 500, start: 62, width: Width::Four } },
-    Block { group: 8, span: Span { count: 2, first: 800, start: 71, width: Width::Four } },
-    Block { group: 9, span: Span { count: 15, first: 1000, start: 73, width: Width::Four } },
-    Block { group: 12, span: Span { count: 90, first: 2000, start: 88, width: Width::Two } },
-    Block { group: 20, span: Span { count: 69, first: 3000, start: 178, width: Width::Four } },
-    Block { group: 32, span: Span { count: 20, first: 4000, start: 247, width: Width::Two } },
-    Block { group: 34, span: Span { count: 6, first: 5000, start: 267, width: Width::Two } },
-    Block { group: 35, span: Span { count: 28, first: 7000, start: 273, width: Width::Four } },
-    Block { group: 40, span: Span { count: 10, first: 7500, start: 301, width: Width::Four } },
-    Block { group: 42, span: Span { count: 6, first: 8000, start: 311, width: Width::Four } },
-    Block { group: 43, span: Span { count: 96, first: 9000, start: 317, width: Width::Four } },
-];
+use ecam_messages::setting::{CHOICES as FIRST_CHOICE, END};
 
-/// Number of blocks.
-pub const BLOCK_COUNT: usize = 12;
+/// Settings of the machine and learned values.
+const SETTINGS: Block = Block { group: 0, span: Span { count: 62, first: 0, start: 0, width: Width::Two } };
+/// Identity of the machine, which no program changes.
+pub const IDENTITY: Block = SETTINGS.then(500, 9, Width::Four);
+/// Values without a use.
+const SPARE: Block = IDENTITY.then(800, 2, Width::Four);
+/// Counters of water, grounds and care.
+const CARE: Block = SPARE.then(1_000, 15, Width::Four);
+/// Counters of the drinks.
+const DRINKS: Block = CARE.then(2_000, 90, Width::Two);
+/// Pulses of the drinks.
+const PULSES: Block = DRINKS.then(3_000, 69, Width::Four);
+/// Counters of the kinds of drinks.
+const KINDS: Block = PULSES.then(4_000, 20, Width::Two);
+/// Further counters.
+const OTHERS: Block = KINDS.then(5_000, 6, Width::Two);
+/// Values since the last care.
+const SINCE: Block = OTHERS.then(7_000, 28, Width::Four);
+/// Further values since the last care.
+const LATER: Block = SINCE.then(7_500, 10, Width::Four);
+/// Use of the machine: energy, coffee, time, starts, rinse water, cold brews.
+const USE: Block = LATER.then(8_000, 6, Width::Four);
+/// Choices, recipes, profiles and beans of the user.
+const CHOICES: Block = USE.then(FIRST_CHOICE, END.strict_sub(FIRST_CHOICE), Width::Four);
+
+/// All blocks. Their order, numbers and widths are the format of the EEPROM: a
+/// new block goes to the end.
+pub const BLOCKS: [Block; 12] =
+    [SETTINGS, IDENTITY, SPARE, CARE, DRINKS, PULSES, KINDS, OTHERS, SINCE, LATER, USE, CHOICES];
 
 /// Number of parameters in all blocks.
-pub const COUNT: usize = 413;
-
-/// First and last identifier, default, minimum and maximum. All other
-/// parameters are 0 by default and have no limits.
-pub const LIMITS: [[u16; 5]; 37] = [
-    [2, 2, 64, 0, 255],
-    [3, 3, 1, 0, 255],
-    [4, 4, 0, 0, 255],
-    [5, 5, 3, 0, 3],
-    [6, 7, 0, 0, 0],
-    [8, 8, 0, 0, 860],
-    [9, 11, 0, 0, 0],
-    [12, 12, 14, 0, 14],
-    [13, 13, 0, 0, 505],
-    [14, 14, 0, 0, 36808],
-    [15, 15, 0, 0, 505],
-    [16, 16, 1, 0, 2],
-    [17, 17, 0, 0, 3],
-    [18, 18, 29, 0, 255],
-    [19, 19, 4806, 4656, 19824],
-    [20, 21, 0, 0, 255],
-    [23, 23, 0, 0, 0],
-    [24, 24, 0, 0, 255],
-    [25, 25, 0, 0, 0],
-    [26, 26, 1, 0, 1],
-    [27, 27, 0, 0, 255],
-    [28, 28, 0, 0, 0],
-    [34, 41, 0, 0, 0],
-    [42, 42, 14, 0, 57],
-    [43, 45, 17, 0, 57],
-    [46, 49, 0, 0, 0],
-    [50, 51, 44, 10, 90],
-    [52, 53, 62, 0, 255],
-    [54, 55, 10500, 0, 14000],
-    [57, 57, 0, 0, 4040],
-    [59, 59, 180, 1, 510],
-    [60, 60, 0, 0, 255],
-    [61, 61, 0, 0, 0],
-    [505, 505, 0, 0, u16::MAX],
-    [506, 506, 0, 0, 1],
-    [507, 507, 1, 1, 1],
-    [508, 508, 0, 0, 1],
-];
+pub const COUNT: usize = CHOICES.span.start.strict_add(CHOICES.span.count).saturating_cast();
 
 /// Number of groups of all blocks.
-pub const GROUPS: usize = 59;
+pub const GROUPS: usize = CHOICES.end().saturating_cast();
 
 /// Number of the groups that each EEPROM has. The others came later, and have
 /// their defaults until they get a page.
-pub const FIRST_GROUPS: usize = 42;
+pub const FIRST_GROUPS: usize = USE.group.saturating_cast();
 
 /// Block of parameters.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -78,6 +49,23 @@ pub struct Block {
     pub group: u8,
     /// Its parameters.
     pub span:  Span,
+}
+
+impl Block {
+    /// Get the number of the group behind it.
+    const fn end(self) -> u8 {
+        // strict: only the constants above use it.
+        // nonzero: a page has room for values.
+        self.group.strict_add(self.span.count.div_ceil(self.span.width.share()).saturating_cast())
+    }
+
+    /// Get the next block, which has `count` parameters from the identifier
+    /// `first` on.
+    const fn then(self, first: u16, count: u16, width: Width) -> Self {
+        // strict: only the constants above use it.
+        let start = self.span.start.strict_add(self.span.count);
+        Self { group: self.end(), span: Span { count, first, start, width } }
+    }
 }
 
 /// Parameters in a row.

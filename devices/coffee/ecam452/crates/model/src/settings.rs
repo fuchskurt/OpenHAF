@@ -8,14 +8,14 @@ const LOWEST: u16 = 345;
 const HIGHEST: u16 = 491;
 /// Least tolerance of the empty stroke.
 const LEAST_TOLERANCE: u8 = 3;
-/// Most tolerance of the empty stroke.
-const MOST_TOLERANCE: u8 = 14;
 /// Most strokes of the mean.
 const STROKES: u8 = 8;
 /// Most values of the mean of the tank.
 const TANKS: u8 = 4;
-/// Least and most learned content of the tank between both levels.
-const TANK: (u16, u16) = (560, 860);
+/// Least learned content of the tank between both levels.
+const LEAST_TANK: u16 = 560;
+/// Most learned content of the tank between both levels.
+const MOST_TANK: u16 = 860;
 
 /// Water in counts of the scale until the descaling, for each hardness.
 pub const SCALE_LIVES: [u32; 4] = [5_000_000, 2_600_000, 1_400_000, 800_000];
@@ -81,6 +81,15 @@ pub struct Strokes {
 }
 
 impl Strokes {
+    /// Farthest position in which the switch reports the pressure of an empty
+    /// unit.
+    pub const FARTHEST: u16 = HIGHEST.strict_add(Self::MOST_TOLERANCE.saturating_cast());
+    /// Largest value of the parameter 0x0E.
+    pub const MOST_AVERAGE: u16 =
+        Contents { count: STROKES, sum: Self::FARTHEST.strict_mul(STROKES.saturating_cast()) }.parameter();
+    /// Most tolerance of the empty stroke.
+    pub const MOST_TOLERANCE: u8 = 14;
+
     /// Learn a `position` without coffee. The stroke follows larger positions
     /// only.
     #[inline]
@@ -128,6 +137,10 @@ pub struct Contents {
 }
 
 impl Contents {
+    /// Least contents that are learned.
+    pub const LEAST: Self = Self { count: 1, sum: LEAST_TANK };
+    /// Most contents that are learned.
+    pub const MOST: Self = Self { count: TANKS, sum: MOST_TANK.strict_mul(TANKS.saturating_cast()) };
     /// Water below the low level that the learned content includes.
     pub const RESERVE: Millilitres = Millilitres::new(160);
 
@@ -143,8 +156,7 @@ impl Contents {
     #[inline]
     #[must_use = "the contents are only computed"]
     pub fn learned(self, used: Millilitres) -> Self {
-        let (least, most) = TANK;
-        let value = used.get().clamp(least, most);
+        let value = used.get().clamp(LEAST_TANK, MOST_TANK);
         let (count, before) = if self.count < TANKS {
             (self.count.saturating_add(1), self.sum)
         } else {
@@ -161,7 +173,7 @@ impl Contents {
     /// Get the value of the parameter.
     #[inline]
     #[must_use = "the value is only computed"]
-    pub fn parameter(self) -> u16 { u16::from(self.count).wrapping_shl(12) | self.sum & 0x0FFF }
+    pub const fn parameter(self) -> u16 { self.count.saturating_cast::<u16>().wrapping_shl(12) | self.sum & 0x0FFF }
 }
 
 impl Default for Contents {
@@ -259,7 +271,7 @@ impl Default for Settings {
 /// Get the tolerance of a unit with the first empty `stroke`. Both together do
 /// not pass the highest stroke by more than the least tolerance.
 fn tolerance(stroke: u16) -> u8 {
-    HIGHEST.saturating_sub(stroke).clamp(LEAST_TOLERANCE.into(), MOST_TOLERANCE.into()).saturating_cast()
+    HIGHEST.saturating_sub(stroke).clamp(LEAST_TOLERANCE.into(), Strokes::MOST_TOLERANCE.into()).saturating_cast()
 }
 
 #[cfg(test)]

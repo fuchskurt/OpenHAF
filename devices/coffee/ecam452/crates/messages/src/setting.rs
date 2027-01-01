@@ -68,6 +68,9 @@ const DIMS: [u8; 7] = [10, 15, 20, 30, 40, 60, 80];
 pub struct Level<const MOST: u8>(u8);
 
 impl<const MOST: u8> Level<MOST> {
+    /// Largest number.
+    pub const LAST: u8 = MOST;
+
     /// Get the number.
     #[inline]
     #[must_use = "the number is only read"]

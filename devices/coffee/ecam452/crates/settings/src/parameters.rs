@@ -5,13 +5,13 @@
 use crate::{
     groups::Groups,
     id::Id,
-    table::{BLOCKS, Block, COUNT, LIMITS, Span, Width, group},
+    limits::{FILTERED, Limits, NEW, RINSING, SAVING, SAVING_VARIANT},
+    table::{BLOCKS, Block, COUNT, IDENTITY, Span, Width, group},
 };
 use core::{
     fmt::{Debug, Formatter, Result as Written},
     iter::once,
     mem,
-    ops::RangeInclusive,
 };
 use ecam_messages::{
     book::{self, Entry, Full},
@@ -24,18 +24,8 @@ use ecam_model::{
     units::Milligrams,
 };
 
-/// Bit of [`Id::FLAGS`]: save energy.
-const SAVING: u32 = 0x10;
-/// Bit of [`Id::FLAGS`] that a reset keeps: the machine has a water filter.
-const FILTERED: u32 = 0x80;
-/// Bit of [`Id::VARIANT`]: save energy by default.
-const SAVING_VARIANT: u32 = 0x40;
-/// Bit of [`Id::START`]: the machine has never been filled.
-const NEW: u32 = 1;
 /// Bit of [`Id::FILLED`]: the next rinse is the first one after filling.
 const UNRINSED: u32 = 1;
-/// Value of [`Id::START_RINSE`]: switching on rinses with water.
-const RINSING: u32 = 1;
 /// Flag of [`Id::INTERRUPTED`]: a descaling has not been finished.
 const UNFINISHED: u32 = 1;
 
@@ -47,18 +37,12 @@ const MOST_PERCENT: u32 = 255;
 const PORTION: u32 = 59;
 /// Water in counts of the filter until it is used up.
 const FILTER_LIFE: u32 = 100_000;
-
-/// Tolerance of the brew unit without a learned empty stroke.
-const TOLERANCE: u8 = 14;
 /// Place of the number of strokes in [`Id::STROKE_AVERAGE`].
 const STROKES: u16 = 0x1000;
 
 /// Bit of [`Id::HARDNESS_HISTORY`]: the hardness once differed from its
 /// default.
 const HARDENED: u32 = 0x10;
-
-/// Default of each part of the identity, "0000".
-const NAMELESS: u32 = u32::from_be_bytes(*b"0000");
 
 /// What the EEPROM contained.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -77,14 +61,6 @@ pub enum Condition {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[expect(clippy::exhaustive_structs, reason = "there is nothing more to say")]
 pub struct Refused;
-
-/// Limits of a parameter.
-struct Limits {
-    /// Default.
-    default: u32,
-    /// Valid values.
-    valid:   RangeInclusive<u32>,
-}
 
 /// Table of all parameters.
 #[derive(Clone, PartialEq, Eq)]
@@ -219,7 +195,7 @@ impl Parameters {
         }
         let limit = usize::try_from(self.get(Id::HARDNESS)).ok().and_then(|hardness| SCALE_LIVES.get(hardness));
         let hardness = self.get(Id::HARDNESS);
-        let is_default = hardness == limits(Id::HARDNESS, Width::Two).default;
+        let is_default = hardness == Limits::of(Id::HARDNESS, Width::Two).default;
         let past = (self.get(Id::HARDNESS_HISTORY) & HARDENED) | hardness | if is_default { 0 } else { HARDENED };
         for (id, value) in [
             (Id::HARDNESS_HISTORY, past),
@@ -244,7 +220,7 @@ impl Parameters {
     fn fill(&mut self, span: Span, values: impl Iterator<Item = u32>) {
         let places = self.values.iter_mut().skip(span.start.into()).take(span.count.into());
         for ((into, value), id) in places.zip(values).zip(span.first..) {
-            let limits = limits(Id::new(id), span.width);
+            let limits = Limits::of(Id::new(id), span.width);
             *into = if limits.valid.contains(&value) { value } else { limits.default };
         }
     }
@@ -290,10 +266,10 @@ impl Parameters {
     #[must_use = "the state is only read"]
     pub fn is_faulty(&self) -> bool { self.is_faulty || self.condition != Condition::Complete }
 
-    /// Set learned `values`, limited to what the original accepts.
+    /// Set learned `values`, limited to what is valid.
     fn keep(&mut self, values: impl Iterator<Item = (Id, u16)>) {
         for (id, value) in values {
-            let (least, most) = limits(id, Width::Two).valid.into_inner();
+            let (least, most) = Limits::of(id, Width::Two).valid.into_inner();
             self.put(id, u32::from(value).max(least).min(most));
         }
     }
@@ -326,7 +302,8 @@ impl Parameters {
 
     /// Set the learned empty strokes, 0 to learn them again.
     fn keep_strokes(&mut self, strokes: Option<Strokes>) -> Result<(), Refused> {
-        let zero = Strokes { count: 0, first: 0, sum: 0, tolerance: TOLERANCE, top: 0 };
+        let zero =
+            Strokes { count: 0, first: 0, sum: 0, tolerance: Strokes::MOST_TOLERANCE, top: 0 };
         let Strokes { count, first, sum, tolerance, top } = strokes.unwrap_or(zero);
         let average = u16::from(count).saturating_mul(STROKES) | sum & 0x0FFF;
         let parts = [
@@ -335,7 +312,7 @@ impl Parameters {
             (Id::STROKE_AVERAGE, average),
             (Id::TOLERANCE, tolerance.into()),
         ];
-        if parts.into_iter().any(|(id, value)| !limits(id, Width::Two).valid.contains(&value.into())) {
+        if parts.into_iter().any(|(id, value)| !Limits::of(id, Width::Two).valid.contains(&value.into())) {
             return Err(Refused);
         }
         self.keep(parts.into_iter());
@@ -387,7 +364,7 @@ impl Parameters {
         let flags = self.get(Id::FLAGS);
         for id in [Id::HARDNESS, Id::COFFEE_TEMPERATURE, Id::AUTO_OFF, Id::RADIO, Id::FLAGS] {
             if let Some((block, _)) = place(id) {
-                self.put(id, limits(id, block.span.width).default);
+                self.put(id, Limits::of(id, block.span.width).default);
             }
         }
         for number in CHOICES..END {
@@ -409,7 +386,7 @@ impl Parameters {
     #[inline]
     pub fn set(&mut self, id: Id, value: u32) -> Result<(), Refused> {
         let (block, _) = place(id).ok_or(Refused)?;
-        if !limits(id, block.span.width).valid.contains(&value) {
+        if !Limits::of(id, block.span.width).valid.contains(&value) {
             return Err(Refused);
         }
         self.put(id, value);
@@ -509,7 +486,7 @@ impl Default for Parameters {
             values:    [0; COUNT],
         };
         for block in &BLOCKS {
-            let defaults = (block.span.first..).map(|id| limits(Id::new(id), block.span.width).default);
+            let defaults = (block.span.first..).map(|id| Limits::of(Id::new(id), block.span.width).default);
             parameters.fill(block.span, defaults);
         }
         parameters.derive();
@@ -525,26 +502,10 @@ impl Default for Parameters {
 fn changeable(number: u16) -> Result<(Id, Limits), Refused> {
     let id = Id::new(number);
     let (block, _) = place(id).ok_or(Refused)?;
-    if id.is_magic() || Id::IDENTITY.contains(&id) {
+    if id.is_magic() || *block == IDENTITY {
         return Err(Refused);
     }
-    Ok((id, limits(id, block.span.width)))
-}
-
-/// Get the limits of `id` in a block of `width`.
-fn limits(id: Id, width: Width) -> Limits {
-    if Id::IDENTITY.contains(&id) {
-        return Limits { default: NAMELESS, valid: 0..=u32::MAX };
-    }
-    let row = LIMITS.into_iter().find(|&[first, last, ..]| (first..=last).contains(&id.get()));
-    if let Some([_, _, default, least, most]) = row {
-        return Limits { default: default.into(), valid: least.into()..=most.into() };
-    }
-    let most = match width {
-        Width::Four => u32::MAX,
-        Width::Two => u16::MAX.into(),
-    };
-    Limits { default: 0, valid: 0..=most }
+    Ok((id, Limits::of(id, block.span.width)))
 }
 
 /// Get `part` in percent of `whole`, at most what a parameter of 16 bits takes.

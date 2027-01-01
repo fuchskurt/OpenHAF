@@ -10,6 +10,7 @@
 pub mod groups;
 pub mod id;
 pub mod image;
+mod limits;
 pub mod page;
 pub mod parameters;
 mod table;

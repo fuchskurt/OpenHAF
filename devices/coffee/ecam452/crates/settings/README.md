@@ -4,7 +4,9 @@ Access to the parameters in the EEPROM of the machine.
 
 - `image`: reads all pages and finds the newest values
 - `page`: format of a page, and the places of the current ones
-- `parameters`: table of all parameters with their limits, the settings of the firmware and the changes by the program
+- `parameters`: values of all parameters, the settings of the firmware and the changes by the program
+- `limits`: defaults and valid values by the meaning of a parameter
+- `table`: places of the parameters in the groups
 - `writer`: writes changed groups
 - `id`: numbers of the parameters
 - `groups`: sets of groups, for the writer and for both clients
