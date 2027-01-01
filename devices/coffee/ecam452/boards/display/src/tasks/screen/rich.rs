@@ -26,9 +26,6 @@ const ALL: Window = Window { from: [0; 2], size: [WIDTH, HEIGHT] };
 /// then comes with the second picture of the display.
 const HOLD: Duration = Duration::from_millis(25);
 
-/// Time after which the display gets slower.
-const SETTLING: Duration = Duration::from_secs(1);
-
 /// Time until the next look at a page that has not changed.
 const STILL: Duration = Duration::from_millis(10);
 
@@ -46,31 +43,13 @@ pub struct Stage {
     painter:   Painter,
     /// Display.
     panel:     Panel,
-    /// Rate that was asked for last. One that the display does not get is not
-    /// tried again.
-    rate:      Rate,
     /// Time of the last picture.
     shown:     Instant,
-    /// Last time at which the display had the rate that was wanted.
-    wanted:    Instant,
 }
 
 impl Stage {
     /// Least time between two pages. The display itself sets the pace.
     pub const PAUSE: Duration = Duration::from_millis(1);
-
-    /// Give the display the `wanted` rate. It gets slower only after a moment,
-    /// as the setting comes back from the power board after the touch.
-    fn follow_rate(&mut self, wanted: Rate) {
-        if wanted == self.rate {
-            self.wanted = Instant::now();
-        } else if wanted == Rate::Fast || self.wanted.elapsed() >= SETTLING {
-            self.rate = wanted;
-            self.panel.change(wanted);
-        } else {
-            // The setting can still come.
-        }
-    }
 
     /// Take the `time` of a picture. Only a film has a pace.
     fn judge(&mut self, is_moving: bool, time: Duration, wires: &Wires) {
@@ -107,11 +86,7 @@ impl Stage {
             self.has_album = album.is_some();
             boxes.add(ALL);
         }
-        let (is_moving, is_quick) = {
-            let client = wires.client.borrow();
-            (screen.is_moving(now(), &client), screen.is_quick(&client))
-        };
-        self.follow_rate(if is_quick { Rate::Fast } else { Rate::Slow });
+        let is_moving = screen.is_moving(now(), &wires.client.borrow());
         if boxes.iter().next().is_none() {
             drop(lock);
             Timer::after(STILL).await;
@@ -150,17 +125,8 @@ impl Stage {
             let _is_whole = painter.draw(half, scene, &missing, shelf.album(), &AtomicBool::new(false)).await;
             shelf.album().is_some()
         };
-        let panel = Panel::start(registers, lines, half).await;
-        Self {
-            half,
-            has_album,
-            missing,
-            pace: Pace::new(),
-            painter,
-            panel,
-            rate: Rate::Slow,
-            shown: Instant::now(),
-            wanted: Instant::now(),
-        }
+        let mut panel = Panel::start(registers, lines, half).await;
+        panel.change(Rate::Fast);
+        Self { half, has_album, missing, pace: Pace::new(), painter, panel, shown: Instant::now() }
     }
 }

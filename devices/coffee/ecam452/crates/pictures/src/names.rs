@@ -47,7 +47,7 @@ pub const DRINKS: [&str; 41] = [
 ];
 
 /// Parts of the films, with the film in front if another one has such a part.
-pub const FILMS: [&str; 276] = [
+pub const FILMS: [&str; 277] = [
     "esp_empty",
     "esp_s0",
     "esp_s1",
@@ -313,6 +313,7 @@ pub const FILMS: [&str; 276] = [
     "togo_m5",
     "togo_m6",
     "togo_m7",
+    "dew",
     "b_shell",
     "b_spindle",
     "b_arm",
@@ -367,7 +368,7 @@ pub const KEYS: [&str; 21] = [
 ];
 
 /// Small symbols as masks. From `light` to `other` they are those of the tiles.
-pub const SIGNS: [&str; 44] = [
+pub const SIGNS: [&str; 46] = [
     "back",
     "menu",
     "overview",
@@ -402,6 +403,8 @@ pub const SIGNS: [&str; 44] = [
     "erase",
     "speaker",
     "star-small",
+    "jug-small",
+    "spout-small",
     "module",
     "board",
     "display",

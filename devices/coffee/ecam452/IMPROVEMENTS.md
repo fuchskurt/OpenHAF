@@ -30,7 +30,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Coffee on ice to go | 200 ml of water for one dose                          | 150 ml                                                         |
 | Beans run out       | A cup of brown water                                  | Asks for beans                                                 |
 | Coffee after milk   | First water from a boiler of about 130 °C             | The boiler is cooled first                                     |
-| Tank or drawer out  | Ends a coffee while it grinds                         | The coffee goes on when both are back                          |
+| Tank or drawer out  | Ends a coffee while it grinds                         | Coffee, hot water and milk go on when both are back            |
 | Used coffee         | The brew unit opens 3 s after the last water          | After 5 s, so that the grounds are drier                       |
 | Hot water           | 250 ml in about 95 s                                  | About 81 s                                                     |
 | Long coffee, rinse  | The pump works half of the time                       | 80 % of the time, 120 ml flow 14 to 24 s sooner                |
@@ -38,11 +38,11 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | **Operation**       |                                                       |                                                                |
 | Display             | Pictures of the maker                                 | Films of 21 drinks with the measured level, the others fill a picture |
 | Drink keys          | Each key has its drinks                               | The same, and a second press shows all 50                      |
-| Gestures            | —                                                     | Back, home and quick settings from the edges, a long touch for a favourite |
+| Gestures            | —                                                     | Back, home, view and quick settings from the edges, a long touch for a favourite |
 | Beans               | —                                                     | Four beans with roast, test espresso and advice for the dial   |
 | Help with the care  | —                                                     | A film of each hand movement                                   |
 | Brew unit that moves | —                                                    | An open view of it that follows its measured position          |
-| Display in standby  | —                                                     | Time and up to six tiles of Home Assistant, dark after 30 s to 30 min |
+| Display in standby  | —                                                     | Time and up to 18 tiles of Home Assistant, dark after 15 s to 5 min   |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
 | Care                | —                                                     | Rings show limescale, filter, grounds and water before they are due |
 | Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |

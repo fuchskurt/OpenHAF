@@ -46,6 +46,7 @@ values.
 | A block in the first water of a coffee asks for a repair of the water circuit | Coffee that closes after the first millilitres is too fine |
 | Beans that run out during the grinding give a cup of brown water | Less than half of the dose asks for beans, once for each coffee |
 | A tank or drawer that is taken out during the grinding ends the coffee | The grinder makes the rest of the dose |
+| Hot water and milk end when the tank or the drawer is taken out | The rest follows when both are back. Milk gets new steam for it, and less than 2.5 s of it are left out |
 | Ground coffee in a drink that begins with its water is thrown away | The coffee comes first |
 | A brew unit that is longer than the last one is never accepted | After a repair or a cleaning with the tank out the empty stroke is learned anew |
 | After the repair of a missing brew unit the machine starts without a look at it | The next start measures it before anything is ground |

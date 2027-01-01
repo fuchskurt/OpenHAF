@@ -67,13 +67,20 @@ impl Target {
     }
 }
 
-/// Get what has ended with the `news`, and whether it has worked.
-pub fn ended(news: &News) -> Option<(Target, bool)> {
-    Target::ALL.into_iter().find_map(|own| match own.item(news).stage {
+/// Get what has ended between the news `before` and the present `news`, and
+/// whether it has worked. An end is told on while another update runs.
+pub fn ended(before: &News, news: &News) -> Option<(Target, bool)> {
+    let new = Target::ALL.into_iter().filter(|own| own.item(before).stage != own.item(news).stage);
+    new.into_iter().find_map(|own| match own.item(news).stage {
         Stage::Done => Some((own, true)),
         Stage::Failed => Some((own, false)),
         Stage::Announced | Stage::None | Stage::Running(_) | Stage::Waiting => None,
     })
+}
+
+/// Whether the `news` still tell the end of an update.
+pub const fn is_told(target: Target, news: &News) -> bool {
+    matches!(target.item(news).stage, Stage::Done | Stage::Failed)
 }
 
 /// Draw the page of an update that runs or has ended. Returns whether there is

@@ -24,7 +24,7 @@ use crate::{
         fill::Fill,
         filter::{self, Filter},
         flush::{Flush, Position, Purpose},
-        milk::{Milk, falling},
+        milk::{Milk, SHORTEST, falling},
         repair::{Repair, Trouble},
         water::Pour,
     },
@@ -652,7 +652,8 @@ impl Running {
             | Step::Water(Pour::Extra | Pour::Pump) => self.poured.water = water.saturating_add(pumped),
             Step::Milk(Milk::Fade | Milk::Froth | Milk::Tail) => {
                 if let Some(Steam { raised: _, served: Some(since), since: _ }) = self.steam {
-                    self.poured.milk = now.since(since).wrapping_div(100).saturating_cast();
+                    let milk: u16 = now.since(since).wrapping_div(100).saturating_cast();
+                    self.poured.milk = self.context.served.saturating_add(milk);
                 }
             },
             Step::Cleaning(_)
@@ -668,13 +669,6 @@ impl Running {
             | Step::Repair(_)
             | Step::Water(_) => {},
         }
-    }
-
-    /// End the program with a pause of `time` ms and closed valves.
-    fn cut(&mut self, now: Millis, time: u32, memory: &mut Memory) {
-        self.end_with(After::Finish);
-        self.milling = None;
-        self.enter(now, Step::End(End::Rest(time, Then::Done)), memory);
     }
 
     /// Get the demand at `now`.
@@ -1012,6 +1006,11 @@ impl Running {
     /// milk or by the user.
     const fn has_grounds(&self) -> bool { self.is_milled || self.context.beverage.recipe.dose.is_none() }
 
+    /// Whether enough milk is left for new steam.
+    const fn has_milk_left(&self) -> bool {
+        self.context.beverage.recipe.milk.saturating_sub(self.poured.milk) >= SHORTEST
+    }
+
     /// Stop all jobs until [`Self::go_on`]. The boiler of a coffee or a rinse
     /// stays warm.
     fn hold(&mut self, now: Millis) {
@@ -1035,7 +1034,7 @@ impl Running {
 
     /// Pause or end the step while the tank or the grounds container is
     /// missing.
-    fn interrupt(&mut self, moment: &Moment<'_>, memory: &mut Memory) -> Option<Exit> {
+    pub fn interrupt(&mut self, moment: &Moment<'_>, memory: &mut Memory) -> Option<Exit> {
         let now = moment.now;
         if self.is_paused() {
             return None;
@@ -1059,11 +1058,16 @@ impl Running {
                 self.enter(now, Step::Fill(Fill::Ask), memory);
                 return None;
             },
-            // Nothing has flowed yet, and the coffee is being ground.
-            Step::Milk(Milk::Warm) if self.milling.is_some() => {},
+            Step::Milk(Milk::Warm) => {},
+            Step::Milk(Milk::Fade | Milk::Flash | Milk::Froth | Milk::Purge | Milk::Tail) if self.has_milk_left() => {
+                // New steam makes the rest of the milk.
+                self.context.served = self.poured.milk;
+                self.is_exhausted = false;
+                self.steam = None;
+                self.enter(now, Step::Milk(Milk::Warm), memory);
+            },
             // Only the coffee is missing.
-            Step::Milk(Milk::Cool | Milk::Drain) => self.enter(now, Step::End(End::Rest(UNVENTED, Then::Done)), memory),
-            Step::Milk(_) => self.cut(now, UNVENTED, memory),
+            Step::Milk(_) => self.enter(now, Step::End(End::Rest(UNVENTED, Then::Done)), memory),
             Step::Repair(Repair::Prime) => {
                 self.enter(now, Step::Repair(Repair::Ask), memory);
                 return None;
@@ -1071,12 +1075,20 @@ impl Running {
             Step::Water(Pour::Rest) => {
                 self.enter(now, Step::End(End::Rest(REFITTED, Then::Done)), memory);
             },
-            Step::Water(_) => self.cut(now, REFITTED, memory),
+            // Nothing has flowed into the cup yet, so all of it follows.
+            Step::Water(Pour::Cool(_) | Pour::Delay(_) | Pour::Settle | Pour::Warm) => {
+                self.enter(now, Step::Water(Pour::Warm), memory);
+            },
+            Step::Water(Pour::Pump) if self.context.pumped == Millilitres::ZERO => {
+                self.enter(now, Step::Water(Pour::Warm), memory);
+            },
+            Step::Water(Pour::Drip) => self.enter(now, Step::End(End::Rest(REFITTED, Then::Done)), memory),
             Step::End(_) if is_water => self.enter(now, Step::End(End::Rest(REFITTED, Then::Done)), memory),
             Step::Flush(flush) if flush.is_parting() => {
                 let step = Position::Return;
                 self.enter(now, Step::Flush(Flush { step, ..flush }), memory);
             },
+            // The rest follows.
             Step::Coffee(_)
             | Step::Empty(_)
             | Step::End(_)
@@ -1084,7 +1096,8 @@ impl Running {
             | Step::Filter(_)
             | Step::Flush(_)
             | Step::Refill(_)
-            | Step::Repair(_) => {},
+            | Step::Repair(_)
+            | Step::Water(Pour::Extra | Pour::Pump) => {},
         }
         self.hold(now);
         None
@@ -1296,7 +1309,8 @@ impl Running {
             Step::Flush(step) => step.percent(context),
             Step::Milk(_) => {
                 let served = self.steam.and_then(|steam| steam.served).map_or(0, |since| now.since(since));
-                served.checked_div(recipe.milk.into()).unwrap_or(0).min(100).saturating_cast()
+                let all = u32::from(context.served).saturating_mul(100).saturating_add(served);
+                all.checked_div(recipe.milk.into()).unwrap_or(0).min(100).saturating_cast()
             },
             Step::Water(step) => step.percent(recipe.water, context.pumped),
             Step::Filter(Filter::Wash) => {
@@ -1547,6 +1561,7 @@ impl Running {
         self.is_skipping = false;
         self.is_stopped = false;
         self.steam = None;
+        self.context.served = 0;
     }
 
     /// Get what the water of a repair counts as after this program.

@@ -2,8 +2,9 @@
 
 use crate::text::Text;
 
-/// Number of tiles.
-pub const COUNT: u8 = 6;
+/// Number of tiles. A radio module with fewer places leaves the last ones
+/// empty.
+pub const COUNT: u8 = 18;
 
 /// Bit of a tile that is on.
 const ON: u8 = 1;
@@ -175,7 +176,8 @@ mod tests {
         }
         let newer = Tile::read(&[0, 2, 99, 0, 0, 0]);
         assert_eq!(newer.map(|own| (own.symbol, own.is_old)), Some((Symbol::Other, true)), "an unknown symbol");
-        assert_eq!(Place::new(6), None, "six places");
+        assert_eq!(Place::new(17).map(Place::get), Some(17), "the last place");
+        assert_eq!(Place::new(18), None, "three pages with six places");
     }
 
     #[test]

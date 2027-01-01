@@ -7,6 +7,7 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use ecam_display::exchange::Block;
+use ecam_pictures::sector::Content;
 #[cfg(feature = "surface")]
 use ecam_pictures::{canvas::Dot, layer::Window};
 use ecam_screen::{
@@ -74,10 +75,12 @@ pub struct Blocks {
 /// Buffers of the DMA, without a cache.
 pub struct Buffers {
     /// Blocks of an exchange.
-    pub blocks: Blocks,
+    pub blocks:  Blocks,
+    /// Sector that is written into the external flash.
+    pub content: Content,
     /// Tables of a tone.
     #[cfg(feature = "surface")]
-    pub tones:  Tones,
+    pub tones:   Tones,
 }
 
 /// Memories of the DMA.

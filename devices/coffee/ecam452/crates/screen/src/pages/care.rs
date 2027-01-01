@@ -139,7 +139,7 @@ fn heading(name: Words, has_film: bool, scene: &mut Scene) -> u16 {
     }
     // The title has two lines beside the film.
     head("", scene);
-    let area = Area::ALL.without(62).left(160).lines(10, 76);
+    let area = Area::ALL.without(20).left(200).lines(14, 76);
     scene.paragraph(area, Style::new(Type::Title), Flow::Top, name.tell(scene.language())).saturating_add(8)
 }
 
@@ -166,7 +166,12 @@ const fn icon(alarm: Alarm) -> Option<Icon> {
         Alarm::MilkDirty => Some(Icon::Milk),
         Alarm::Module => Some(Icon::Module),
         Alarm::TankMissing | Alarm::WaterCircuit | Alarm::WaterLow => Some(Icon::Water),
-        Alarm::BoilerSensor | Alarm::GroundsFull | Alarm::Service | Alarm::Storage | Alarm::Usual => None,
+        Alarm::BoilerSensor
+        | Alarm::DrawerMissing
+        | Alarm::GroundsFull
+        | Alarm::Service
+        | Alarm::Storage
+        | Alarm::Usual => None,
     }
 }
 

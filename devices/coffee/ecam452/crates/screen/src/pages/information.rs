@@ -124,7 +124,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         }
     }
     scene.move_by([0; 2]);
-    drinks::dots(View::ALL.len().saturating_cast(), middle.saturating_cast(), Colour::AMBER, scene);
+    drinks::dots(drinks::FOOT, [View::ALL.len().saturating_cast(), middle.saturating_cast()], Colour::AMBER, scene);
 }
 
 /// Get the share of 1000 that the rings have of their whole value: they fill

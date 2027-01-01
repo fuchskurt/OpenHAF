@@ -96,10 +96,7 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | Long pauses      | 458 × 496          | 48.4 Hz            | × 150, / 22 = 13.64 MHz, 60.03 Hz        |
 
 - The ST7796S wants at least 66 ns for a clock, which are 15.1 MHz, and 30 ns for each level.
-- Each start has 11 MHz. 60 Hz come only when the setting has come from the power board.
-- **Change by the user:** the display goes to 60 Hz and asks whether the picture is good. Only a touch of this key within 15 s stores the
-  setting. Without it, and after each reset, it has 11 MHz again, 1 s after the setting has gone. So a display that cannot show 60 Hz
-  comes back by itself.
+- Each start and the firmware have 11 MHz. The surface goes to 60 Hz after its first picture.
 - For a change the LTDC is off, then PLL3. Both waits have a limit of 1 ms, and a failed one leads to 11 MHz.
 
 ## Memory
@@ -109,7 +106,7 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | `08008000` to `0801FFEF` | 98288   | Starter with the packed firmware        | Not used                                    | Instructions          |
 | `24000000`               | 307200  | First picture, 480 x 320 of RGB565      | The same                                    | None                  |
 | `2404B000`               | 307200  | Second picture                          | The same                                    | None                  |
-| `24096000`               | 40960   | Blocks                                  | Blocks, tables of a tone                    | None                  |
+| `24096000`               | 40960   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone          | None                  |
 | `240A0000`               | 65536   | Free                                    | Strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
 | `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | The same                         | None                  |
 | `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
@@ -310,21 +307,22 @@ power board does not begin within 5 s is given up.
 ## Pages
 
 Each page is in German and in English. The keys beside the display choose which drinks are shown. The light of the chosen key is on, and the page
-has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in place is
-dimmed.
+has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is
+on. A drink whose accessory is not in place has a small sign at its corner: a milk container, blue for cold foam, or the water spout. Below a
+large one is what to insert.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
-| Standby         | Standby, first touch          | Date, time, what is due, and up to six [tiles](display-module.md#tiles) of Home Assistant. Without tiles the time is larger. The machine is turned on with its own key |
-| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a key changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
+| Standby         | Standby, first touch          | Date, time, what is due, and up to 18 [tiles](display-module.md#tiles) of Home Assistant on three pages. Dots show the page, and one without tiles is left out. Without tiles the time is larger. A line of light at the upper edge shows from where the quick settings come. The machine is turned on with its own key |
+| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a gesture from below changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, a key with the tea that opens the page of its eight kinds, each with the temperature of its water, star for the favourites, large start. A pencil leads to the page with a slider for each amount. The dose goes along with the coffee in the same ratio, within the strengths 1 to 5. A key keeps a changed recipe. A pot shows the number of its cups with the amount of one |
 | Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount of the liquid that flows with a bar for its share, or the progress of a program for the care, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
-| Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
+| Menu            | Quick settings                | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
-| Settings        | Menu                          | One line for each with its symbol and value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, pictures for a second, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
+| Settings        | Menu                          | One line for each with its symbol and value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
 | Beans           | Menu                          | None and four beans: choose, change name, roast, dial, temperature and strength, [test](#beans), delete after a question. New beans get their name first and are then active |
 | Information     | Menu                          | Six [views](#information) beside each other |
@@ -340,25 +338,30 @@ dimmed.
 - The pages of the running program and of its question come by themselves and hide all others. After a drink its page of drinks comes back.
   The drinks stay at the part where they were left.
 - **Moving a page:** the page follows the finger from 12 points on, goes on with its speed, and comes to rest at a drink, at a part, or anywhere in
-  a list. Behind its end it follows a third of the way and springs back. A touch of a page that moves only stops it. Drinks move to the side,
-  also the views of the information, and settings and notes up and down. A page that the user opens comes from the right in 0.2 s, and the one before from the left. The firmware without pictures goes on
+  a list. Behind its end it follows a third of the way and springs back. A touch of a page that moves only stops it. Drinks, tiles and the views
+  of the information move to the side, settings and notes up and down. A page that the user opens comes from the right in 0.2 s, and the one before from the left. The firmware without pictures goes on
   by whole parts.
 - **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
   within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
-  the quick settings with brightness, tones, profile, settings and the key to switch off. While a program runs or asks there are none, and a
+  the quick settings with brightness, tones, profile, menu and the key to switch off. On the page of the drinks the one from below changes
+  between one large drink and six small ones. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
+  does the same, and one of the title goes back. While a program runs or asks there are none, and a
   slider at the edge comes before them.
+- **Gestures in the standby:** they are the same, and from below the standby comes. A touch of the upper 52 points opens the quick settings,
+  too. They have the brightness of the standby, and the settings in the place of the key to switch off. The menu has no key for that either.
+- **Drink at rest:** the large drink in the middle moves for 60 s after the last touch. A hot one in an open cup steams, water drops run down a
+  cold glass, and a light goes over all others every 6 s.
 - A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
 - **Sliders:** a setting takes the place at which the finger leaves it. In a recipe a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.
 - After 60 s without a touch a menu goes back to the drinks. The question before a program for the care, the films of the information and a test espresso stay for 10
   minutes, as the user works at the machine.
 - Drinks to go have `to go` in their name wherever they are beside others.
-- Leaving the question for 60 pictures in a second ends their trial.
 - Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the key to keep it changes the
   EEPROM. The changes stay on the page until the power board has them.
 - An outcome other than 0 is shown in words for 5 s at most. The next touch only closes it, except for Stop.
 - A new machine shows its first filling by itself, as the power board starts it.
-- In the standby the menu and its pages stay open.
+- In the standby the menu and its pages stay open. After the display was dark the tiles begin with the first page.
 
 ### Information
 

@@ -166,9 +166,8 @@ fn a_cold_brew_leaves_the_boiler_cold() {
 }
 
 #[test]
-fn hot_water_and_steam_end() {
+fn hot_water_and_steam_go_on() {
     for name in ["hot water", "long steam"] {
-        // Afterwards the machine is ready.
         interrupt_named(name, 1);
     }
 }

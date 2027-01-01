@@ -37,19 +37,21 @@ use std::{
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 97] = [
+const TOUR: [(Touch, &str); 95] = [
     (Touch::Key(Key::Hot), "02-hot"),
     (Touch::Swipe([300, 150], [140, 150], 60), "03-hot-moving"),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
-    (Touch::Tap(392, 26), "04-hot-six"),
+    (Touch::Swipe([240, 316], [240, 180], 700), "04-hot-six"),
     (Touch::Swipe([300, 150], [200, 150], 90), "05-hot-six-moving"),
     (Touch::Swipe([300, 150], [200, 150], 700), "06-hot-six-2"),
     (Touch::Key(Key::Hot), "07-all"),
     (Touch::Key(Key::Cold), "08-cold-six"),
     (Touch::Key(Key::ToGo), "09-to-go-six"),
     (Touch::Key(Key::Favourites), "10-favourites-six"),
-    (Touch::Tap(392, 26), "11-favourites"),
+    (Touch::Swipe([240, 316], [240, 180], 700), "11-favourites"),
     (Touch::Key(Key::Cold), "12-cold"),
+    (Touch::Swipe([330, 160], [180, 160], 8_500), "12-cold-drops"),
+    (Touch::Swipe([150, 160], [300, 160], 700), ""),
     (Touch::Key(Key::ToGo), "13-to-go"),
     (Touch::Key(Key::Hot), ""),
     (Touch::Tap(240, 150), "14-recipe-coffee"),
@@ -66,7 +68,7 @@ const TOUR: [(Touch, &str); 97] = [
     (Touch::Tap(20, 20), "17-recipe-edited"),
     (Touch::Tap(120, 280), "18-failure"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(392, 26), ""),
+    (Touch::Swipe([240, 316], [240, 180], 700), ""),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
     (Touch::Swipe([300, 150], [60, 150], 700), "19-hot-six-3"),
     (Touch::Tap(392, 230), "20-recipe-tea"),
@@ -78,10 +80,11 @@ const TOUR: [(Touch, &str); 97] = [
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
     (Touch::Tap(80, 100), "21-recipe-pot"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(392, 26), ""),
+    (Touch::Swipe([240, 316], [240, 180], 700), ""),
     (Touch::Swipe([240, 4], [240, 150], 700), "22-panel"),
     (Touch::Swipe([240, 316], [240, 150], 700), ""),
-    (Touch::Tap(450, 20), "22-menu"),
+    (Touch::Swipe([240, 4], [240, 150], 700), ""),
+    (Touch::Tap(120, 280), "22-menu"),
     (Touch::Tap(80, 100), "23-care"),
     (Touch::Tap(80, 100), "24-ask-rinse"),
     (Touch::Tap(20, 20), ""),
@@ -100,11 +103,6 @@ const TOUR: [(Touch, &str); 97] = [
     (Touch::Tap(240, 80), "31-temperature"),
     (Touch::Tap(20, 20), ""),
     (Touch::Swipe([240, 280], [240, 100], 2_500), "32-settings-end"),
-    (Touch::Tap(240, 78), "33-rate"),
-    (Touch::Tap(440, 200), "34-rate-question"),
-    (Touch::Tap(400, 280), ""),
-    (Touch::Tap(20, 20), ""),
-    (Touch::Swipe([240, 280], [240, 100], 2_500), ""),
     (Touch::Tap(240, 130), "35-tones"),
     (Touch::Tap(120, 280), "36-sounds"),
     (Touch::Tap(20, 20), ""),
@@ -486,7 +484,8 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
     player.show("85-container", waiting)?;
     player.show("90-standby", State { alarms: alarms(&[Alarm::Descale]), function: Function::Standby, ..ready })?;
     for (place, name) in [
-        (Touch::Tap(450, 20), "87-menu-standby"),
+        (Touch::Swipe([240, 4], [240, 150], 750), "86-panel-standby"),
+        (Touch::Tap(360, 280), "87-menu-standby"),
         (Touch::Tap(80, 100), "88-care-due"),
         (Touch::Tap(400, 100), "89-ask-standby"),
     ] {
@@ -550,7 +549,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
         needs_plug: false,
         pictures:   album.map(Album::version),
         program:    Program::Fast,
-        rate:       50,
+        rate:       60,
     });
     let mut screen = Screen::new(now);
     screen.open(album);
@@ -657,7 +656,13 @@ fn draw_hands(player: &mut Player, ready: State) -> Done {
     }
     player.show("", ready)?;
     for (name, x, y) in [("descaler", 400, 100), ("filter", 80, 240), ("circuit", 240, 240)] {
-        for touch in [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(80, 100), Touch::Tap(x, y)] {
+        for touch in [
+            Touch::Key(Key::Hot),
+            Touch::Swipe([240, 4], [240, 150], 700),
+            Touch::Tap(120, 280),
+            Touch::Tap(80, 100),
+            Touch::Tap(x, y),
+        ] {
             player.touch(touch);
         }
         for (number, time) in (1_u8..).zip([700, 2_000, 2_000, 2_500, 2_500]) {
@@ -750,6 +755,19 @@ fn draw_updates(player: &mut Player, ready: State, language: Language) -> Done {
     player.show("99-standby-time", player.state)?;
     send_tiles(player, language);
     player.show("99-standby-tiles", player.state)?;
+    player.touch(Touch::Pull([240, 4], [240, 90]));
+    player.save("99-standby-gesture")?;
+    player.tell(Event::Gone);
+    player.touch(Touch::Key(Key::Hot));
+    player.touch(Touch::Swipe([300, 150], [200, 150], 90));
+    player.save("99-standby-tiles-moving")?;
+    player.run(700);
+    player.save("99-standby-tiles-2")?;
+    player.touch(Touch::Swipe([300, 150], [100, 150], 700));
+    player.show("99-standby-tiles-3", State { alarms: alarms(&[Alarm::Descale]), ..player.state })?;
+    for _ in 0..2_u8 {
+        player.touch(Touch::Swipe([200, 150], [400, 150], 700));
+    }
     player.touch(Touch::Tap(360, 170));
     player.save("99-standby-question")
 }
@@ -764,6 +782,15 @@ fn send_tiles(player: &mut Player, language: Language) {
         (3, 2, 0, 1, "Steckdose Werkstatt", "off", ""),
         (4, 0, 3, 2, "Fenster Bad", "offen", ""),
         (5, 1, 0, 7, "Abend", "Szene", ""),
+        (6, 1, 0, 8, "Rollladen Süd", "offen", ""),
+        (7, 0, 0, 10, "Solarleistung", "2840", "W"),
+        (8, 0, 0, 5, "Luftfeuchte Bad", "61", "%"),
+        (9, 1, 1, 9, "Lüfter", "on", ""),
+        (10, 0, 0, 12, "Flur", "ruhig", ""),
+        (11, 1, 0, 0, "Terrasse", "off", ""),
+        (12, 0, 1, 11, "Zuhause", "da", ""),
+        (13, 2, 0, 3, "Garage", "zu", ""),
+        (14, 0, 0, 13, "Müll", "morgen", ""),
     ];
     let english = [
         (0, 1, 1, 0, "Living room", "on", ""),
@@ -772,6 +799,15 @@ fn send_tiles(player: &mut Player, language: Language) {
         (3, 2, 0, 1, "Workshop socket", "off", ""),
         (4, 0, 3, 2, "Bathroom window", "open", ""),
         (5, 1, 0, 7, "Evening", "Scene", ""),
+        (6, 1, 0, 8, "South blind", "open", ""),
+        (7, 0, 0, 10, "Solar power", "2840", "W"),
+        (8, 0, 0, 5, "Bathroom humidity", "61", "%"),
+        (9, 1, 1, 9, "Fan", "on", ""),
+        (10, 0, 0, 12, "Hall", "clear", ""),
+        (11, 1, 0, 0, "Terrace", "off", ""),
+        (12, 0, 1, 11, "Home", "home", ""),
+        (13, 2, 0, 3, "Garage", "closed", ""),
+        (14, 0, 0, 13, "Waste", "tomorrow", ""),
     ];
     let tiles = if language == Language::German { german } else { english };
     for (place, touch, flags, symbol, name, value, unit) in tiles {

@@ -22,6 +22,7 @@ GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/f
 | `brew.py`                  | Brew unit at work, whose parts the firmware moves                                              |
 | `pg.py`, `pages.py`        | Drafts of the pages                                                                             |
 | `preview.py`               | Sheets and demo film from what the firmware draws                                              |
+| `dew.py`                   | Water drops at a cold glass                                                                     |
 | `finish.py`, `store.py`    | Keys, signs, fonts and tables, and how a part is written                                        |
 
 ## Making them again

@@ -355,6 +355,71 @@ fn hot_water_needs_the_spout() {
 }
 
 #[test]
+fn a_drink_that_begins_without_the_tank_is_complete_afterwards() {
+    let tea = Recipe { tea: 3, water: Millilitres::new(200), ..Recipe::default() };
+    let milk = Recipe { milk: 200, ..Recipe::default() };
+    let water = Recipe { tea: 0, ..tea };
+    for (code, recipe, accessory) in
+        [(0x2B, tea, Accessory::Spout), (0x10, water, Accessory::Spout), (0x0F, milk, Accessory::HotMilk)]
+    {
+        let mut usual = Machine::ready();
+        usual.fit(accessory);
+        let expected = serve(&mut usual, code, recipe);
+        for (before, missing) in [(0, 500), (0, 60_000), (100, 500), (100, 60_000)] {
+            let mut machine = Machine::ready();
+            machine.fit(accessory);
+            machine.set_closed(before > 0);
+            machine.idle(100);
+            machine.start(code, Some(recipe));
+            machine.idle(before);
+            machine.set_closed(false);
+            machine.idle(missing);
+            assert_eq!(machine.code(), code, "it waits");
+            assert!(machine.is_asking() && machine.demand.pump.is_none(), "it asks for the tank without water");
+            machine.set_closed(true);
+            machine.step(None);
+            assert_eq!(
+                deeds(&mut machine),
+                expected,
+                "{code:#04X}: {before} ms with and {missing} ms without the tank"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_rest_of_water_and_milk_follows_when_the_tank_is_back() {
+    for missing in [1_000, 60_000] {
+        let mut machine = Machine::ready();
+        machine.fit(Accessory::Spout);
+        machine.start(0x2B, Some(Recipe { tea: 3, water: Millilitres::new(200), ..Recipe::default() }));
+        machine.run_until("half of the water", |seen| seen.view.water >= Millilitres::new(100));
+        machine.set_closed(false);
+        machine.idle(missing);
+        assert!(machine.is_asking() && machine.demand.pump.is_none(), "it asks for the tank");
+        machine.set_closed(true);
+        machine.run_until("the end", Machine::is_idle);
+        assert_eq!(machine.view.water, Millilitres::new(200), "all of the water after {missing} ms");
+
+        for (code, accessory, last) in [(0x0F, Accessory::HotMilk, 200), (0x0F, Accessory::ColdMilk, 200)] {
+            for begin in [0_u16, 1, 60, 120, 170, 190] {
+                let mut milk = Machine::ready();
+                milk.fit(accessory);
+                milk.start(code, Some(Recipe { milk: last, ..Recipe::default() }));
+                milk.run_until("steam", |seen| seen.view.step == Shown::Milk && seen.view.milk >= begin);
+                milk.set_closed(false);
+                milk.idle(missing);
+                let before = milk.view.milk;
+                milk.set_closed(true);
+                milk.run_until("the end", Machine::is_idle);
+                let expected = if last.strict_sub(before) < 25 { before..=before } else { last..=last.strict_add(1) };
+                assert!(expected.contains(&milk.view.milk), "{} tenths from {before}", milk.view.milk);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_coffee_before_milk_is_brewed_without_the_container() {
     let mut machine = Machine::ready();
     let list = serve(&mut machine, 0x10, Recipe { coffee_first: true, milk: 100, ..espresso() });

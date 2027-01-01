@@ -1,14 +1,15 @@
 //! Standby with the time and the tiles of Home Assistant.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use super::{KEYS, drinks, key, title};
+use super::{KEYS, drinks, handle, key, title};
 use crate::{
     action::{Action, Page},
     client::Client,
     font::Type,
     line::Line,
+    roll::{Axis, Reach},
     scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
-    symbol::Sign,
+    screen::Look,
     words::{self, Words},
 };
 use ecam_messages::setting::Language;
@@ -21,6 +22,10 @@ use ecam_talk::{
 
 /// Space between two tiles.
 const GAP: u16 = 8;
+/// Tiles of a page.
+const PART: u8 = 6;
+/// Line of the dots beside an alarm.
+const SIDE: Area = Area::ALL.right(72).lines(294, 318);
 
 /// Draw the question before a tile switches something.
 pub fn ask(spot: Place, client: &Client, scene: &mut Scene) {
@@ -34,10 +39,8 @@ pub fn ask(spot: Place, client: &Client, scene: &mut Scene) {
 }
 
 /// Draw the standby.
-pub fn draw(now: Millis, client: &Client, scene: &mut Scene) {
-    let menu = Area::ALL.lines(0, 52).right(64);
-    let colour = scene.small(menu, menu, Action::Go(Page::Menu), Colour::FAINT);
-    scene.sign(menu, Sign::Menu, colour);
+pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
+    handle(scene);
     let clock = client.time(now);
     if client.has_tiles(now) {
         if let Some(own) = clock {
@@ -46,11 +49,8 @@ pub fn draw(now: Millis, client: &Client, scene: &mut Scene) {
             let side = line.without(width.saturating_add(18)).left(290);
             scene.text(side, Style::new(Type::Side).with(Colour::FAINT), date(own, scene).as_str());
         }
-        for (number, spot) in (0_u16..).zip((0..COUNT).filter_map(Place::new)) {
-            let Some(tile) = client.tile(spot) else { continue };
-            // nonzero: a constant.
-            let row = Area::ALL.narrowed(14).lines(52, 290).row(number.wrapping_shr(1), 3, GAP);
-            draw_tile(row.column(number & 1, 2, GAP), spot, tile, scene);
+        for (part, first) in (0_i32..).zip(parts(client)) {
+            draw_part(part.saturating_mul(Area::ALL.width.into()).saturating_sub(look.at), first, client, scene);
         }
     } else if let Some(own) = clock {
         scene.text(Area::ALL.narrowed(14).lines(66, 206), Style::new(Type::Clock), hours(own).as_str());
@@ -64,9 +64,28 @@ pub fn draw(now: Millis, client: &Client, scene: &mut Scene) {
         let style = Style::new(Type::State).at(Align::Middle).with(Colour::FAINT);
         scene.paragraph(Area::ALL.narrowed(60).lines(100, 220), style, Flow::Middle, text);
     }
-    if let Some(state) = client.state() {
-        drinks::alarm(now, state, drinks::FOOT, scene);
+    let has_alarm = client.state().is_some_and(|state| drinks::alarm(now, state, drinks::FOOT, scene));
+    let Reach { axis: _, most, step } = reach(now, client);
+    let middle = look.at.saturating_add(i32::from(step).wrapping_shr(1));
+    if let (Some(last), Some(own)) = (most.checked_div(step), middle.checked_div(step.into())) {
+        let foot = if has_alarm { SIDE } else { drinks::FOOT };
+        drinks::dots(foot, [last.saturating_add(1), own.saturating_cast()], Colour::TEXT, scene);
     }
+}
+
+/// Draw the six tiles from the `first` place on, this many points beside their
+/// place.
+fn draw_part(shift: i32, first: u8, client: &Client, scene: &mut Scene) {
+    if shift.unsigned_abs() >= Area::ALL.width.into() {
+        return;
+    }
+    scene.move_by([shift.saturating_cast(), 0]);
+    for (number, spot) in (0_u16..).zip(places(first)) {
+        let Some(tile) = client.tile(spot) else { continue };
+        let row = Area::ALL.narrowed(14).lines(52, 290).row(number.wrapping_shr(1), 3, GAP);
+        draw_tile(row.column(number & 1, 2, GAP), spot, tile, scene);
+    }
+    scene.move_by([0; 2]);
 }
 
 /// Draw a tile.
@@ -104,6 +123,24 @@ fn hours(clock: Clock) -> Line {
     let (hour, minute) = (clock.minutes.wrapping_div(60), clock.minutes.wrapping_rem(60));
     let between = if minute < 10 { ":0" } else { ":" };
     Line::new().number(hour.into()).text(between).number(minute.into())
+}
+
+/// Get the first places of the pages that have a tile.
+fn parts(client: &Client) -> impl Iterator<Item = u8> {
+    (0..COUNT).step_by(PART.into()).filter(|&first| places(first).any(|spot| client.tile(spot).is_some()))
+}
+
+/// Get the places of a page.
+fn places(first: u8) -> impl Iterator<Item = Place> { (first..first.saturating_add(PART)).filter_map(Place::new) }
+
+/// Get the room of the pages with tiles.
+pub fn reach(now: Millis, client: &Client) -> Reach {
+    if !client.has_tiles(now) {
+        return Reach::NONE;
+    }
+    let width = Area::ALL.width;
+    let count: u16 = parts(client).count().saturating_cast();
+    Reach { axis: Axis::Across, most: count.saturating_sub(1).saturating_mul(width), step: width }
 }
 
 /// Get the picture of a symbol.

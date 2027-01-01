@@ -44,6 +44,8 @@ pub enum Alarm {
     TankMissing     = 13,
     /// The milk container was used and has to be cleaned.
     MilkDirty       = 14,
+    /// The grounds container with the drip tray is missing.
+    DrawerMissing   = 15,
     /// Input PB12 is high, its usual level.
     Usual           = 16,
     /// The brew unit is missing.
@@ -355,6 +357,7 @@ mod tests {
             (Alarm::BoilerSensor, [0x80, 0, 0, 0]),
             (Alarm::TankMissing, [0, 0x20, 0, 0]),
             (Alarm::MilkDirty, [0, 0x40, 0, 0]),
+            (Alarm::DrawerMissing, [0, 0x80, 0, 0]),
             (Alarm::Usual, [0, 0, 1, 0]),
             (Alarm::Waiting, [0, 0, 0x10, 0]),
             (Alarm::Module, [0, 0, 0, 4]),

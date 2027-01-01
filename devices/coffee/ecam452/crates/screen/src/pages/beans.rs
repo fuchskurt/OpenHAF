@@ -68,7 +68,7 @@ pub fn blend(look: &Look, place: Place, client: &Client, scene: &mut Scene) {
             own.cup.and_then(|good| Drift::of(good, look.cups)).filter(|_| choices(client).beans == Some(place));
         if let Some(way) = drift {
             let text = way.words().tell(language);
-            scene.cover(Area::ALL.lines(0, 52));
+            scene.cover(Area::ALL.lines(0, 58));
             title(Words::NONE, scene);
             let area = Area::ALL.without(60).left(400).lines(4, 48);
             scene.paragraph(area, Style::new(Type::Tile).with(Colour::AMBER), Flow::Middle, text);

@@ -26,6 +26,7 @@ impl Shape {
             Self::Letter(own) => (own.place, own.size.map(u16::from)),
             Self::Mask(place, glyph, _) => (place.map(u16::saturating_cast), glyph.size().map(u16::from)),
             Self::Rings(own) => own.edge.frame(0, 0),
+            Self::Scaled(own) => own.frame(size(own.part)?),
             Self::Solid(own) => (own.place, size(own.colour)?),
             Self::Steam(own) => (own.place, size(own.part)?.map(|length| length.saturating_mul(2))),
             Self::Surface(own) => own.edge.frame(own.above, own.below),
@@ -56,6 +57,7 @@ impl Shape {
                 strip.mask(place.map(u16::saturating_cast), glyph.size(), own, colour.parts(), u8::MAX);
             },
             Self::Rings(own) => strip.rings(&own, album?)?,
+            Self::Scaled(own) => strip.scaled(&own, album?)?,
             Self::Solid(own) => strip.solid(&own, album?)?,
             Self::Steam(own) => strip.steam(&own, album?)?,
             Self::Surface(own) => strip.surface(&own, album?)?,

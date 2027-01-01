@@ -307,6 +307,7 @@ impl Session {
             (Alarm::BrewUnit, fault.is_some_and(Fault::is_brew_unit)),
             (Alarm::WaterCircuit, is_dry || matches!(fault, Some(Fault::NoFlow | Fault::TankEmpty))),
             (Alarm::TankMissing, !inputs.tank),
+            (Alarm::DrawerMissing, !inputs.container),
             (Alarm::MilkDirty, is_awake && self.memory.has_milk),
             (Alarm::Usual, inputs.pb12),
             (Alarm::BrewUnitMissing, self.is_running(Program::Repair(Trouble::Missing))),
@@ -325,7 +326,15 @@ impl Session {
         let part = beverage.part(0)?;
         self.memory.notice = None;
         self.poured = Amounts::default();
-        Some(self.run(moment, Program::Beverage(0), start(part, self.memory.is_loaded), beverage))
+        let state = self.run(moment, Program::Beverage(0), start(part, self.memory.is_loaded), beverage);
+        if let State::Running(mut running) = state
+            && !moment.is_closed()
+        {
+            // It waits for the tank from the beginning.
+            running.interrupt(moment, &mut self.memory);
+            return Some(State::Running(running));
+        }
+        Some(state)
     }
 
     /// Clean the milk circuit.
@@ -401,6 +410,7 @@ impl Session {
             position: report.position,
             pumped: Millilitres::ZERO,
             raised: report.heater.raised,
+            served: 0,
             steam: Reading::default(),
             strength: Strength::new(self.settings.coffee_temperature),
             stroke: report.stroke,

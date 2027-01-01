@@ -53,11 +53,12 @@ The radio module sends a Look every 2 s, and every 0.2 s while the tiles are on 
 | 10                 | Place of its tile                                                                                 |
 
 The display repeats a press until a Look has its number. The radio module does each number once. A press that nobody has taken within 5 s is
-forgotten and shown as failed with all later ones, so that no lamp turns on much later. Each tile has at most one press that waits.
+forgotten and shown as failed with all later ones, so that no lamp turns on much later. Each tile has at most one press that waits, and
+all together have six. One more has failed at once.
 
 ## Tiles
 
-The user chooses them in Home Assistant: the radio module has a text for each of the six places, which takes the name of an entity such as
+The user chooses them in Home Assistant: the radio module has a text for each of the 18 places, which takes the name of an entity such as
 `light.kitchen`. It keeps them in its flash and asks Home Assistant for their states, so no new firmware is needed.
 
 | Bytes   | Content of a tile                                                                                     |
@@ -67,8 +68,10 @@ The user chooses them in Home Assistant: the radio module has a text for each of
 | 2       | Symbol: 0 lamp, 1 socket, 2 window, 3 door, 4 temperature, 5 humidity, 6 washing machine, 7 scene, 8 blind, 9 fan, 10 energy, 11 person, 12 motion, 13 others |
 | 3 on    | Name, value and unit, each with its length (1) in front: at most 24, 16 and 8 bytes of UTF-8 without control characters |
 
-- A tile without these bytes is an empty place. After each restart of the display, which the number of the press and the program tell, all six
+- A tile without these bytes is an empty place. After each restart of the display, which the number of the press and the program tell, all 18
   come again, and later each one that changes.
+- **Places:** 0 to 5 are the first page, row by row, 6 to 11 the second and 12 to 17 the third. Firmware up to 0.4.3 has the places 0 to 5 and
+  answers the others with the result 2, which the radio module takes as told. A radio module with six places never sends the others.
 - **Switch:** switch, light, scene, script and cover. **Only shown:** sensor and binary sensor. Locks and alarm systems are refused.
 - **Question:** a `?` behind the name lets the display ask first. A cover that is a door, a garage or a gate always asks.
 - **Symbol:** it follows the icon of the entity in Home Assistant, then its device class, then its kind.

@@ -126,12 +126,10 @@ impl Sign {
             };
         }
         match self {
-            Self::Back => sign!("back"),
             Self::Bean => sign!("bean"),
             Self::BeanEmpty => sign!("bean-empty"),
             Self::Check => sign!("check"),
             Self::Erase => sign!("erase"),
-            Self::Menu => sign!("menu"),
             Self::Minus => sign!("minus"),
             Self::Next => sign!("next"),
             Self::Pencil => sign!("pencil"),

@@ -95,9 +95,6 @@ pub(crate) enum Page {
     Panel,
     /// Choice of the profile.
     Profiles,
-    /// Question whether the display can show 60 pictures for a second.
-    #[cfg(feature = "surface")]
-    Quick,
     /// Recipe of a drink.
     Recipe(Drink),
     /// Question before a changed recipe goes back to that of the firmware.
@@ -124,8 +121,6 @@ impl Page {
     pub(crate) const fn parent(self) -> Self {
         match self {
             Self::Alarms | Self::Drinks | Self::Menu | Self::Panel | Self::Recipe(_) => Self::Drinks,
-            #[cfg(feature = "surface")]
-            Self::Quick => Self::Topic(Topic::Rate),
             #[cfg(feature = "surface")]
             Self::Sounds => Self::Topic(Topic::Tones),
             #[cfg(feature = "surface")]
@@ -240,9 +235,6 @@ pub(crate) enum Action {
     /// Switch what a tile shows.
     #[cfg(feature = "surface")]
     Press(Spot),
-    /// Keep 60 pictures for a second.
-    #[cfg(feature = "surface")]
-    Quick,
     /// Restart the display with the new pictures.
     Renew,
     /// Go back to the recipe of the firmware.

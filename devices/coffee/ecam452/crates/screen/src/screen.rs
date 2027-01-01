@@ -22,7 +22,7 @@ use crate::{
 #[cfg(feature = "surface")]
 use core::num::NonZeroU16;
 #[cfg(feature = "surface")]
-use ecam_messages::setting::{Comfort, Cup};
+use ecam_messages::setting::Cup;
 use ecam_messages::{
     drink::{Drink, Extra, Page as Deck},
     name::Name,
@@ -74,9 +74,6 @@ pub(crate) const COMING: u32 = 200;
 /// Time in ms in which the rings of the information fill.
 #[cfg(feature = "surface")]
 pub(crate) const FILLING: u32 = 900;
-/// Time in ms in which the user has to tell that 60 pictures are good.
-#[cfg(feature = "surface")]
-pub(crate) const QUICK: u32 = 15_000;
 /// Coffee in ml of a test espresso.
 #[cfg(feature = "surface")]
 const TEST: u8 = 40;
@@ -179,9 +176,9 @@ pub(crate) struct Look {
     pub order:     Option<Order>,
     /// Page.
     pub page:      Page,
-    /// End of the time in which the user can keep 60 pictures for a second.
+    /// Last time at which the drinks have moved or were touched.
     #[cfg(feature = "surface")]
-    pub quick:     Option<Millis>,
+    pub rested:    Millis,
     /// Size of the recipe.
     pub size:      Size,
     /// Coffee in ml and the strength that fits to it, which the user has
@@ -349,18 +346,13 @@ impl Screen {
                 }
             },
             Action::Name => self.keep_name(now, client),
-            Action::Pick(topic, number) => self.pick(now, topic, number, client),
+            Action::Pick(topic, number) => Self::pick(topic, number, client),
             #[cfg(feature = "surface")]
             Action::Play(tone) => self.tried = Some(tone),
             #[cfg(feature = "surface")]
             Action::Press(spot) => {
                 client.push(now, spot);
                 self.go(now, Page::Drinks);
-            },
-            #[cfg(feature = "surface")]
-            Action::Quick => {
-                Self::choose(client, |own| Choices { comfort: Comfort { is_quick: true, ..own.comfort }, ..own });
-                self.go(now, Page::Topic(Topic::Rate));
             },
             Action::Renew => client.renew(),
             Action::Revert(key) => {
@@ -403,10 +395,7 @@ impl Screen {
             },
             Action::User(profile) => Self::choose(client, |choices| Choices { profile, ..choices }),
             #[cfg(feature = "surface")]
-            Action::View => {
-                self.look.is_single = !self.look.is_single;
-                self.turn_to(now, 0);
-            },
+            Action::View => self.change_view(now),
         }
     }
 
@@ -464,6 +453,14 @@ impl Screen {
         }
     }
 
+    /// Show one large drink instead of six small ones, or the other way round.
+    #[cfg(feature = "surface")]
+    const fn change_view(&mut self, now: Millis) {
+        self.look.is_single = !self.look.is_single;
+        self.look.begun = now;
+        self.turn_to(now, 0);
+    }
+
     /// Change what is chosen for all drinks, if the power board has sent it.
     fn choose<F>(client: &mut Client, change: F)
     where
@@ -493,7 +490,7 @@ impl Screen {
         #[cfg(feature = "surface")]
         let share = {
             let time = now.since(self.look.begun).min(COMING);
-            let is_chosen = client.state().is_some_and(|state| state.function == Function::Ready);
+            let is_chosen = pages::is_shown(&self.look, client);
             // It comes to rest softly.
             let rest = COMING.saturating_sub(time).saturating_mul(255).wrapping_div(COMING);
             let left = if is_chosen { rest.saturating_mul(rest).wrapping_div(255) } else { 0 };
@@ -584,6 +581,9 @@ impl Screen {
         }
         if own.function == Function::Standby {
             self.is_begun = false;
+            if was.function != Function::Standby {
+                self.rewind(now);
+            }
         }
         if let Some(tone) = tone(was, own) {
             self.tone = Some(tone);
@@ -597,12 +597,9 @@ impl Screen {
         }
     }
 
-    /// Forget a test espresso and the look at 60 pictures.
+    /// Forget a test espresso.
     #[cfg(feature = "surface")]
-    const fn forget(&mut self) {
-        self.look.quick = None;
-        self.look.tasting = Tasting::None;
-    }
+    const fn forget(&mut self) { self.look.tasting = Tasting::None; }
 
     /// Show a page from its begin on, and the drinks where they were left.
     fn go(&mut self, now: Millis, page: Page) {
@@ -612,7 +609,7 @@ impl Screen {
         if matches!(self.look.page, Page::Drinks) {
             self.deck = self.look.at;
         }
-        // A test and the look at 60 pictures belong to their pages.
+        // A test belongs to its page.
         #[cfg(feature = "surface")]
         self.forget();
         self.before = self.look.page;
@@ -636,18 +633,23 @@ impl Screen {
         }
     }
 
-    /// Get the page to which a gesture from an `edge` goes.
-    fn goal(&self, edge: Edge, client: &Client) -> Option<Page> {
-        let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+    /// Get what a gesture from an `edge` does.
+    fn goal(&self, edge: Edge, client: &Client) -> Option<Action> {
         let page = self.look.page;
         if !pages::is_shown(&self.look, client) {
             return None;
         }
-        match edge {
-            Edge::Bottom => (page != Page::Drinks).then_some(Page::Drinks),
-            Edge::Left | Edge::Right => (page != Page::Drinks).then(|| self.parent(client)),
-            Edge::Top => (is_ready && page != Page::Panel).then_some(Page::Panel),
-        }
+        let goal = match edge {
+            #[cfg(feature = "surface")]
+            Edge::Bottom if page == Page::Drinks => {
+                let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+                return (is_ready && self.album.is_some()).then_some(Action::View);
+            },
+            Edge::Bottom => Page::Drinks,
+            Edge::Left | Edge::Right => self.parent(client),
+            Edge::Top => Page::Panel,
+        };
+        (page != goal).then_some(Action::Go(goal))
     }
 
     /// Whether a touch was meant for the page before: the machine has changed
@@ -680,14 +682,13 @@ impl Screen {
         let is_coming = now < self.look.begun.after(COMING) || self.motion.is_springing(now);
         let is_filling = self.look.page == Page::Information && now < self.look.begun.after(FILLING);
         let is_asked = matches!(self.look.page, Page::Ask(_) | Page::Chore(_));
-        has_film || is_coming || is_filling || is_asked || self.finger.is_some() || self.roll.is_moving()
+        let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+        let is_idle = self.look.page == Page::Drinks
+            && self.look.is_single
+            && is_ready
+            && now <= self.look.rested.after(pages::IDLE);
+        has_film || is_coming || is_filling || is_asked || is_idle || self.finger.is_some() || self.roll.is_moving()
     }
-
-    /// Whether the display should have 60 pictures for a second.
-    #[cfg(feature = "surface")]
-    #[inline]
-    #[must_use = "the rate is only read"]
-    pub fn is_quick(&self, client: &Client) -> bool { self.look.quick.is_some() || choices(client).comfort.is_quick }
 
     /// Take the taste of the test espresso.
     #[cfg(feature = "surface")]
@@ -784,7 +785,7 @@ impl Screen {
             order: None,
             page: Page::Drinks,
             #[cfg(feature = "surface")]
-            quick: None,
+            rested: now,
             size: Size::Medium,
             taste: None,
             #[cfg(feature = "surface")]
@@ -838,24 +839,8 @@ impl Screen {
         if is_new { Page::Beans } else { page.parent() }
     }
 
-    /// Choose something for a setting. 60 pictures for a second come for a
-    /// while, until the user has seen them.
-    #[cfg_attr(
-        not(feature = "surface"),
-        expect(
-            clippy::needless_pass_by_ref_mut,
-            clippy::unused_self,
-            unused_variables,
-            reason = "only the surface has 60 pictures"
-        )
-    )]
-    fn pick(&mut self, now: Millis, topic: Topic, number: u8, client: &mut Client) {
-        #[cfg(feature = "surface")]
-        if topic == Topic::Rate && number > 0 && !choices(client).comfort.is_quick {
-            self.go(now, Page::Quick);
-            self.look.quick = Some(now.after(QUICK));
-            return;
-        }
+    /// Choose something for a setting.
+    fn pick(topic: Topic, number: u8, client: &mut Client) {
         for setting in topic.settings(number, client.store()).into_iter().flatten() {
             client.ask(Request::Set(setting));
         }
@@ -909,6 +894,14 @@ impl Screen {
         if is_program || matches!(self.look.page, Page::Chore(_)) { WORK } else { HOME }
     }
 
+    /// Show the standby from its first tiles on.
+    const fn rewind(&mut self, now: Millis) {
+        self.deck = 0_i32;
+        if matches!(self.look.page, Page::Drinks) {
+            self.turn_to(now, 0);
+        }
+    }
+
     /// Move the slider of a recipe with the finger.
     fn slide(&mut self, value: Value, begin: u8, way: i32) {
         let Some(ref mut order) = self.look.order else { return };
@@ -939,8 +932,13 @@ impl Screen {
         let goal = self.goal(edge, client).filter(|_| edge.counts(finger.first, finger.last, finger.begun, now));
         #[cfg(feature = "surface")]
         self.motion.spring(now, if goal.is_some() { [0; 2] } else { pulled(edge, finger) });
-        if let Some(page) = goal {
-            self.go(now, page);
+        if let Some(action) = goal {
+            match action {
+                #[cfg(feature = "surface")]
+                Action::View => self.change_view(now),
+                Action::Go(page) => self.go(now, page),
+                _ => {},
+            }
             self.tone = Some(Tone::Click);
             #[cfg(feature = "surface")]
             self.motion.come(edge);
@@ -983,7 +981,7 @@ impl Screen {
             Event::Finger(place) if self.finger.is_some() => self.touch_on(now, place, client),
             Event::Finger(place) => self.touch_down(now, place, scene, client),
             Event::Gone => {
-                let reach = pages::reach(&self.look, client);
+                let reach = pages::reach(&self.look, now, client);
                 let has_moved = self.finger.is_some_and(|own| own.action.is_none() && !own.wakes);
                 self.roll.release(now, reach);
                 let Some(finger) = self.finger.take().filter(|own| !own.wakes) else { return };
@@ -1015,7 +1013,7 @@ impl Screen {
             Event::Keys(_) => {},
             // Its end is not known, so it does nothing any more.
             Event::Lost => {
-                self.roll.release(now, pages::reach(&self.look, client));
+                self.roll.release(now, pages::reach(&self.look, now, client));
                 if let Some(ref mut finger) = self.finger {
                     finger.action = None;
                     finger.edge = None;
@@ -1030,6 +1028,9 @@ impl Screen {
     fn touch_down(&mut self, now: Millis, place: [u16; 2], scene: &Scene, client: &mut Client) {
         // The first touch of a dark display does nothing else.
         let was_dark = self.light.touch(now, client);
+        if was_dark {
+            self.rewind(now);
+        }
         // The same holds for a notice, which hides what is below. Stop always
         // acts.
         let has_notice = self.look.failure.take().is_some();
@@ -1092,7 +1093,7 @@ impl Screen {
             self.slide(value, begin, i32::from(to).saturating_sub(from.into()));
         } else if !finger.wakes
             && pages::is_shown(&self.look, client)
-            && self.roll.drag(now, place, pages::reach(&self.look, client))
+            && self.roll.drag(now, place, pages::reach(&self.look, now, client))
         {
             finger.action = None;
             self.look.at = self.roll.at();
@@ -1132,15 +1133,13 @@ impl Screen {
             }
         }
         if *client.news() != self.news {
+            let ended = pages::update::ended(&self.news, client.news());
             self.news = *client.news();
-            self.look.ended = pages::update::ended(&self.news);
-            if let Some((_, has_worked)) = self.look.ended {
+            self.look.ended = self.look.ended.filter(|own| pages::update::is_told(own.0, &self.news));
+            if let Some((_, has_worked)) = ended {
+                self.look.ended = ended;
                 self.tone = Some(if has_worked { Tone::Updated } else { Tone::Question });
             }
-        }
-        #[cfg(feature = "surface")]
-        if self.look.quick.is_some_and(|until| now >= until) {
-            self.go(now, Page::Topic(Topic::Rate));
         }
         #[cfg(feature = "surface")]
         if matches!(self.look.tasting, Tasting::Running(_)) && !is_making(client) && now >= self.touched.after(BEGIN) {
@@ -1149,8 +1148,16 @@ impl Screen {
         if now >= self.touched.after(self.rest()) && self.look.page != Page::Drinks {
             self.go(now, Page::Drinks);
         }
-        self.roll.update(now, pages::reach(&self.look, client));
+        self.roll.update(now, pages::reach(&self.look, now, client));
         self.look.at = self.roll.at();
+        #[cfg(feature = "surface")]
+        if self.roll.is_moving()
+            || self.finger.is_some()
+            || self.look.page != Page::Drinks
+            || client.state().is_none_or(|state| state.function != Function::Ready)
+        {
+            self.look.rested = now;
+        }
         #[cfg(feature = "surface")]
         if self.look.page == Page::Drinks
             && self.look.is_single

@@ -11,7 +11,7 @@ use ecam_messages::setting::Language;
 #[cfg(feature = "surface")]
 use ecam_pictures::{
     album::{Album, Picture},
-    layer::{Body, Dial, Glow, Layer, Letter, Paint, Rings, Solid, Steam, Surface, Tint, Window},
+    layer::{Body, Dial, Glow, Layer, Letter, Paint, Rings, Scaled, Solid, Steam, Surface, Tint, Window},
     part::{Family, Part},
 };
 
@@ -341,6 +341,9 @@ pub enum Shape {
     /// Rings on a liquid.
     #[cfg(feature = "surface")]
     Rings(Rings),
+    /// Picture that is smaller than the stored one.
+    #[cfg(feature = "surface")]
+    Scaled(Scaled),
     /// Part of the machine with its depth.
     #[cfg(feature = "surface")]
     Solid(Solid),
@@ -740,7 +743,7 @@ impl Scene {
     pub(crate) const fn ring(&mut self, _area: Area, _percent: u8) -> bool { false }
 
     /// Fill an area with round ends of a few points.
-    fn rod(&mut self, area: Area, colour: Colour) {
+    pub(crate) fn rod(&mut self, area: Area, colour: Colour) {
         self.fill(area.lines(1, area.height.saturating_sub(1)), colour);
         self.fill(area.narrowed(2).left(area.width.saturating_sub(4)).lines(0, 1), colour);
         self.fill(area.narrowed(2).lines(area.height.saturating_sub(1), area.height), colour);
@@ -806,6 +809,10 @@ impl Scene {
             window: None,
         })
     }
+
+    /// Add steam.
+    #[cfg(feature = "surface")]
+    pub(crate) fn steam(&mut self, own: Steam) { self.add(Shape::Steam(own)); }
 
     /// Draw a picture at the fixed place of its entry. Returns whether it is
     /// there.
@@ -940,12 +947,19 @@ fn arriving(shape: Shape, way: [i16; 2], opacity: u8) -> Option<Shape> {
             Shape::Layer(Layer { alpha: faded(own.alpha), place, ..own })
         },
         Shape::Letter(own) => {
-            let place = arrived(own.place)?;
+            let [width, _] = own.size;
+            let place =
+                arrived(own.place).filter(|&[left, _]| left > width.saturating_cast::<i16>().saturating_neg())?;
             Shape::Letter(Letter { alpha: faded(own.alpha), place, ..own })
         },
         Shape::Mask([x, y], glyph, colour) => {
             let left = x.checked_add_signed(across).filter(|&left| left < WIDTH)?;
             Shape::Mask([left, y.checked_add_signed(down)?], glyph, colour)
+        },
+        Shape::Scaled(own) => {
+            let [left, top] = own.place;
+            let place = [left.saturating_add(across.saturating_mul(16)), top.saturating_add(down.saturating_mul(16))];
+            Shape::Scaled(Scaled { alpha: faded(own.alpha), place, ..own })
         },
         Shape::Solid(own) => {
             let place = arrived(own.place)?;

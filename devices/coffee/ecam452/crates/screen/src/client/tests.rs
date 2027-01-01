@@ -337,6 +337,13 @@ fn presses_of_several_tiles_come_one_after_the_other() {
         assert_eq!(answer.content().get(9..), Some(&expected[..]), "after {taken}");
     }
     assert_eq!(client.take_failure(at(9_000)), None, "all were taken");
+    for number in 0..7 {
+        if let Some(own) = Place::new(number) {
+            assert_eq!(client.take_failure(at(9_100)), None, "{number} have room");
+            client.push(at(9_100), own);
+        }
+    }
+    assert_eq!(client.take_failure(at(9_100)), Some(Failure::Press), "the next one has none");
 }
 
 #[test]

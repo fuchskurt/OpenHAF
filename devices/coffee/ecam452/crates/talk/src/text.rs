@@ -8,7 +8,7 @@ pub struct Text<const MOST: usize> {
     /// Bytes, 0 behind the end.
     bytes:  [u8; MOST],
     /// Number of bytes.
-    length: usize,
+    length: u8,
 }
 
 impl<const MOST: usize> Text<MOST> {
@@ -16,7 +16,7 @@ impl<const MOST: usize> Text<MOST> {
     #[inline]
     #[must_use = "the text is only read"]
     pub fn as_str(&self) -> &str {
-        self.bytes.get(..self.length).and_then(|own| str::from_utf8(own).ok()).unwrap_or_default()
+        self.bytes.get(..self.length.into()).and_then(|own| str::from_utf8(own).ok()).unwrap_or_default()
     }
 
     /// Create from a `text`, `None` if it is too long or has control
@@ -29,7 +29,7 @@ impl<const MOST: usize> Text<MOST> {
         }
         let mut bytes = [0; MOST];
         bytes.get_mut(..text.len())?.copy_from_slice(text.as_bytes());
-        Some(Self { bytes, length: text.len() })
+        Some(Self { bytes, length: text.len().try_into().ok()? })
     }
 
     /// Read a text behind its length, and get the rest of `content`.

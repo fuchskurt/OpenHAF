@@ -62,6 +62,7 @@ fn a_ready_boiler_is_off_only_while_the_grounds_container_is_missing() {
         machine.step(None);
         assert_eq!(machine.demand, expected, "at once");
         assert_eq!(machine.view.alarms.contains(Alarm::TankMissing), is_tank, "the user sees it");
+        assert_eq!(machine.view.alarms.contains(Alarm::DrawerMissing), !is_tank, "or the other one");
         machine.idle(60_000);
         assert_eq!(machine.demand, expected, "and later");
         machine.set_closed(true);

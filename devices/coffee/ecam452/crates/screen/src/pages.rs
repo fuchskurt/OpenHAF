@@ -5,6 +5,7 @@ mod care;
 mod changes;
 pub mod drinks;
 #[cfg(feature = "surface")] mod home;
+#[cfg(feature = "surface")] mod idle;
 mod information;
 mod letters;
 mod list;
@@ -36,14 +37,21 @@ const GAP: u16 = 8;
 /// Part of the display below the head.
 #[cfg(feature = "surface")]
 const BODY: Area = Area::ALL.narrowed(18).lines(52, 312);
+/// Line of light at the upper edge in the standby.
+const HANDLE: Area = Area::new([204, 5], [72, 4]);
 /// Keys at the bottom.
 const KEYS: Area = Area::ALL.narrowed(18).lines(250, 310);
+/// Line of light at the left edge, from which the page before comes.
+const SIDE: Area = Area::new([5, 124], [4, 72]);
 /// Key above another one, beside a film.
 const ABOVE: Area = Area { height: 60, width: KEY, x: 18, y: 186 };
 /// Words beside a picture.
 const COLUMN: Area = Area::ALL.without(18).left(200);
 /// Width of a key beside a picture.
 const KEY: u16 = 162;
+/// Time in ms after the last touch in which the drink in the middle moves.
+#[cfg(feature = "surface")]
+pub const IDLE: u32 = idle::LASTS;
 /// Time in ms for which the display waits for the power board after a start.
 const STARTING: u32 = 15_000;
 
@@ -72,7 +80,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         _ if state.question.is_some() => machine::question(look, now, state, client, scene),
         Function::Ready => user(look, now, client, scene),
         Function::Standby if look.page != Page::Drinks => user(look, now, client, scene),
-        Function::Standby => standby(now, client, scene),
+        Function::Standby => standby(look, now, client, scene),
         Function::Blocked
         | Function::Cleaning
         | Function::Descaling
@@ -117,12 +125,9 @@ pub fn glow(look: &Look, client: &Client) -> Glow {
 
 /// Draw the head of a page with its `title`, and a way back.
 fn head(title: &str, scene: &mut Scene) {
-    let area = Area::ALL.lines(0, 52);
-    let back = area.left(64);
-    let middle = back.left(56);
-    let colour = scene.small(back, middle, Action::Back, Colour::TEXT);
-    scene.sign(middle, Sign::Back, colour);
-    scene.text(area.without(62).left(340), Style::new(Type::Title), title);
+    let colour = scene.touch(Area::ALL.lines(0, 58).left(380), Action::Back, Colour::TEXT);
+    scene.rod(SIDE, if colour == Colour::TEXT { Colour::FAINT } else { colour });
+    scene.text(Area::ALL.lines(6, 58).without(20).left(370), Style::new(Type::Title).with(colour), title);
 }
 
 /// Draw the head of a page with words.
@@ -139,6 +144,13 @@ fn notice(text: &str, scene: &mut Scene) {
     }
     scene.sign(area.left(64), Sign::Warning, Colour::AMBER);
     scene.paragraph(area.without(64).left(352).lines(6, 90), Style::new(Type::State), Flow::Middle, text);
+}
+
+/// Draw the line of light at the upper edge, from which the quick settings
+/// come. A touch of the head opens them, too.
+fn handle(scene: &mut Scene) {
+    let colour = scene.touch(Area::ALL.lines(0, 52), Action::Go(Page::Panel), Colour::FAINT);
+    scene.rod(HANDLE, colour);
 }
 
 /// Draw a key with words.
@@ -176,9 +188,11 @@ pub fn is_shown(look: &Look, client: &Client) -> bool {
 }
 
 /// Get the room of the page, in which a finger moves it.
-pub fn reach(look: &Look, client: &Client) -> Reach {
+pub fn reach(look: &Look, now: Millis, client: &Client) -> Reach {
     let is_off = client.state().is_none_or(|state| state.function == Function::Standby);
-    if look.page == Page::Drinks && !is_off {
+    if look.page == Page::Drinks && is_off {
+        room(now, client)
+    } else if look.page == Page::Drinks {
         drinks::reach(look, client)
     } else if look.page == Page::Alarms {
         care::reach(client)
@@ -193,13 +207,21 @@ pub fn reach(look: &Look, client: &Client) -> Reach {
     }
 }
 
+/// Get the room of the standby.
+#[cfg(feature = "surface")]
+fn room(now: Millis, client: &Client) -> Reach { home::reach(now, client) }
+
+/// The plain standby has no tiles.
+#[cfg(not(feature = "surface"))]
+const fn room(_now: Millis, _client: &Client) -> Reach { Reach::NONE }
+
 /// Draw the standby.
-fn standby(now: Millis, client: &Client, scene: &mut Scene) {
-    #[cfg(feature = "surface")]
-    home::draw(now, client, scene);
-    #[cfg(not(feature = "surface"))]
-    machine::standby(now, client, scene);
-}
+#[cfg(feature = "surface")]
+fn standby(look: &Look, now: Millis, client: &Client, scene: &mut Scene) { home::draw(look, now, client, scene); }
+
+/// Draw the standby.
+#[cfg(not(feature = "surface"))]
+fn standby(_look: &Look, now: Millis, client: &Client, scene: &mut Scene) { machine::standby(now, client, scene); }
 
 /// Get the background for some drinks.
 #[cfg(feature = "surface")]
@@ -242,8 +264,6 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         Page::Menu => menu::draw(client, scene),
         Page::Panel => panel::draw(client, scene),
         Page::Profiles => profiles::draw(client, scene),
-        #[cfg(feature = "surface")]
-        Page::Quick => settings::quick(look, now, scene),
         Page::Recipe(drink) => recipe::draw(look, drink, client, scene),
         Page::Revert(key) => changes::revert(key, scene),
         Page::Settings => settings::draw(look, client, scene),

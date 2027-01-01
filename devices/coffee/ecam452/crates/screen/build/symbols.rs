@@ -7,13 +7,11 @@ use crate::{
 use core::f32::consts::TAU;
 
 /// All small symbols in the order of their numbers.
-pub const SIGNS: [Sign; 14] = [
-    Sign::Back,
+pub const SIGNS: [Sign; 12] = [
     Sign::Bean,
     Sign::BeanEmpty,
     Sign::Check,
     Sign::Erase,
-    Sign::Menu,
     Sign::Minus,
     Sign::Next,
     Sign::Pencil,
@@ -26,9 +24,6 @@ pub const SIGNS: [Sign; 14] = [
 
 /// Fold of a coffee bean.
 const FOLD: [Place; 5] = [[6.9, 19.3], [10.6, 15.8], [12.0, 12.0], [13.4, 8.2], [17.1, 4.7]];
-
-/// Width of the lines of a small symbol.
-const THIN: f32 = 2.6;
 
 /// Corners of a star in a small symbol.
 const STAR: [Place; 10] = [
@@ -53,7 +48,6 @@ fn closed(places: &[Place], width: f32) -> Shape {
 /// Draw a small symbol on 24 x 24 points.
 pub fn sign(sign: Sign) -> Vec<Shape> {
     match sign {
-        Sign::Back => vec![Shape::line(&[[15.5, 4.0], [7.5, 12.0], [15.5, 20.0]], 3.0)],
         Sign::Bean => vec![Shape::fill(&bean()), Shape::line(&FOLD, 2.0).cut()],
         Sign::BeanEmpty => vec![closed(&bean(), 2.0), Shape::line(&FOLD, 2.0)],
         Sign::Check => vec![Shape::line(&[[3.5, 12.5], [9.5, 18.5], [20.5, 5.5]], 3.0)],
@@ -62,7 +56,6 @@ pub fn sign(sign: Sign) -> Vec<Shape> {
             Shape::line(&[[11.5, 8.8], [17.9, 15.2]], 2.2),
             Shape::line(&[[17.9, 8.8], [11.5, 15.2]], 2.2),
         ],
-        Sign::Menu => [5.0, 12.0, 19.0].into_iter().map(|y| Shape::line(&[[3.0, y], [21.0, y]], THIN)).collect(),
         Sign::Minus => vec![Shape::line(&[[4.0, 12.0], [20.0, 12.0]], 3.0)],
         Sign::Next => vec![Shape::line(&[[8.5, 4.0], [16.5, 12.0], [8.5, 20.0]], 3.0)],
         Sign::Pencil => vec![
