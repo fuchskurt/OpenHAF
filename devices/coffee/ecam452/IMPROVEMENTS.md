@@ -63,3 +63,4 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - The radio module of the maker, its app and its cloud do not work.
 - There is no menu of the service and no test of single loads.
 - The original firmware cannot read the EEPROM any more. Its [way back](docs/flashing.md) needs the backup.
+- A display board with the firmware of this repository shows only its state yet, and cannot operate the machine.

@@ -1,0 +1,22 @@
+[package]
+name = "ecam452-display-loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Loader for the display board of the ECAM452, STM32H7B0VB"
+
+# The loader runs only on the chip.
+[target.'cfg(target_arch = "arm")'.dependencies]
+cortex-m = { workspace = true, features = ["critical-section-single-core"] }
+cortex-m-rt.workspace = true
+ecam-display.workspace = true
+ecam452-display-chip.workspace = true
+embassy-stm32 = { workspace = true, features = ["stm32h7b0vb", "unstable-pac"] }
+
+[[bin]]
+name = "ecam452-display-loader"
+bench = false
+
+[lints]
+workspace = true

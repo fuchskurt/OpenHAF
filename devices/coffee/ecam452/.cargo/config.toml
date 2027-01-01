@@ -6,9 +6,19 @@ ecam-flash = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.t
 image = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=optimize_for_size,compiler-builtins-mem", "--package=ecam452-power", "--target=thumbv6m-none-eabi"]
 # `cargo loader` builds the loader.
 loader = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-loader", "--target=thumbv6m-none-eabi"]
+# `cargo display-loader`, `display-image` and `display-install` build the loader
+# of the display board, its firmware and the program that installs the loader.
+display-loader = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-display-loader", "--target=thumbv7em-none-eabi"]
+display-image = ["build", "--release", "--config=profile.release.panic='immediate-abort'", "--config=profile.release.opt-level='s'", "-Zbuild-std=core,alloc,compiler_builtins", "-Zbuild-std-features=compiler-builtins-mem", "--package=ecam452-display", "--target=thumbv7em-none-eabi"]
+display-install = ["build", "--release", "--config=profile.release.opt-level='s'", "--package=ecam452-display-install", "--target=thumbv7em-none-eabi"]
 # `cargo binary <flash.bin> <firmware.update>` builds loader and firmware, and
 # writes the content of the flash and the file for an update.
 binary = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--"]
+# `cargo display-binary <display.update>` builds the firmware of the display board
+# and writes the file for its update, and `cargo display-installer <loader.bin>
+# <installer.elf>` its loader and the program that installs it.
+display-binary = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--display"]
+display-installer = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--display-install"]
 # `cargo original <original-flash.bin>` checks a dump of the original firmware.
 original = ["run", "--quiet", "--locked", "--manifest-path=tools/image/Cargo.toml", "--", "--original"]
 
@@ -21,6 +31,10 @@ panic-immediate-abort = true
 [target.'cfg(all(target_arch = "arm", target_os = "none"))']
 # The stack is below the variables, so that it cannot overwrite them.
 linker = "flip-link"
+
+# The power board. The display board has the default of its target, whose code
+# does not use the FPU, which is off after a reset.
+[target.thumbv6m-none-eabi]
 rustflags = ["-Ctarget-cpu=cortex-m0plus"]
 
 [net]

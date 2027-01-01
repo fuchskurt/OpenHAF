@@ -1,7 +1,8 @@
 # Display board
 
-The board with the display and the touch panel, the control board of this documentation. It needs a firmware for the
-[link](display-update.md) to the power board, as the original one does not work with it. Everything here comes from this board and its boot program.
+The board with the display and the touch panel, the control board of this documentation. It has its own
+[loader and firmware](display-update.md), as the original firmware does not work with the power board of this one. Everything here comes
+from this board and the boot program of its factory.
 
 > **Danger**
 > The flat cable connects the board with the power board, which is not isolated from the mains. Never plug in while a probe is connected
@@ -50,5 +51,7 @@ With 3.3 V everything but the backlight works. It needs another supply, whose vo
 
 ## Flash of the processor
 
-- The read protection is off. The first 64 KB are write protected, and the boot program protects them again at each start.
-- The boot program is at 0x08000000, the recipes, profiles and counters of the display are from 0x08010000 on.
+- The read protection is off. The boot program of the factory is at 0x08000000, and the recipes, profiles and counters of the display are
+  from 0x08010000 on. The first 64 KB are write protected, and this boot program protects them again at each start.
+- The loader of this firmware takes the first 32 KB, whose write protection its [installation](display-update.md#installation) takes away and
+  sets again.

@@ -1,0 +1,6 @@
+/* STM32H7B0VB: the whole program is in the AXI SRAM. */
+MEMORY
+{
+    FLASH : ORIGIN = 0x24000000, LENGTH = 256K
+    RAM : ORIGIN = 0x24040000, LENGTH = 256K
+}

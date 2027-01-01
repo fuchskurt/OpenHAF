@@ -1,0 +1,20 @@
+[package]
+name = "ecam452-display-chip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Drivers for the display board of the ECAM452, STM32H7B0VB, for its loader and its firmware"
+
+[lib]
+bench = false
+
+# The drivers run only on the chip.
+[target.'cfg(target_arch = "arm")'.dependencies]
+cortex-m.workspace = true
+ecam-display.workspace = true
+ecam-model.workspace = true
+embassy-stm32 = { workspace = true, features = ["stm32h7b0vb", "unstable-pac"] }
+
+[lints]
+workspace = true

@@ -9,11 +9,13 @@
 | `crates/display`   | Blocks between the display board and this board                               |
 | `crates/protocol`  | Messages with the display board and the radio module                         |
 | `crates/control`   | Filters, actuators, boiler control and the guard                             |
+| `crates/display`   | Blocks between both boards, and the loader and the updates of the display    |
 | `crates/session`   | Programs of the machine                                                      |
 | `crates/loader`    | Checks the firmware at the start and takes a new one                         |
 | `crates/simulator` | Runs programs, actuators and guard on the PC with a simulated machine        |
 | `boards/power`     | Tasks and drivers for the STM32G070CB                                        |
 | `boards/loader`    | The loader on the STM32G070CB                                                |
+| `boards/display*`  | Firmware, loader, installer and drivers for the STM32H7B0VB                  |
 | `tools/image`      | Makes the content of the flash and the update, checks a dump of the original |
 
 The crate in `crates/model` is `ecam-model`, and so on. The library crates do not access the hardware. They are tested on the host.

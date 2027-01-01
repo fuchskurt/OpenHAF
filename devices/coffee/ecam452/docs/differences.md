@@ -132,6 +132,8 @@ values.
 - There is no service port. A loader of its own takes [updates](update.md) from the radio module.
 - The radio module has a [protocol of its own](protocol.md#radio-module) with 500000 baud. The original module does not work with this
   firmware. The module can start a beverage if remote control is on, and pass messages to the display board.
+- The display board has a [loader and a firmware](display-update.md) of its own. The firmware shows the state of the link and of the
+  updates, and does not operate the machine.
 - Two executors: the guard and the loads run even if a program hangs.
 - Guard, permits and the age of each demand are separate from the programs. [safety.md](safety.md) has the limits.
 - Emptying: the pump blows again only after the brew unit is parked, 3 s later than in the original, and pauses for a moment between its
