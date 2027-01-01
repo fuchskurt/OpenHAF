@@ -10,6 +10,7 @@
 
 pub mod action;
 #[cfg(feature = "surface")] mod advice;
+#[cfg(feature = "surface")] mod brew;
 pub mod client;
 pub mod face;
 #[cfg(feature = "surface")] mod film;

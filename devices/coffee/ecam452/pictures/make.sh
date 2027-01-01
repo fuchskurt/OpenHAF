@@ -12,6 +12,7 @@ step() {
     care) printf 'care.py %s\n' 'm machine unit flap tank tankopen tankopenfull tanklid tankfull tray pucks cup filter bottletilt' \
             "m $(seq -f bin%g -s ' ' 0 11)" 'z machine unit milknoknob vessel vesselfull vesselwater flap milk spout' "z $(seq -f knob%g -s ' ' 0 11)" \
             'r machine unit tank brewunit' 'h machine beans hopperlid funnelflap bean0 bean1 bean2 funnelopen scoop scooptip' | run ;;
+    brew) nice "$PYTHON" -W ignore brew.py ;;
     metal) "$PYTHON" -W ignore metal.py 64 ;;
     films) printf 'films.py %s\n' espresso coffee togo latte water flatwhite cappu cold grind heat rinse scale | run
         printf 'guides.py %s\n' milkclean tank grounds milkin milkout spoutin spoutout cupin filterin descaler brewunit beansin powder circuit | run ;;
@@ -20,4 +21,4 @@ step() {
     *) echo "unknown step $1" >&2; exit 2 ;;
     esac
 }
-for one in "${@:-textures drinks vessels care metal films parts pages}"; do for own in $one; do step "$own"; done; done
+for one in "${@:-textures drinks vessels care brew metal films parts pages}"; do for own in $one; do step "$own"; done; done

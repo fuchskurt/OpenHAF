@@ -554,6 +554,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
     }
     draw_films(&mut player, ready)?;
     draw_hands(&mut player, ready)?;
+    draw_unit(&mut player, ready)?;
     draw_alarms(&mut player, ready)?;
     draw_programs(&mut player, ready)?;
     draw_updates(&mut player, ready, language)?;
@@ -648,6 +649,54 @@ fn draw_hands(player: &mut Player, ready: State) -> Done {
     }
     player.touch(Touch::Key(Key::Hot));
     Ok(())
+}
+
+/// Show the brew unit as it moves with 110 edges in a second.
+fn draw_unit(player: &mut Player, ready: State) -> Done {
+    let coffee = State { drink: Drink::new(1), function: Function::Drink, ..ready };
+    let [off, on, removal] = [Function::SwitchOff, Function::SwitchOn, Function::Removal].map(|function| State {
+        function,
+        measures: Measures { boiler: 350, ..ready.measures },
+        ..ready
+    });
+    player.show("", ready)?;
+    for (name, state, step, [from, to]) in [
+        ("off-1-press", off, Step::Move, [0_u16, 475]),
+        ("off-2-heat", off, Step::Heat, [475, 475]),
+        ("off-3-rinse", off, Step::Rinse, [475, 475]),
+        ("off-4-park", off, Step::Finish, [475, 143]),
+        ("on-1-press", on, Step::Move, [143, 475]),
+        ("on-2-heat", on, Step::Heat, [475, 475]),
+        ("on-3-rinse", on, Step::Rinse, [475, 475]),
+        ("on-4-home", on, Step::Finish, [475, 0]),
+        ("coffee-1-grind", coffee, Step::Grind, [0, 0]),
+        ("coffee-2-press", coffee, Step::Move, [0, 444]),
+        ("coffee-3-drip", coffee, Step::Finish, [444, 444]),
+        ("coffee-4-home", coffee, Step::Finish, [444, 0]),
+        ("removal-1-press", removal, Step::Move, [0, 475]),
+        ("removal-2-park", removal, Step::Move, [475, 143]),
+    ] {
+        if name.contains("-1-") {
+            player.show("", ready)?;
+        }
+        let way = i32::from(to).saturating_sub(from.into());
+        // At least 2 s, and a little longer than the unit moves.
+        let whole = way.unsigned_abs().saturating_mul(1_000).wrapping_div(110).saturating_add(1_200).max(2_000);
+        for (number, time) in (0..whole).step_by(50).enumerate() {
+            let passed = time.saturating_mul(110).wrapping_div(1_000).min(way.unsigned_abs()).saturating_cast();
+            let position = if way < 0_i32 { from.saturating_sub(passed) } else { from.saturating_add(passed) };
+            let pumped = if step == Step::Rinse { time.wrapping_div(80).saturating_cast() } else { 0 };
+            let amount = if step == Step::Finish { 40 } else { 0 };
+            let ordered = [40, 0, 0];
+            let measures = Measures { coffee: amount, ordered, position, pumped, ..state.measures };
+            player.state = State { measures, step, ..state };
+            player.run(50);
+            if number.is_multiple_of(10) {
+                player.save(&format!("unit-{name}-{}", number.wrapping_div(10)))?;
+            }
+        }
+    }
+    player.show("", ready)
 }
 
 /// Show the updates and the tiles.

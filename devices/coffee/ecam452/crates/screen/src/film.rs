@@ -2,6 +2,7 @@
 //! that the power board measures.
 
 use crate::{
+    brew::Unit,
     hand::room,
     scene::{Scene, Shape},
     screen::Look,
@@ -29,6 +30,9 @@ const LANDING: u32 = 360;
 
 /// Time in ms in which the tail of a stream lands.
 const TAIL: u32 = 420;
+
+/// Water in ml of a rinse that fills the bowl.
+const BASIN: u32 = 100;
 
 /// Longest time in ms for which an amount goes on without news.
 const AHEAD: u32 = 1_500;
@@ -419,13 +423,15 @@ pub struct Film {
     coffee: Flow,
     /// Milk in 0.1 s.
     milk:   Flow,
+    /// Brew unit.
+    unit:   Unit,
     /// Water in ml, or the progress of a program for the care.
     water:  Flow,
 }
 
 impl Film {
     /// Nothing has flowed.
-    pub const NONE: Self = Self { coffee: Flow::NONE, milk: Flow::NONE, water: Flow::NONE };
+    pub const NONE: Self = Self { coffee: Flow::NONE, milk: Flow::NONE, unit: Unit::NONE, water: Flow::NONE };
 
     /// Get coffee in ml, milk in 0.1 s and water in ml.
     pub fn flowed(&self) -> (u32, u32, u32) {
@@ -437,13 +443,18 @@ impl Film {
     /// Follow the machine.
     pub fn update(&mut self, now: Millis, state: &State) {
         let measures = &state.measures;
+        self.unit.update(now, state);
         if state.function == Function::Drink {
             self.coffee.update(now, measures.coffee, state.step == Step::Brew);
             self.milk.update(now, measures.milk, state.step == Step::Milk);
             self.water.update(now, measures.water, state.step == Step::Water);
         } else {
-            *self = Self { water: self.water, ..Self::NONE };
-            self.water.update(now, state.progress.into(), state.step == Step::Rinse);
+            let is_rinsing = state.step == Step::Rinse;
+            // The first amount of a rinse is not that of the last pump job.
+            let water = if is_rinsing || !is_short(state.function) { self.water } else { Flow::NONE };
+            *self = Self { unit: self.unit, water, ..Self::NONE };
+            let amount = if is_short(state.function) { measures.pumped } else { state.progress.into() };
+            self.water.update(now, if is_rinsing { amount } else { 0 }, is_rinsing);
         }
     }
 }
@@ -626,6 +637,8 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
     let film = &look.film;
     match (state.function, state.step) {
         (Function::Drink, Step::Grind) => mill(now, scene),
+        (Function::Drink, Step::Finish) if film.unit.is_leaving() && film.unit.draw(now, scene) => true,
+        (_, Step::Move) if film.unit.draw(now, scene) => true,
         (Function::Drink, _) => state.drink.is_some_and(|drink| {
             let shares = shares(film, Look::recipe(state));
             if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {
@@ -638,7 +651,12 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
             room::clean(since, state.progress, scene)
         },
         (_, Step::Rinse) => {
-            let share = u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100);
+            let share = if is_short(state.function) {
+                // nonzero: constants.
+                film.water.shown.wrapping_div(FINE).min(BASIN).saturating_mul(FULL).wrapping_div(BASIN)
+            } else {
+                u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100)
+            };
             let Some(bowl) = Shaped::new(&BOWL, scene).filter(|own| scene.has_part(own.vessel.empty)) else {
                 return false;
             };
@@ -652,9 +670,17 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
             // The solution is used up at half of the program.
             scale(state.progress.saturating_mul(2), now, scene)
         },
+        // The boiler heats for a rinse, not for a cup.
+        (Function::SwitchOff, Step::Heat) => scale(100, now, scene),
+        (Function::Rinse | Function::SwitchOn, Step::Finish) | (Function::SwitchOff, _) => film.unit.draw(now, scene),
         (Function::SwitchOn, _) | (_, Step::Heat) => heat(state, now, scene),
         _ => false,
     }
+}
+
+/// Whether a program has one rinse, whose bowl shows its water in ml.
+const fn is_short(function: Function) -> bool {
+    matches!(function, Function::Rinse | Function::SwitchOff | Function::SwitchOn)
 }
 
 /// Draw the vessel of a drink with what has flowed. Returns whether it has a
@@ -944,7 +970,8 @@ fn light_up(drink: Drink, [coffee, milk, water]: [u32; 3], scene: &mut Scene) ->
 
 #[cfg(test)]
 mod tests {
-    use super::{FINE, Flow};
+    use super::{FINE, Film, Flow};
+    use ecam_messages::state::{Function, Measures, State, Step};
     use ecam_model::time::Millis;
 
     /// Let 40 ml flow in 10 s, which the power board tells once a second, and
@@ -981,6 +1008,28 @@ mod tests {
             let has_impact = own.impact(Millis::new(u64::from(time).strict_add(5_000))) > 0;
             assert_eq!(has_impact, (400..10_650).contains(&time), "at {time}");
         }
+    }
+
+    #[test]
+    fn a_rinse_fills_the_bowl_with_its_own_water() {
+        let mut film = Film::NONE;
+        let state = |step, pumped| State {
+            function: Function::SwitchOff,
+            measures: Measures { pumped, ..Measures::default() },
+            step,
+            ..State::default()
+        };
+        // The last pump job was another one.
+        film.update(Millis::new(1_000), &state(Step::Move, 76));
+        assert_eq!(film.water, Flow::NONE, "nothing flows");
+        for second in 0..8_u16 {
+            let now = Millis::new(u64::from(second).strict_mul(1_000).strict_add(2_000));
+            film.update(now, &state(Step::Rinse, second.strict_mul(3)));
+            let (_, _, water) = film.flowed();
+            assert!(water <= u32::from(second).strict_mul(3), "{water} ml after {second} s");
+        }
+        let (_, _, water) = film.flowed();
+        assert!(water >= 18, "the bowl has {water} ml");
     }
 
     #[test]

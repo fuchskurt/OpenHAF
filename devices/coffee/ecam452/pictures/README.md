@@ -19,6 +19,7 @@ GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/f
 | `cups.py`, `glasses.py`, `geo.py`, `drops.py`, `steam.py`, `grind.py`, `coil.py`, `flow.py` | Vessels, streams and steam of the films |
 | `film.py`, `films.py`      | Films of the drinks                                                                            |
 | `care.py`, `view.py`, `guides.py` | Machine with its parts, and the films of the care and of the hand movements             |
+| `brew.py`                  | Brew unit at work, whose parts the firmware moves                                              |
 | `pg.py`, `pages.py`        | Drafts of the pages                                                                             |
 | `preview.py`               | Sheets and demo film from what the firmware draws                                              |
 | `finish.py`, `store.py`    | Keys, signs, fonts and tables, and how a part is written                                        |

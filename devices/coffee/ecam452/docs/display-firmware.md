@@ -190,11 +190,12 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 
 | Step or question                                 | Film                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
+| Steps 3 and 11 while the brew unit moves         | [Brew unit](#brew-unit) at work                                          |
 | Step 1                                           | Empty vessel. Steam rises with the measured temperature                  |
 | Step 2                                           | Grinder                                                                  |
-| Steps 3 and 4                                    | Vessel without a stream, then single drops                               |
+| Step 4                                           | Vessel without a stream, then single drops                               |
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
-| Step 8                                           | Water into a bowl, and while the milk container is cleaned out of its spout into a vessel |
+| Step 8                                           | Water into a bowl, which 100 ml of the pump job fill after switching on, before switching off and in a rinse, else the progress; and while the milk container is cleaned out of its spout into a vessel |
 | Step 9                                           | Limescale that vanishes up to half of the progress, the end of the solution |
 | Step 13, and the end                             | Full vessel, last drops, then the keys `Fertig` and plus                 |
 | Question 2, 6 with the alarm water low           | Water tank out, filled and in                                            |
@@ -202,7 +203,7 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 | 6 and 9 without a tank, alarm water circuit      | Water tank in                                                            |
 | Question 6 with the alarm grounds container full, 9 without one | Tray and grounds container                                |
 | Question 7, alarm 20 and others                  | Beans, and ground coffee                                                 |
-| Question 8 and the function 79                   | Brew unit                                                                |
+| Question 8, and the question of the function 79  | Brew unit out, rinsed and in                                             |
 | Question 9 with another accessory                | Milk container, or water spout                                           |
 | Question 4, and 5 backwards                      | Cup                                                                      |
 | Before the functions 6E, 6F, 71 and 74           | Clean the milk container, descaler, water filter, empty the circuit      |
@@ -210,6 +211,30 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 Coffee or milk comes first as in the [table of the drinks](protocol.md#drinks). The film of a pot fills the vessel in as many parts as there
 are brewings. Films have the drinks 1, 3 to 6, 8, 9, 11, 13, 14, 17, 18, 28, 29 and 33 to 39. The others show
 their finished picture, which lights up from below with the same share.
+
+### Brew unit
+
+An open view of the brew unit follows its position in the [state](protocol.md#state), with 0.11 mm for an encoder edge. The time of a movement
+is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges in a second. `crates/screen/src/brew.rs` places its parts.
+
+| Function            | Step | What the state tells                     | Film                                               |
+| ------------------- | ---- | ---------------------------------------- | -------------------------------------------------- |
+| `6B` Switches off   | 3    | From where it is home, then up to the end | Brew unit, empty                                  |
+|                     | 1    | Only with a cold boiler, at most 60 s    | Coil of the boiler with bubbles                    |
+|                     | 8    | 25 ml, only after a coffee               | Water into a bowl                                  |
+|                     | 11   | Down to 143 edges, where it can be taken out | Brew unit, empty                               |
+| `6A` Switches on    | 3    | Home, then up to the end                 | Brew unit, empty                                   |
+|                     | 1, 8 | Boiler, then 71 ml, or 100 ml after the first filling | Cup that gets warm, water into a bowl      |
+|                     | 11   | Home                                     | Brew unit, empty                                   |
+| `01` Makes a drink  | 3    | Up after the grinder                     | Loose coffee that is pressed                       |
+|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel |
+| `6D` Rinse          | 3, 11 | Home and up, then home                  | Brew unit, empty                                   |
+| `79` Removal        | 3    | Home, up, and down to 143 edges          | Brew unit, empty                                   |
+
+- **Coffee:** the state does not tell whether coffee is in the chamber. The display concludes it: step 2 puts it in, and it is pressed above
+  345 edges. Its height is the distance of both sieves, at most 9.5 mm once it was pressed.
+- **Way home:** between 150 and 45 edges the floor of the chamber lifts the coffee to the rim. Below 45 edges the arm pushes it out in 0.32 s, and it
+  falls for 0.4 s. It lies in the container until the machine is ready or the next coffee is ground.
 
 ## Fonts and symbols
 

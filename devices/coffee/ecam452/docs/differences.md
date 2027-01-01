@@ -158,6 +158,7 @@ values.
   radio module. The original firmware of the display board does not work with this firmware.
 - Recipes, profiles, beans, favourites and settings are in the EEPROM of the power board, which sends each change to both other boards. In
   the original the display board has the recipes and profiles.
+- While the brew unit moves the display shows it cut open, at its measured position, with the coffee that it presses and throws out.
 - The power board does a command once, also if its answer gets lost and the display board repeats it.
 - There is no service port. A loader of its own takes [updates](update.md) from the radio module.
 - The radio module has a [protocol of its own](protocol.md#radio-module) with 2000000 baud. The original module does not work with this

@@ -73,6 +73,8 @@ what it knows.
 - **Not packed:** everything is read from the flash as it is. So no page waits for an unpacked picture, and none needs room in the RAM.
 - **Fixed places:** the vessels of the films with their contents, surfaces and levels, the order of the scale, the height of the ice and the parts
   of the machine have their place in the index, from the left and from the top of the display. All others have 0.
+- **Brew unit:** the parts `b_...` have no depth, as their order is always the same. Their place is that of a unit at home, and the firmware moves
+  them by 1.72 points for each mm upwards. The parts behind another one end where that one covers them.
 - **Rings:** in the format 2, where 0 to 6 are black, 7 is clear and 8 to 14 are white, the stronger the farther from 7. They fill their
   picture to its edges and are scaled to the level.
 - **Character:** code (2), width, height, left, top, advance (1 each), 0, distance of its mask behind the table (4).
@@ -120,12 +122,12 @@ The table `vessels` has 430 bytes for each vessel, in the order `esp`, `cap` wit
 
 | Content                                  | Sectors of 4096 bytes |
 | ---------------------------------------- | --------------------: |
-| Films, 265 parts                         |                  2195 |
+| Films, 276 parts                         |                  2261 |
 | Drinks, 41 in four sizes                 |                  1312 |
 | Keys, symbols, fonts and the table       |                   331 |
 | Index                                    |                     8 |
 | Surface, at most                         |                    64 |
-| Left                                     |                   186 |
+| Left                                     |                   120 |
 
 ## Parts
 
@@ -181,5 +183,5 @@ leaves each part whose length has not grown at its place, so that only sectors w
 | A part gets damaged later                   | Its check value is wrong. Only this part is drawn plainly. "Repair Display Pictures" in Home Assistant finds and writes the sector, also with the same version |
 | The surface is damaged or does not work     | The firmware runs instead, see [Start](display-firmware.md#start)                           |
 
-A drink can be made during the installation. All of it is about 6.5 MB in 39000 messages, which take 11 minutes
+A drink can be made during the installation. All of it is about 6.7 MB in 40000 messages, which take 11 minutes
 in the simulation of all three boards.
