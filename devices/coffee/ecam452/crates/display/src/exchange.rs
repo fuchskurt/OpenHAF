@@ -1,6 +1,7 @@
 //! Exchange between the display board and the power board: both send a block of
 //! the same length at the same time.
 
+use crate::time::{Moment, Span};
 use ecam_model::checksum::Checksum;
 
 /// Length of a block.
@@ -27,6 +28,15 @@ const ACTIVE: u8 = 1;
 /// Flag of the loader.
 const LOADER: u8 = 2;
 
+/// Shortest pause after an exchange.
+const PAUSE: Span = Span::millis(2);
+
+/// Pause after a damaged block, in which the power board starts anew.
+const LONG_PAUSE: Span = Span::millis(30);
+
+/// Time without a valid block after which the other side counts as absent.
+pub const ABSENT: Span = Span::millis(500);
+
 const _: () = assert!(HEAD.strict_add(CONTENT) <= SUM, "a block has room for the longest content");
 
 /// Bytes of a block.
@@ -42,6 +52,26 @@ pub enum Program {
     Loader,
 }
 
+/// Time from one exchange to the next one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tempo {
+    /// 10 ms.
+    #[default]
+    Calm,
+    /// 4 ms, for an update.
+    Quick,
+}
+
+impl Tempo {
+    /// Get the time.
+    const fn period(self) -> Span {
+        match self {
+            Self::Calm => Span::millis(10),
+            Self::Quick => Span::millis(4),
+        }
+    }
+}
+
 /// Whether somebody uses the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum User {
@@ -50,6 +80,36 @@ pub enum User {
     /// Nobody does.
     #[default]
     Away,
+}
+
+/// Times of the exchanges, which the display board begins.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Pace {
+    /// Next exchange.
+    next: Moment,
+}
+
+impl Pace {
+    /// Whether the next exchange begins.
+    #[inline]
+    #[must_use = "the exchange has to begin"]
+    pub const fn is_due(&self, now: Moment) -> bool { self.next.is_reached(now) }
+
+    /// Plan the exchange after one whose block was damaged.
+    #[inline]
+    pub const fn miss(&mut self, end: Moment) { self.next = end.after(LONG_PAUSE); }
+
+    /// Plan the first exchange after a start. A reset can have broken one off.
+    #[inline]
+    #[must_use = "the exchanges follow it"]
+    pub const fn new(now: Moment) -> Self { Self { next: now.after(LONG_PAUSE) } }
+
+    /// Plan the exchange after one with a valid block.
+    #[inline]
+    pub const fn plan(&mut self, begin: Moment, end: Moment, tempo: Tempo) {
+        let (regular, earliest) = (begin.after(tempo.period()), end.after(PAUSE));
+        self.next = if regular.is_reached(earliest) { earliest } else { regular };
+    }
 }
 
 /// What each block tells beside its message.
@@ -147,7 +207,8 @@ impl Message {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTENT, LENGTH, Message, Program, Sender, User};
+    use super::{CONTENT, LENGTH, Message, Pace, Program, Sender, Tempo, User};
+    use crate::time::{Moment, Span};
     use ecam_model::checksum::Software;
 
     #[test]
@@ -176,6 +237,24 @@ mod tests {
         for level in [0, 0xFF] {
             assert_eq!(Message::read(&[level; LENGTH], &mut Software), None, "a line that stays at {level:#X}");
         }
+    }
+
+    #[test]
+    fn exchanges_keep_their_pace() {
+        let start = Moment::new(u32::MAX);
+        let mut pace = Pace::new(start);
+        assert!(!pace.is_due(start.after(Span::millis(29))), "the power board gets in step");
+        assert!(pace.is_due(start.after(Span::millis(30))), "the first one");
+        for (tempo, length, next) in
+            [(Tempo::Calm, 800, 10_000_u32), (Tempo::Quick, 800, 4_000), (Tempo::Quick, 3_000, 5_000)]
+        {
+            pace.plan(start, start.after(Span::micros(length)), tempo);
+            assert!(!pace.is_due(start.after(Span::micros(next.strict_sub(1)))), "{tempo:?} after {length} µs");
+            assert!(pace.is_due(start.after(Span::micros(next))), "{tempo:?} after {length} µs");
+        }
+        pace.miss(start);
+        assert!(!pace.is_due(start.after(Span::millis(29))), "the power board starts anew");
+        assert!(pace.is_due(start.after(Span::millis(30))), "and is ready");
     }
 
     #[test]

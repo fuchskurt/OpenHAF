@@ -6,4 +6,13 @@
 #![feature(const_trait_impl, integer_casts)]
 #![expect(clippy::exhaustive_enums, clippy::exhaustive_structs, reason = "both boards build and match them")]
 
+#[cfg(test)] extern crate alloc;
+
+pub mod checksum;
 pub mod exchange;
+pub mod firmware;
+pub mod flash;
+pub mod loader;
+pub mod place;
+pub mod time;
+pub mod update;
