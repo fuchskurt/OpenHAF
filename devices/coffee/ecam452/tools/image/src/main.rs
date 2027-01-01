@@ -1,8 +1,9 @@
-//! Makes the content of the flash and the file for an update, and checks a dump
-//! of the original.
+//! Makes the content of the flash and the files for updates, and checks a
+//! dump of the original.
 
 #![forbid(unsafe_code)]
 
+mod display;
 mod dump;
 mod firmware;
 #[cfg(feature = "probe-rs")] mod flash;
@@ -16,7 +17,8 @@ use programs::Loads;
 use std::{env, fs, io, io::Write as _, path::Path, process::ExitCode};
 
 /// Usage of the tool.
-const USAGE: &str = "image <flash.bin> <firmware.update> | image --original <original-flash.bin>";
+const USAGE: &str = "image <flash.bin> <firmware.update> | image --original <original-flash.bin>
+image --display <display.update> | image --display-install <loader.bin> <installer.elf>";
 
 /// Check the dump of the original firmware at `path`.
 fn check(path: &Path) -> Result<String, Box<dyn Error>> {
@@ -31,8 +33,15 @@ fn main() -> ExitCode {
     if env::args_os().nth(1).is_some_and(|arg| arg == "--flash") {
         return report(flash::run(arguments.skip(1)), 1);
     }
+    if env::args_os().nth(1).is_some_and(|arg| arg == "--display-install") {
+        return match (arguments.nth(1), arguments.next(), arguments.next()) {
+            (Some(loader), Some(program), None) => report(display::install(Path::new(&loader), Path::new(&program)), 1),
+            _ => report(Err(USAGE.into()), 2),
+        };
+    }
     let (result, code) = match (arguments.next(), arguments.next(), arguments.next()) {
         (Some(option), Some(path), None) if option == "--original" => (check(Path::new(&path)), 1),
+        (Some(option), Some(path), None) if option == "--display" => (display::update(Path::new(&path)), 1),
         (Some(binary), Some(file), None) => (make(Path::new(&binary), Path::new(&file)), 1),
         _ => (Err(USAGE.into()), 2),
     };

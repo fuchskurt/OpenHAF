@@ -11,8 +11,9 @@ use object::{
 /// Value of erased flash.
 const ERASED: u8 = 0xFF;
 
-/// Get the content of the part `room` of the flash, up to its last used byte.
-pub fn image(elf: &[u8], room: &Range<u32>) -> Result<Vec<u8>, Box<dyn Error>> {
+/// Get the content of the part `room` of the memory, up to its last used byte,
+/// for a program with its stack in `ram`.
+pub fn image(elf: &[u8], ram: &Range<u32>, room: &Range<u32>) -> Result<Vec<u8>, Box<dyn Error>> {
     let file = ElfFile32::<Endianness>::parse(elf)?;
     let endian = file.endian();
     let elf_info = file.elf_header();
@@ -32,13 +33,13 @@ pub fn image(elf: &[u8], room: &Range<u32>) -> Result<Vec<u8>, Box<dyn Error>> {
         place(&mut image, room, address, data)?;
     }
     let end = u32::try_from(image.len()).map_err(|_error| "too large")?;
-    vectors::check(&image, &(room.start..room.start.saturating_add(end)))?;
+    vectors::check(&image, ram, &(room.start..room.start.saturating_add(end)))?;
     Ok(image)
 }
 
 /// Put `data` at `address` into the `image` of the addresses `room`.
 pub fn place(image: &mut Vec<u8>, room: &Range<u32>, address: u32, data: &[u8]) -> Result<(), Box<dyn Error>> {
-    let outside = || format!("the segment at {address:#010X} is not in its part of the flash");
+    let outside = || format!("the segment at {address:#010X} is not in its part of the memory");
     let size = usize::try_from(room.end.saturating_sub(room.start))?;
     let start = usize::try_from(address.checked_sub(room.start).ok_or_else(outside)?)?;
     let end = start.checked_add(data.len()).filter(|&end| end <= size).ok_or_else(outside)?;

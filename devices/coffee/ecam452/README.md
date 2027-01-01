@@ -19,6 +19,9 @@ Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Emb
 
 Power board of the ECAM452.67.G, De'Longhi spare part `AS00010614`, with an STM32G070CB. The [pins](docs/hardware.md) come from the original firmware.
 
+Its [display board](docs/display.md) with an STM32H7B0VB has a [loader](docs/display-update.md) and a first firmware, which shows the state of
+the link and of the updates. Without this installation the display board keeps its original firmware.
+
 ## Building
 
 Run all commands in this folder. `rust-toolchain.toml` installs the toolchain at the first build.
@@ -29,6 +32,8 @@ cargo make check-flash    # build and check without a probe
 cargo make flash          # all loads including the heater
 cargo make flash-mechanics # cold operation
 cargo make flash-standby  # no loads
+cargo make display-flash  # loader of the display board
+cargo make display-ota    # file for an update of the display board
 ```
 
 **Choose one flash command after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,
@@ -53,7 +58,7 @@ The installer uses the probe-rs library.
 
 | Path     | Contents                                                                |
 | -------- | ----------------------------------------------------------------------- |
-| `boards` | Tasks and drivers for the power board, and its loader                   |
+| `boards` | Programs for the power board and the display board, with their loaders |
 | `crates` | Crates without hardware, see [Architecture](docs/architecture.md)       |
 | `docs`   | [Documentation](docs/README.md)                                         |
 | `tools`  | Makes and checks the image, and checks a dump of the original           |

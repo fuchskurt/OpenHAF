@@ -1,13 +1,17 @@
 use crate::{
+    display,
     dump::{check, checksum},
     firmware::{image, place},
     programs::root,
     update::Update,
-    vectors::{FLASH_SIZE, LOADER, ROOM},
+    vectors::{FLASH_SIZE, LOADER, RAM, ROOM},
 };
 use core::panic::AssertUnwindSafe;
+use ecam_display::place::{MEMORY, ROOM as PLACE};
 use ecam_loader::{Cause, FIRMWARE, Loader, PAGE, PAGES, Port, Room, SEAL, checksum::Software};
 use std::{fs, panic};
+
+const _: () = assert!(PLACE >= 0xB_5000, "a place takes the longest firmware");
 
 /// Time in ms after which a loader that still waits has found no firmware.
 const LONG: u32 = 60_000;
@@ -130,7 +134,7 @@ fn a_segment_has_to_be_in_the_flash() {
     assert!(place(&mut flash, &ROOM, 0x0800_0FFF, &[1]).is_err(), "in the loader");
     assert!(place(&mut flash, &ROOM, 0x0801_FFF7, &[1, 2]).is_err(), "in the seal");
     assert!(place(&mut flash, &ROOM, 0x2000_0000, &[1]).is_err(), "in the RAM");
-    assert!(image(&[], &ROOM).is_err(), "no file");
+    assert!(image(&[], &RAM, &ROOM).is_err(), "no file");
 }
 
 #[test]
@@ -188,4 +192,29 @@ fn the_loader_starts_the_firmware_of_the_tool() {
             assert!(!starts(&damaged), "{length} bytes with another bit at {place:#X}");
         }
     }
+}
+
+#[test]
+fn the_linker_has_the_layout_of_the_display_board() {
+    let loader = display::LOADER;
+    let length = loader.end.strict_sub(loader.start);
+    assert_eq!(memory("boards/display-loader/memory.x", "FLASH"), Some([loader.start, length]), "four sectors");
+    assert_eq!(memory("boards/display/memory.x", "FLASH"), Some([MEMORY, 0xB_5000]), "up to the picture");
+    for file in ["boards/display-loader/memory.x", "boards/display/memory.x"] {
+        assert_eq!(memory(file, "RAM"), Some([0x2000_0000, 0x2_0000]), "{file}");
+    }
+}
+
+#[test]
+fn the_file_for_the_display_has_its_head() {
+    let mut firmware: Vec<u8> = [0x2002_0000_u32, 0x2400_0101].into_iter().flat_map(u32::to_le_bytes).collect();
+    assert!(display::file(firmware.clone()).is_err(), "too short");
+    firmware.resize(0x1001, 7);
+    let file = display::file(firmware.clone()).unwrap_or_default();
+    assert_eq!(file.len(), 0x1014, "head and whole words");
+    assert_eq!(file.first_chunk(), Some(b"ECDU"), "begin");
+    assert_eq!(file.get(7..12), Some(&[0, 4, 0x10, 0, 0][..]), "a zero and the length");
+    assert_eq!(file.get(16..0x1011), Some(&*firmware), "firmware");
+    put(&mut firmware, 4, 0x0800_0101_u32.to_le_bytes());
+    assert!(display::file(firmware).is_err(), "it does not run in the RAM");
 }

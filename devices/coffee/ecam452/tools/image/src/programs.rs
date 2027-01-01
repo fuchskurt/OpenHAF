@@ -3,7 +3,7 @@
 use crate::{
     firmware,
     update::Update,
-    vectors::{LOADER, ROOM},
+    vectors::{LOADER, RAM, ROOM},
 };
 use core::error::Error;
 use std::{
@@ -50,7 +50,47 @@ impl Loads {
 }
 
 /// Folder for the built programs, which its end removes.
-struct Folder(PathBuf);
+pub struct Folder(PathBuf);
+
+impl Folder {
+    /// Build a program with an alias of Cargo, and get its ELF file.
+    pub fn compile(
+        &self,
+        root: &Path,
+        [alias, name]: [&str; 2],
+        arguments: &[&str],
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        self.compile_with(root, [alias, name], arguments, None)
+    }
+
+    /// Build a program that needs another `file` by this variable.
+    pub fn compile_with(
+        &self,
+        root: &Path,
+        [alias, name]: [&str; 2],
+        arguments: &[&str],
+        file: Option<(&str, &Path)>,
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let status = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .current_dir(root)
+            .envs(file)
+            .args([alias, "--locked", "-Zunstable-options", "--artifact-dir"])
+            .arg(&self.0)
+            .args(arguments)
+            .status()?;
+        if status.success() { Ok(fs::read(self.0.join(name))?) } else { Err(format!("{name} does not build").into()) }
+    }
+
+    /// Create a folder in the one for the built files.
+    pub fn new(root: &Path) -> Result<Self, Box<dyn Error>> {
+        let path = root.join("target").join(format!("ecam-flash-{}", process::id()));
+        fs::create_dir_all(&path)?;
+        Ok(Self(path))
+    }
+
+    /// Get its path.
+    pub fn path(&self) -> &Path { &self.0 }
+}
 
 impl Drop for Folder {
     #[inline]
@@ -61,28 +101,10 @@ impl Drop for Folder {
 /// the loader and the sealed firmware.
 pub fn build(loads: Loads) -> Result<(Vec<u8>, Update), Box<dyn Error>> {
     let root = root()?;
-    let folder = Folder(root.join("target").join(format!("ecam-flash-{}", process::id())));
-    fs::create_dir_all(&folder.0)?;
-    let loader = compile(&root, &folder.0, ["loader", "ecam452-loader"], &[])?;
-    let elf = compile(&root, &folder.0, ["image", "ecam452-power"], loads.arguments())?;
-    Ok((firmware::image(&loader, &LOADER)?, Update::new(firmware::image(&elf, &ROOM)?)?))
-}
-
-/// Build a program into `directory` with an alias of Cargo, and get its ELF
-/// file.
-fn compile(
-    root: &Path,
-    directory: &Path,
-    [alias, name]: [&str; 2],
-    arguments: &[&str],
-) -> Result<Vec<u8>, Box<dyn Error>> {
-    let status = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-        .current_dir(root)
-        .args([alias, "--locked", "-Zunstable-options", "--artifact-dir"])
-        .arg(directory)
-        .args(arguments)
-        .status()?;
-    if status.success() { Ok(fs::read(directory.join(name))?) } else { Err(format!("{name} does not build").into()) }
+    let folder = Folder::new(&root)?;
+    let loader = folder.compile(&root, ["loader", "ecam452-loader"], &[])?;
+    let elf = folder.compile(&root, ["image", "ecam452-power"], loads.arguments())?;
+    Ok((firmware::image(&loader, &RAM, &LOADER)?, Update::new(firmware::image(&elf, &RAM, &ROOM)?)?))
 }
 
 /// Get the folder of the device.

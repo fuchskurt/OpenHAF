@@ -16,13 +16,13 @@ pub const ROOM: Range<u32> = LOADER.end..LOADER.end.strict_add(SEAL_U32);
 pub const FLASH_SIZE: usize = 0x2_0000;
 
 /// Addresses that the stack pointer may have, the end of the RAM included.
-const RAM: Range<u32> = 0x2000_0008..0x2000_9001;
+pub const RAM: Range<u32> = 0x2000_0008..0x2000_9001;
 
-/// Check that `image` starts with a stack pointer in the RAM and a reset vector
+/// Check that `image` starts with a stack pointer in `ram` and a reset vector
 /// within `code`.
-pub fn check(image: &[u8], code: &Range<u32>) -> Result<(), Box<dyn Error>> {
+pub fn check(image: &[u8], ram: &Range<u32>, code: &Range<u32>) -> Result<(), Box<dyn Error>> {
     let [stack, reset] = [0, 4].map(|place| word(image, place).unwrap_or_default());
-    if !RAM.contains(&stack) || !stack.is_multiple_of(8) {
+    if !ram.contains(&stack) || !stack.is_multiple_of(8) {
         return Err(format!("the stack pointer {stack:#010X} is not in the RAM").into());
     }
     if reset < code.start.saturating_add(8) || !code.contains(&reset) || reset.is_multiple_of(2) {

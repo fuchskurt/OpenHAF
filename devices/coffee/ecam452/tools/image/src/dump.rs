@@ -1,6 +1,6 @@
 //! Check of a dump of the original firmware.
 
-use crate::vectors::{self, FLASH, FLASH_SIZE};
+use crate::vectors::{self, FLASH, FLASH_SIZE, RAM};
 use core::error::Error;
 
 /// Place of the application behind the bootloader.
@@ -19,9 +19,9 @@ pub fn check(dump: &[u8]) -> Result<u32, Box<dyn Error>> {
     }
     let start = FLASH.saturating_add(0x2000);
     let end = FLASH.saturating_add(0x2_0000);
-    vectors::check(dump, &(FLASH..start))?;
+    vectors::check(dump, &RAM, &(FLASH..start))?;
     let application = dump.get(APPLICATION..SUM).unwrap_or_default();
-    vectors::check(application, &(start..end))?;
+    vectors::check(application, &RAM, &(start..end))?;
     let stored = vectors::word(dump, SUM).unwrap_or_default();
     let sum = checksum(application);
     if stored == sum { Ok(sum) } else { Err(format!("checksum {sum:#010X} instead of {stored:#010X}").into()) }
