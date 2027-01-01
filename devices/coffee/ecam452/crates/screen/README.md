@@ -8,6 +8,7 @@ page is a list of areas and masks, which the DMA2D of the display board draws.
 | `action` | Keys beside the display, pages and what a touch does                                             |
 | `advice` | Advice for beans from the time and the taste of a test espresso, feature `surface`               |
 | `brew`   | Brew unit that follows its measured position, feature `surface`                                  |
+| `camera` | Movement from one film to the next one through the machine, feature `surface`                     |
 | `client` | Talk with the power board and the radio module: Hello, requests, state, changed values, tiles and news |
 | `face`   | Masks of the characters and symbols of the program itself                                        |
 | `film`   | Streams and levels that follow the measured amounts, feature `surface`                           |

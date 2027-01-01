@@ -195,6 +195,133 @@ pub struct Rings {
     pub veil:  Option<Veil>,
 }
 
+/// Group of shapes that is drawn beside the display and then scaled as one
+/// picture, with one opacity for all of it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Lens {
+    /// Opacity, 255 for all of it.
+    pub alpha:    u8,
+    /// Part of the display that the group needs without the lens.
+    pub area:     Window,
+    /// Number of the shapes that follow and belong to it.
+    pub count:    u16,
+    /// Background of the group, `None` for one that is clear between its
+    /// shapes.
+    pub glow:     Option<Glow>,
+    /// Whether half a point is fine enough, as it moves.
+    pub is_quick: bool,
+    /// Place of the upper left point of the display in 1/16 of a point.
+    pub place:    [i32; 2],
+    /// Size, [`Scaled::FULL`] for the usual one.
+    pub size:     u16,
+    /// How much it fades to both sides of a film, 255 for all of it.
+    pub soft:     u8,
+}
+
+impl Lens {
+    /// Distances from the left between which a film begins and between which it
+    /// ends.
+    const SIDES: [[i32; 2]; 2] = [[200, 260], [480, 440]];
+    /// Height in 1/16 of a point in which something ends softly.
+    const SOFT: i32 = 128;
+    /// Lines in which something can end softly.
+    pub(crate) const SOFT_LINES: usize = 10;
+
+    /// Get the most columns of the display with this `height` whose part of the
+    /// group has room in a memory for a number of points.
+    #[inline]
+    #[must_use = "the number is only computed"]
+    pub fn columns(&self, height: u16, room: u32) -> u16 {
+        let full = u32::from(Scaled::FULL);
+        let scaled = u32::from(height).saturating_mul(full).checked_div(self.size.into()).unwrap_or_default();
+        let lines = scaled.saturating_add(4).min(self.area.size[1].into());
+        let columns = room.checked_div(lines).unwrap_or_default().saturating_sub(4);
+        let scaled_back = columns.saturating_mul(self.size.into()).checked_div(full);
+        scaled_back.unwrap_or_default().max(1).saturating_cast()
+    }
+
+    /// Get place and size on the display.
+    #[inline]
+    #[must_use = "the frame is only computed"]
+    pub fn frame(&self) -> ([i16; 2], [u16; 2]) {
+        let mut all = self.place.into_iter().zip(self.area.from).zip(self.area.size).map(|((place, from), length)| {
+            let to = |own: u16| {
+                let way = i32::from(own).saturating_mul(self.size.into()).saturating_mul(16);
+                place.saturating_add(way.checked_div(Scaled::FULL.into()).unwrap_or_default()).wrapping_shr(4)
+            };
+            let begin = to(from).saturating_sub(1);
+            let end = to(from.saturating_add(length)).saturating_add(2);
+            (begin.saturating_cast::<i16>(), end.saturating_sub(begin).saturating_cast::<u16>())
+        });
+        let [(x, width), (y, height)] = [(); 2].map(|()| all.next().unwrap_or_default());
+        let [[side, _], _] = Self::SIDES;
+        let hidden = if self.soft > 0 { side.saturating_cast::<i16>().saturating_sub(x).max(0) } else { 0 };
+        ([x.saturating_add(hidden), y], [width.saturating_sub(hidden.unsigned_abs()), height])
+    }
+
+    /// Get how much of the column `x` of the display is drawn, 255 for all.
+    pub(crate) fn side(&self, x: i32) -> u8 {
+        let parts = Self::SIDES.map(|[from, to]| {
+            let way = x.saturating_sub(from).saturating_mul(to.saturating_sub(from).signum());
+            way.saturating_mul(255).checked_div(to.saturating_sub(from).saturating_abs()).unwrap_or(255_i32)
+        });
+        let cover = parts.into_iter().fold(255_i32, Ord::min).max(0_i32);
+        let hidden = 255_i32.saturating_sub(cover).saturating_mul(self.soft.into());
+        // nonzero: a constant.
+        255_i32.saturating_sub(hidden.wrapping_div(255)).saturating_cast()
+    }
+
+    /// Get the point of the group at a `place` of the display in 1/16 of a
+    /// point in the direction `axis`, with its distance to the next one in
+    /// 1/16.
+    pub(crate) fn source(&self, axis: usize, place: i32) -> (i32, u32) {
+        let from = self.place.get(axis).copied().unwrap_or_default();
+        let distance = place.saturating_sub(from);
+        let scaled = distance.saturating_mul(Scaled::FULL.into()).checked_div(self.size.into()).unwrap_or_default();
+        let point = scaled.saturating_sub(8);
+        (point.wrapping_shr(4), (point & 15).saturating_cast())
+    }
+
+    /// Get the place on the display of a point of the group in the direction
+    /// `axis`.
+    pub(crate) fn target(&self, axis: usize, place: i32) -> i32 {
+        let from = self.place.get(axis).copied().unwrap_or_default();
+        let way = place.saturating_mul(16).saturating_add(8).saturating_mul(self.size.into());
+        from.saturating_add(way.checked_div(Scaled::FULL.into()).unwrap_or_default()).wrapping_shr(4)
+    }
+
+    /// Get how much of the line `y` of the display is drawn, 255 for all. What
+    /// comes from above the display ends softly if its end is seen.
+    pub(crate) fn top(&self, y: i32) -> u8 {
+        let [_, edge] = self.place;
+        let length = edge.clamp(0_i32, Self::SOFT);
+        let below = y.saturating_mul(16).saturating_add(8).saturating_sub(edge);
+        if length == 0_i32 || below >= length {
+            return u8::MAX;
+        }
+        below.max(0_i32).saturating_mul(255).checked_div(length).unwrap_or_default().saturating_cast()
+    }
+
+    /// Get the part of the group that a `window` of the display needs, `None`
+    /// for nothing.
+    #[inline]
+    #[must_use = "the window is only computed"]
+    pub fn window(&self, window: Window) -> Option<Window> {
+        let clip = |axis: usize| {
+            let (begin, length) = (*window.from.get(axis)?, *window.size.get(axis)?);
+            let (from, size) = (*self.area.from.get(axis)?, *self.area.size.get(axis)?);
+            let end_of = i32::from(begin).saturating_add(length.into()).saturating_mul(16);
+            let (first, _) = self.source(axis, i32::from(begin).saturating_mul(16));
+            let (last, _) = self.source(axis, end_of);
+            let start = first.max(from.into());
+            let end = last.saturating_add(2).min(i32::from(from).saturating_add(size.into()));
+            (end > start).then(|| (start.saturating_cast::<u16>(), end.saturating_sub(start).saturating_cast::<u16>()))
+        };
+        let ((x, width), (y, height)) = (clip(0)?, clip(1)?);
+        Some(Window { from: [x, y], size: [width, height] })
+    }
+}
+
 /// Picture with colours that is drawn smaller than it is stored.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Scaled {
@@ -304,4 +431,60 @@ pub struct Letter {
     pub place:  [i16; 2],
     /// Width and height in points.
     pub size:   [u8; 2],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lens, Window};
+
+    /// Get a lens for a film.
+    const fn lens(place: [i32; 2], size: u16) -> Lens {
+        Lens {
+            alpha: 255,
+            area: Window { from: [200, 0], size: [280, 320] },
+            count: 1,
+            glow: None,
+            is_quick: false,
+            place,
+            size,
+            soft: 255,
+        }
+    }
+
+    #[test]
+    fn a_strip_has_room_for_its_group() {
+        for size in (1_500..9_000).step_by(100) {
+            for height in [8, 100, 320] {
+                let own = lens([0_i32, 0_i32], size);
+                let columns = own.columns(height, 8_192);
+                assert!(columns > 4, "{height} points high with {size}");
+                for x in (0..480_u16.saturating_sub(columns)).step_by(7) {
+                    let Some(part) = own.window(Window { from: [x, 0], size: [columns, height] }) else { continue };
+                    let [width, lines] = part.size.map(u32::from);
+                    let all = width.strict_mul(lines);
+                    assert!(all <= 8_192, "{all} points for {columns} columns of {height} with {size}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_lens_without_a_change_keeps_each_place() {
+        let own = lens([0_i32, 0_i32], 4_096);
+        assert_eq!(own.frame(), ([200, -1], [282, 323]), "a point more at each side");
+        let window = Window { from: [180, 10], size: [48, 20] };
+        assert_eq!(own.window(window), Some(Window { from: [200, 9], size: [29, 22] }), "its part with its edges");
+        assert_eq!(own.window(Window { from: [100, 0], size: [48, 320] }), None, "nothing");
+        assert_eq!(
+            [200_i32, 260_i32, 400_i32, 440_i32, 480_i32].map(|x| own.side(x)),
+            [0, 255, 255, 255, 0],
+            "its sides"
+        );
+        assert_eq!([0_i32, 319_i32].map(|y| own.top(y)), [255; 2], "no end is seen");
+        assert_eq!(
+            [9_i32, 10_i32, 30_i32].map(|y| lens([0_i32, 160_i32], 3_000).top(y)),
+            [0, 15, 255],
+            "the end is soft"
+        );
+    }
 }

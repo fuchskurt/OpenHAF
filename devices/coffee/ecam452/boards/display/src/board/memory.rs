@@ -25,27 +25,38 @@ const PICTURE: usize = {
 };
 /// Place of the buffers behind both pictures.
 const BUFFERS: usize = START.strict_add(PICTURE.strict_mul(2));
-/// Place of the points of all masks. The surface has its strip before it.
-const MASKS: usize = 0x240B_0000;
+/// Place of the points of all masks. The surface has them before its strips.
+const MASKS: usize = if cfg!(feature = "surface") { 0x2409_A000 } else { 0x240B_0000 };
 
 const _: () = {
     assert!(MASKS.strict_add(POINTS) <= mark::PLACE, "the masks end before the mark");
+    assert!(BUFFERS.strict_add(size_of::<Buffers>()) <= MASKS, "the buffers end before the masks");
     #[cfg(feature = "surface")]
-    assert!(BUFFERS.strict_add(size_of::<Buffers>()) <= STRIP, "the buffers end before the strip");
+    assert!(MASKS.strict_add(POINTS) <= STRIP, "the masks end before the strip");
     #[cfg(feature = "surface")]
-    assert!(STRIP.strict_add(size_of::<Dots>()) <= MASKS, "the strip ends before the masks");
+    assert!(STRIP.strict_add(size_of::<Dots>()) <= GROUP, "the strip ends before that of a film");
+    #[cfg(feature = "surface")]
+    assert!(GROUP.strict_add(size_of::<Film>()) <= mark::PLACE, "both end before the mark");
 };
 
 /// Whether the buffers have an owner.
 static IS_TAKEN: AtomicBool = AtomicBool::new(false);
 
-/// Place of the strip, which is the only part with a cache.
+/// Place of the strip, which has a cache.
 #[cfg(feature = "surface")]
 const STRIP: usize = 0x240A_0000;
+
+/// Place of the strip of a film, which has a cache, too.
+#[cfg(feature = "surface")]
+const GROUP: usize = 0x240B_0000;
 
 /// Points of a strip: 48 columns of the display.
 #[cfg(feature = "surface")]
 pub const DOTS: usize = 15_360;
+
+/// Points of the strip of a film: 44 columns of the display.
+#[cfg(feature = "surface")]
+pub const FILM: usize = 14_336;
 
 /// Most ms of a tone.
 #[cfg(feature = "surface")]
@@ -54,6 +65,10 @@ pub const TONE: usize = 1_024;
 /// Strip in which the surface draws.
 #[cfg(feature = "surface")]
 pub type Dots = [Dot; DOTS];
+
+/// Strip in which the surface draws a film that the camera sees.
+#[cfg(feature = "surface")]
+pub type Film = [Dot; FILM];
 
 /// Tables of a tone for its two registers.
 #[cfg(feature = "surface")]
@@ -90,6 +105,9 @@ pub struct Memory {
     /// Strip.
     #[cfg(feature = "surface")]
     pub dots:    &'static mut Dots,
+    /// Strip of a film.
+    #[cfg(feature = "surface")]
+    pub film:    &'static mut Film,
     /// Points of all masks.
     pub points:  &'static mut [u8; POINTS],
 }
@@ -163,16 +181,21 @@ pub fn take() -> Option<Memory> {
     if IS_TAKEN.swap(true, Ordering::Relaxed) {
         return None;
     }
-    // SAFETY: the masks are behind everything else, and have only numbers.
+    // SAFETY: nothing else is at the place of the masks, which have only
+    // numbers.
     let points = unsafe { clear::<[u8; POINTS]>(MASKS)? };
     unpack(points);
-    // SAFETY: the buffers are behind the pictures, and have only numbers.
+    // SAFETY: the buffers are between the pictures and the masks, and have only
+    // numbers.
     let buffers = unsafe { clear(BUFFERS)? };
     Some(Memory {
         buffers,
         // SAFETY: the strip is behind the buffers, and has only numbers.
         #[cfg(feature = "surface")]
         dots: unsafe { clear(STRIP)? },
+        // SAFETY: the strip of a film is behind it, and has only numbers.
+        #[cfg(feature = "surface")]
+        film: unsafe { clear(GROUP)? },
         points,
     })
 }

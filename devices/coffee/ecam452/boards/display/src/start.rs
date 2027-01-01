@@ -160,7 +160,7 @@ fn start(chip: Peripherals, parts: Start) -> ! {
     #[cfg(not(feature = "surface"))]
     let painter = Painter::new(chip.DMA2D, memory.points);
     #[cfg(feature = "surface")]
-    let painter = Painter::new(chip.DMA2D, memory.dots, memory.points, parts.scb);
+    let painter = Painter::new(chip.DMA2D, (memory.dots, memory.film), memory.points, parts.scb);
     #[cfg(feature = "surface")]
     let health = Health::new(Sensor::new(chip.DTS), parts.trial);
     let link = Link::new(

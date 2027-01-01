@@ -5,7 +5,7 @@
 
 use crate::{
     board::{
-        memory::{DOTS, Dots, Half},
+        memory::{DOTS, Dots, FILM, Film, Half},
         unit::Unit,
     },
     logic::boxes::{Boxes, points},
@@ -14,11 +14,11 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use cortex_m::peripheral::SCB;
 use ecam_pictures::{
     album::Album,
-    canvas::{Shades, Strip},
+    canvas::{Dot, Shades, Strip, multiply},
     index::Format,
-    layer::{Layer, Paint, Window},
+    layer::{Layer, Lens, Paint, Window},
 };
-use ecam_screen::scene::{Scene, Shape};
+use ecam_screen::scene::{Group, Scene, Shape};
 use embassy_futures::yield_now;
 use embassy_stm32::{
     Peri,
@@ -65,6 +65,8 @@ pub struct Painter {
     depth:  &'static mut [u8; DOTS],
     /// Strip.
     dots:   &'static mut Dots,
+    /// Strip of a film that is seen through a lens.
+    film:   &'static mut Film,
     /// Points of all masks.
     points: &'static [u8],
     /// Caches.
@@ -76,10 +78,16 @@ pub struct Painter {
 }
 
 impl Painter {
-    /// Blend a picture into the strip of a `window`. Returns whether the DMA2D
-    /// could do it.
-    async fn blend(&mut self, window: Window, own: &Layer, album: &Album<'_>, writer: &mut Writer) -> bool {
-        let base = self.dots.as_mut_ptr().expose_provenance();
+    /// Blend a picture into the strip of a `window` at `base`. Returns whether
+    /// the DMA2D could do it.
+    async fn blend(
+        &mut self,
+        window: Window,
+        base: usize,
+        own: &Layer,
+        album: &Album<'_>,
+        writer: &mut Writer,
+    ) -> bool {
         if set_layer(window, own, album, base).is_none() {
             return false;
         }
@@ -121,12 +129,39 @@ impl Painter {
         true
     }
 
+    /// Draw a group of shapes that is seen through a `lens` into the strip of a
+    /// `window`, as many columns at once as the strip of a film has room for.
+    async fn film(&mut self, window: Window, lens: &Lens, group: &Group<'_>, album: Option<&Album<'_>>) {
+        let Window { from: [left, top], size: [width, height] } = window;
+        let end = left.saturating_add(width);
+        let most = lens.columns(height, FILM.saturating_cast());
+        // nonzero: at least 1.
+        for x in (left..end).step_by(most.into()) {
+            let columns = end.saturating_sub(x).min(most);
+            let part = Window { from: [x, top], size: [columns, height] };
+            let Some(own) = lens.window(part) else { continue };
+            Strip::new(own, self.film, self.depth).clear(lens);
+            self.shapes(own, group, album).await;
+            // The rightmost column of the strip comes first.
+            let after = Window { from: [0; 2], size: [end.saturating_sub(x.saturating_add(columns)), height] };
+            let first = points(after).saturating_cast::<usize>();
+            let Some((dots, depth)) = self.dots.get_mut(first..).zip(self.depth.get_mut(first..)) else { continue };
+            Strip::new(part, dots, depth).lens(lens, &Strip::new(own, self.film, &mut []));
+        }
+    }
+
     /// Create with the `memory` of the strip.
-    pub fn new(unit: Peri<'static, DMA2D>, dots: &'static mut Dots, points: &'static [u8], scb: SCB) -> Self {
+    pub fn new(
+        unit: Peri<'static, DMA2D>,
+        (dots, film): (&'static mut Dots, &'static mut Film),
+        points: &'static [u8],
+        scb: SCB,
+    ) -> Self {
         Self {
             areas: AREAS.take(),
             depth: DEPTH.take(),
             dots,
+            film,
             points,
             scb,
             shades: Shades::new(),
@@ -136,33 +171,57 @@ impl Painter {
 
     /// Draw a part that fits into the strip.
     async fn part(&mut self, half: Half, window: Window, scene: &Scene, album: Option<&Album<'_>>) {
-        let mut writer = Writer::Processor;
-        for (number, shape) in scene.shapes().iter().enumerate() {
+        for group in scene.groups() {
+            if let Some(lens) = group.lens {
+                self.film(window, &lens, &group, album).await;
+            } else {
+                self.shapes(window, &group, album).await;
+            }
+        }
+        let strip = Strip::new(window, self.dots, self.depth);
+        half.write(window, |line, column| strip.show(line, &self.shades, column));
+    }
+
+    /// Draw a group of shapes into its strip. On empty points the DMA2D does
+    /// not multiply the colours with their alpha, so it only draws the lowest
+    /// shapes of a clear film, and the processor multiplies them.
+    async fn shapes(&mut self, window: Window, group: &Group<'_>, album: Option<&Album<'_>>) {
+        let is_film = group.lens.is_some();
+        let is_clear = group.lens.is_some_and(|lens| lens.glow.is_none());
+        let base = if is_film { self.film.as_mut_ptr() } else { self.dots.as_mut_ptr() }.expose_provenance();
+        let (mut writer, mut is_lowest) = (Writer::Processor, true);
+        for (number, shape) in (group.first..).zip(group.shapes) {
             let area = self.areas.get(number).copied().flatten();
             if !area.is_some_and(|own| Boxes::do_overlap(own, window)) {
                 continue;
             }
             if let (Shape::Layer(own), Some(open)) = (*shape, album)
-                && self.blend(window, &own, open, &mut writer).await
+                && (is_lowest || !is_clear)
+                && self.blend(window, base, &own, open, &mut writer).await
             {
                 continue;
             }
-            self.take_back(&mut writer, window);
-            let mut strip = Strip::new(window, self.dots, self.depth);
-            let _is_missing = shape.draw(&mut strip, self.points, album);
+            self.take_back(&mut writer, window, [is_film, is_clear]);
+            is_lowest = false;
+            let dots: &mut [Dot] = if is_film { self.film } else { self.dots };
+            let _is_missing = shape.draw(&mut Strip::new(window, dots, self.depth), self.points, album);
         }
-        self.take_back(&mut writer, window);
-        let strip = Strip::new(window, self.dots, self.depth);
-        half.write(window, |line, column| strip.show(line, &self.shades, column));
+        self.take_back(&mut writer, window, [is_film, is_clear]);
     }
 
-    /// Let the processor see what the DMA2D has written.
-    fn take_back(&mut self, writer: &mut Writer, window: Window) {
-        if *writer == Writer::Unit {
-            // SAFETY: the processor has written nothing since the cache was
-            // cleaned, and nothing else is in its lines.
-            unsafe { self.scb.invalidate_dcache_by_address(self.dots.as_ptr().addr(), bytes(window)) }
-            *writer = Writer::Processor;
+    /// Let the processor see what the DMA2D has written, and multiply the
+    /// colours of a clear film with their alpha.
+    fn take_back(&mut self, writer: &mut Writer, window: Window, [is_film, is_clear]: [bool; 2]) {
+        if *writer == Writer::Processor {
+            return;
+        }
+        *writer = Writer::Processor;
+        let dots: &mut [Dot] = if is_film { self.film } else { self.dots };
+        // SAFETY: the processor has written nothing since the cache was
+        // cleaned, and nothing else is in its lines.
+        unsafe { self.scb.invalidate_dcache_by_address(dots.as_ptr().addr(), bytes(window)) }
+        if let Some(own) = dots.get_mut(..points(window).saturating_cast()).filter(|_| is_clear) {
+            multiply(own);
         }
     }
 }
@@ -193,6 +252,11 @@ pub fn changes(before: &Scene, next: &Scene, album: Option<&Album<'_>>) -> Boxes
     } else {
         old.iter().chain(new).for_each(add);
     }
+    if boxes.iter().next().is_some() {
+        // What is behind a lens is not at its usual place.
+        let scaled = lenses(before).chain(lenses(next));
+        scaled.filter_map(|own| Shape::Lens(own).bounds(album)).for_each(|area| boxes.add(area.into()));
+    }
     boxes
 }
 
@@ -201,6 +265,9 @@ fn formats() {
     pac::DMA2D.bgpfccr().write(|format| format.set_cm(BgpfccrCm::Argb8888));
     pac::DMA2D.opfccr().write(|format| format.set_cm(OpfccrCm::Argb8888));
 }
+
+/// Get the lenses of a scene.
+fn lenses(scene: &Scene) -> impl Iterator<Item = Lens> { scene.groups().filter_map(|group| group.lens) }
 
 /// Set the blending of a picture into the strip at `base`, `None` if the
 /// processor has to do it or is quicker.

@@ -15,6 +15,18 @@ const PICTURES: u32 = 4;
 #[cfg(feature = "surface")]
 const FLASH: Area = Area { power: 24, start: 0x9000_0000, usage: Use::Constants };
 
+/// Number of the first area with the strip of a film.
+#[cfg(feature = "surface")]
+const FILM: u32 = 5;
+
+/// Strip of a film up to the mark, where the firmware has its masks.
+#[cfg(feature = "surface")]
+const FILMS: [Area; 3] = [
+    Area { power: 15, start: 0x240B_0000, usage: Use::Strip },
+    Area { power: 14, start: 0x240B_8000, usage: Use::Strip },
+    Area { power: 13, start: 0x240B_C000, usage: Use::Strip },
+];
+
 /// Areas. A later one wins where two overlap.
 const AREAS: [Area; 4] = [
     Area { power: 20, start: 0x2400_0000, usage: Use::Plain },
@@ -84,6 +96,10 @@ fn set(mpu: &MPU, number: u32, area: Option<&Area>) {
 /// Turn the areas and both caches on. The external flash is closed.
 pub fn set_up(core: &mut Peripherals) {
     for (number, area) in (0..).zip(&AREAS) {
+        set(&core.MPU, number, Some(area));
+    }
+    #[cfg(feature = "surface")]
+    for (number, area) in (FILM..).zip(&FILMS) {
         set(&core.MPU, number, Some(area));
     }
     // SAFETY: all memories of the program are in these areas or usual ones.

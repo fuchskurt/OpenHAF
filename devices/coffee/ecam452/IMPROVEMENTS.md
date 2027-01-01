@@ -42,6 +42,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Beans               | —                                                     | Four beans with roast, test espresso and advice for the dial   |
 | Help with the care  | —                                                     | A film of each hand movement                                   |
 | Brew unit that moves | —                                                    | An open view of it that follows its measured position          |
+| Next step of a drink | —                                                    | One movement of a camera from the vessel into the machine and back |
 | Display in standby  | —                                                     | Time and up to 18 tiles of Home Assistant, dark after 15 s to 5 min   |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
 | Care                | —                                                     | Rings show what is left of filter, grounds container and water, and until the descaling |

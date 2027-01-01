@@ -106,9 +106,9 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | `08008000` to `0801FFEF` | 98288   | Starter with the packed firmware        | Not used                                    | Instructions          |
 | `24000000`               | 307200  | First picture, 480 x 320 of RGB565      | The same                                    | None                  |
 | `2404B000`               | 307200  | Second picture                          | The same                                    | None                  |
-| `24096000`               | 40960   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone          | None                  |
+| `24096000`               | 40960   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone, from `2409A000` on the masks of the small fonts | None |
 | `240A0000`               | 65536   | Free                                    | Strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
-| `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | The same                         | None                  |
+| `240B0000`               | 57344   | Masks of the small fonts. In the starter the index | Strip of a film behind the lens: 14336 points | In the surface written back |
 | `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
 | `240C0000` to `240FFFFF` | 262144  | Program with its constants, never written | The same                                  | Both                  |
 | `90000000`               | 16 MB   | No access                               | Pictures, only read                         | Data, without writing |
@@ -165,13 +165,17 @@ masks with a colour, areas.
    with alpha. It reads the picture from the external flash.
 4. **Everything else:** the processor draws what the DMA2D cannot: light that is added, surfaces, rings and steam, which are scaled, and the
    parts with a depth, which are compared point by point. It also draws characters and small pictures, for which a transfer takes longer.
-5. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of
+5. **Lens:** while the [camera](#camera) moves, the steps 3 and 4 draw each film into a strip of its own, and the processor scales it as one
+   picture into the other strip, with one opacity for all of it, in parts of 25 to 48 columns. The lowest film begins with the glow, and one
+   before the front of the machine with clear points. On these the DMA2D does not multiply the colour with its alpha, so it draws only the
+   lowest pictures there, and the processor multiplies them. While the camera is fast, a film has steps of half a point.
+6. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of
    RGB565 stay as they are.
 
 The cache of the strip is cleaned before the DMA2D writes, and is invalid afterwards. `crates/pictures/src/canvas.rs` has the drawing of the
 processor.
 
-- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 5 is measured
+- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 6 is measured
   by a timer with 1 µs. If more than one of 100 pictures needs longer than the display has for one, less 2.6 ms, only every second picture
   of the display gets a new one, so that the film runs evenly. It gets each one again after 100 pictures that needed less than three quarters
   of this time. The first 50 pictures of a film do not count, as the page is drawn anew. The page of the information shows the longest time
@@ -209,6 +213,26 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 Coffee or milk comes first as in the [table of the drinks](protocol.md#drinks). The film of a pot fills the vessel in as many parts as there
 are brewings. Films have the drinks 1, 3 to 6, 8, 9, 11, 13, 14, 17, 18, 28, 29 and 33 to 39. The others show
 their finished picture, which lights up from below with the same share.
+
+### Camera
+
+A new step does not cut to its film: the camera goes there. It draws back from the vessel until it stands on the drip tray, goes through the
+front of the machine and stops before what works inside. The way out is the same backwards. `crates/screen/src/camera.rs` has the places.
+
+| Film                            | Place in the machine                                                       |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| Vessel, bowl for a rinse        | On the drip tray below the outlet                                          |
+| Brew unit                       | Behind the front                                                           |
+| Grinder                         | Above the brew unit, so the camera goes up and down between them           |
+| Heating coil                    | Behind the brew unit, so the camera goes through it                        |
+
+- **Time:** 0.8 s from the vessel to the inside or back, 0.64 s from one film inside to another one, and at least 0.42 s for a part of a way. It
+  begins and ends softly.
+- **Another step on the way:** the camera goes on from its present place with its present speed.
+- **Short steps:** the camera follows a step that lasts for 0.1 s. Name, step, amount and keys change at once.
+- **No movement:** the first film of a program, questions, and the films of the descaling and of the milk container.
+- **Far away:** streams, rings and steam are only drawn near the vessel, as a film has them only up to the upper edge of the display.
+- **Front:** the parts of the machine from the hand movements at the outlet.
 
 ### Brew unit
 

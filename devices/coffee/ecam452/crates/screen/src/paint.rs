@@ -23,6 +23,7 @@ impl Shape {
             Self::Dial(own) => (own.place, size(own.part)?),
             Self::Fill(area, _) | Self::Glow(_, area) => return area.visible(),
             Self::Layer(own) => (own.place, own.window.map_or_else(|| size(own.part), |window| Some(window.size))?),
+            Self::Lens(own) => own.frame(),
             Self::Letter(own) => (own.place, own.size.map(u16::from)),
             Self::Mask(place, glyph, _) => (place.map(u16::saturating_cast), glyph.size().map(u16::from)),
             Self::Rings(own) => own.edge.frame(0, 0),
@@ -51,6 +52,8 @@ impl Shape {
             Self::Fill(area, colour) => strip.fill(area.into(), colour.parts()),
             Self::Glow(own, area) => strip.glow(own, area.into()),
             Self::Layer(own) => strip.layer(&own, album?)?,
+            // The painter draws its group beside the display.
+            Self::Lens(_) => return None,
             Self::Letter(own) => strip.letter(&own, album?)?,
             Self::Mask(place, glyph, colour) => {
                 let own = points.get(glyph.points())?;

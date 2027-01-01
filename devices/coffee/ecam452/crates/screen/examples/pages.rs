@@ -278,10 +278,10 @@ impl Player {
         let _has_changed = self.client.receive(self.now, &message(VALUES, 1, content.as_slice()));
     }
 
-    /// Show a state.
+    /// Show a state after the camera has found its film.
     fn show(&mut self, name: &str, state: State) -> Result<(), Box<dyn Error>> {
         self.state = state;
-        self.run(750);
+        self.run(1_000);
         if name.is_empty() { Ok(()) } else { self.save(name) }
     }
 
@@ -337,8 +337,22 @@ fn paint(scene: &Scene, album: Option<&Album<'_>>) -> Vec<u8> {
         let size = usize::from(STRIP).saturating_mul(height);
         let (mut dots, mut depth) = (vec![[0; 4]; size], vec![0; size]);
         let mut strip = Strip::new(area, &mut dots, &mut depth);
-        for shape in scene.shapes() {
-            let _is_drawn = shape.draw(&mut strip, &masks, album);
+        for group in scene.groups() {
+            let Some(lens) = group.lens else {
+                for shape in group.shapes {
+                    let _is_drawn = shape.draw(&mut strip, &masks, album);
+                }
+                continue;
+            };
+            let Some(window) = lens.window(area) else { continue };
+            let count = window.size.into_iter().map(usize::from).fold(1, usize::saturating_mul);
+            let (mut own_dots, mut own_depth) = (vec![[0; 4]; count], vec![u8::MAX; count]);
+            let mut own = Strip::new(window, &mut own_dots, &mut own_depth);
+            own.clear(&lens);
+            for shape in group.shapes {
+                let _is_drawn = shape.draw(&mut own, &masks, album);
+            }
+            strip.lens(&lens, &own);
         }
         let points: Vec<u16> = strip.points().collect();
         let places = (left..left.saturating_add(STRIP)).rev().map(usize::from);
@@ -389,11 +403,11 @@ fn draw_demo(player: &mut Player, ready: State, language: Language) {
     // of the brew unit.
     for (step, length, coffee, milk, place) in [
         (Step::Milk, 32_u16, [0_u16, 0], [0_u16, 320], [0_u16, 0]),
-        (Step::Grind, 12, [0, 0], [320, 320], [0, 0]),
-        (Step::Move, 26, [0, 0], [320, 320], [0, 444]),
-        (Step::Brew, 30, [0, 60], [320, 320], [444, 444]),
+        (Step::Grind, 20, [0, 0], [320, 320], [0, 0]),
+        (Step::Move, 28, [0, 0], [320, 320], [0, 444]),
+        (Step::Brew, 34, [0, 60], [320, 320], [444, 444]),
         (Step::More, 15, [60, 60], [320, 320], [444, 444]),
-        (Step::Finish, 26, [60, 60], [320, 320], [444, 0]),
+        (Step::Finish, 28, [60, 60], [320, 320], [444, 0]),
         (Step::Finish, 11, [60, 60], [320, 320], [0, 0]),
     ] {
         for part in 0..length {
@@ -624,6 +638,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
     draw_films(&mut player, ready)?;
     draw_hands(&mut player, ready)?;
     draw_unit(&mut player, ready)?;
+    draw_ways(&mut player, ready)?;
     draw_alarms(&mut player, ready, language)?;
     draw_programs(&mut player, ready)?;
     draw_updates(&mut player, ready, language)?;
@@ -771,6 +786,43 @@ fn draw_unit(player: &mut Player, ready: State) -> Done {
             if number.is_multiple_of(10) {
                 player.save(&format!("unit-{name}-{}", number.wrapping_div(10)))?;
             }
+        }
+    }
+    player.show("", ready)
+}
+
+/// Show how the camera goes from one film to the next one, and a film that
+/// changes again on its way.
+fn draw_ways(player: &mut Player, ready: State) -> Done {
+    let full = Measures { coffee: 60, milk: 320, ordered: [60, 320, 0], ..ready.measures };
+    let latte = State { drink: Drink::new(9), function: Function::Drink, measures: full, ..ready };
+    let milky = State { measures: Measures { coffee: 0, ..full }, ..latte };
+    let pressed = State { measures: Measures { position: 444, ..full }, ..latte };
+    let cold = Measures { boiler: 500, ordered: [40, 0, 0], target: 1_050, ..ready.measures };
+    let empty = State { drink: Drink::new(1), function: Function::Drink, measures: cold, ..ready };
+    let high = Measures { boiler: 700, position: 475, pumped: 40, target: 1_050, ..ready.measures };
+    let on = State { function: Function::SwitchOn, measures: high, ..ready };
+    let way = |state: State, step: Step| State { step, ..state };
+    for (name, from, to, back) in [
+        ("vessel-mill", way(milky, Step::Milk), way(milky, Step::Grind), None),
+        ("mill-unit", way(milky, Step::Grind), way(milky, Step::Move), None),
+        ("unit-vessel", way(pressed, Step::Move), way(pressed, Step::Brew), None),
+        ("vessel-coil", way(empty, Step::None), way(empty, Step::Heat), None),
+        ("coil-vessel", way(empty, Step::Heat), way(empty, Step::Brew), None),
+        ("coil-unit", way(on, Step::Heat), way(on, Step::Move), None),
+        ("unit-bowl", way(on, Step::Move), way(on, Step::Rinse), None),
+        ("bowl-unit", way(on, Step::Rinse), way(on, Step::Finish), None),
+        ("back-early", way(milky, Step::Milk), way(milky, Step::Grind), Some((350, way(milky, Step::Milk)))),
+        ("back-late", way(pressed, Step::Move), way(pressed, Step::Brew), Some((500, way(pressed, Step::Move)))),
+        ("short-step", way(milky, Step::Milk), way(milky, Step::Move), Some((90, way(milky, Step::Brew)))),
+    ] {
+        player.show("", ready)?;
+        player.state = from;
+        player.run(1_500);
+        for time in (0..1_200_u32).step_by(50) {
+            player.state = back.filter(|&(begin, _)| time >= begin).map_or(to, |(_, last)| last);
+            player.run(50);
+            player.save(&format!("way-{name}-{time:04}"))?;
         }
     }
     player.show("", ready)
