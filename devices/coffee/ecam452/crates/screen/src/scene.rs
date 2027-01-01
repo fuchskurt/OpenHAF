@@ -11,7 +11,23 @@ use ecam_messages::setting::Language;
 #[cfg(feature = "surface")]
 use ecam_pictures::{
     album::{Album, Picture},
-    layer::{Body, Ellipse, Glow, Layer, Letter, Paint, Rings, Side, Solid, Steam, Surface, Tint, Veil, Window},
+    layer::{
+        Body,
+        Ellipse,
+        Glow,
+        Layer,
+        Letter,
+        Paint,
+        Rings,
+        Scaled,
+        Side,
+        Solid,
+        Steam,
+        Surface,
+        Tint,
+        Veil,
+        Window,
+    },
     part::{Family, Part},
 };
 
@@ -338,6 +354,9 @@ pub enum Shape {
     /// Rings on a liquid.
     #[cfg(feature = "surface")]
     Rings(Rings),
+    /// Picture that is smaller than the stored one.
+    #[cfg(feature = "surface")]
+    Scaled(Scaled),
     /// Part of the machine with its depth.
     #[cfg(feature = "surface")]
     Solid(Solid),
@@ -887,6 +906,11 @@ fn arriving(shape: Shape, way: [i16; 2], opacity: u8) -> Option<Shape> {
         Shape::Mask([x, y], glyph, colour) => {
             let left = x.checked_add_signed(across).filter(|&left| left < WIDTH)?;
             Shape::Mask([left, y.checked_add_signed(down)?], glyph, colour)
+        },
+        Shape::Scaled(own) => {
+            let [left, top] = own.place;
+            let place = [left.saturating_add(across.saturating_mul(16)), top.saturating_add(down.saturating_mul(16))];
+            Shape::Scaled(Scaled { alpha: faded(own.alpha), place, ..own })
         },
         Shape::Solid(own) => {
             let place = arrived(own.place)?;

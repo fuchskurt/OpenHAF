@@ -282,8 +282,8 @@ power board does not begin within 5 s is given up.
 ## Pages
 
 Each page is in German and in English. The keys beside the display choose which drinks are shown. The light of the chosen key is on, and the page
-has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in place is
-dimmed.
+has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in
+place has a small sign at its corner: a milk container, blue for cold foam, or the water spout. Below a large one is what to insert.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |

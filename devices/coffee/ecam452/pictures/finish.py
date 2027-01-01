@@ -38,7 +38,7 @@ SIGN = dict(
     erase='erase',
     speaker='speaker',
 )
-SIGN |= {'star-chosen': 'starf', 'bean-empty': 'bean', 'star-small': 'starf'}
+SIGN |= {'star-chosen': 'starf', 'bean-empty': 'bean', 'star-small': 'starf', 'jug-small': 'jug_', 'spout-small': 'tap'}
 ALL = ''.join(map(chr, range(32, 127))) + 'ÄÖÜäöüßé°–…·×−'
 DIGITS = ' 0123456789:,.–−'
 
@@ -68,10 +68,10 @@ def symbols():
 
 def signs():
     for n in store.names('SIGNS'):
-        z = 16 if n == 'star-small' else 28
+        z = {'star-small': 16, 'jug-small': 20, 'spout-small': 20}.get(n, 28)
         k = 8
         m = Image.new('L', (z * k, z * k), 0)
-        ICON[SIGN[n]](Ic(ImageDraw.Draw(m), k, z / 2, (15 if z == 16 else 24) / 24, 1.6 if z == 16 else 2.3))
+        ICON[SIGN[n]](Ic(ImageDraw.Draw(m), k, z / 2, {16: 15, 20: 19, 28: 24}[z] / 24, {16: 1.6, 20: 1.9, 28: 2.3}[z]))
         store.save('signs', n, 'mask', np.asarray(m.resize((z, z), Image.LANCZOS)))
 
 

@@ -179,6 +179,50 @@ pub struct Rings {
     pub veil:  Option<Veil>,
 }
 
+/// Picture with colours that is drawn smaller than it is stored.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Scaled {
+    /// Opacity, 255 for all of it.
+    pub alpha: u8,
+    /// Brightness, 255 for the full one.
+    pub dim:   u8,
+    /// Part.
+    pub part:  Part,
+    /// Distance from the left and from the top of the display in 1/16 of a
+    /// point.
+    pub place: [i16; 2],
+    /// Size, [`Self::FULL`] for the stored one.
+    pub size:  u16,
+}
+
+impl Scaled {
+    /// Stored size.
+    pub const FULL: u16 = 4_096;
+
+    /// Get place and size on the display of a picture with this stored size.
+    #[inline]
+    #[must_use = "the frame is only computed"]
+    pub fn frame(&self, stored: [u16; 2]) -> ([i16; 2], [u16; 2]) {
+        let begin = self.place.map(|own| own.wrapping_shr(4));
+        // One point more at each end is covered in part.
+        let size = stored.map(|length| {
+            let whole = u32::from(length).saturating_mul(self.size.into()).div_ceil(Self::FULL.into());
+            whole.saturating_add(2).saturating_cast()
+        });
+        (begin, size)
+    }
+
+    /// Get the point of the picture at a `place` of the display in the
+    /// direction `axis`, with its distance to the next one in 1/16.
+    pub(crate) fn source(&self, axis: usize, place: i32) -> (i32, u32) {
+        let from = i32::from(self.place.get(axis).copied().unwrap_or_default());
+        let distance = place.saturating_mul(16).saturating_add(8).saturating_sub(from);
+        let scaled = distance.saturating_mul(Self::FULL.into()).checked_div(self.size.into()).unwrap_or_default();
+        let point = scaled.saturating_sub(8);
+        (point.wrapping_shr(4), (point & 15).saturating_cast())
+    }
+}
+
 /// Steam: two pictures of a loop, mixed and drawn with twice their size in
 /// white.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

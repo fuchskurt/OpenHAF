@@ -15,6 +15,7 @@ use crate::{
         Letter,
         Paint,
         Rings,
+        Scaled,
         Side,
         Solid,
         Steam,
@@ -348,6 +349,48 @@ impl<'memory> Strip<'memory> {
                 let cover = scale(own.alpha, scale(inner.cover(y), hidden.cover(y)));
                 let light = if byte > 7 { u8::MAX } else { 0 };
                 over(dot, faded([light, light, light, u8::MAX], scale(strength, cover)));
+            }
+        });
+        Some(())
+    }
+
+    /// Draw a picture that is smaller than the stored one. Each point is the
+    /// mean of four stored ones.
+    #[inline(never)]
+    pub fn scaled(&mut self, own: &Scaled, album: &Album<'_>) -> Option<()> {
+        let picture = album.find(own.part)?;
+        let (table, points) = table(&picture, own.alpha, own.dim)?;
+        // Most points of a drink are clear.
+        let has_clear = look(&table, 0) == [0; 4];
+        let (place, size) = own.frame([picture.entry.width, picture.entry.height]);
+        let first = self.area.from[1];
+        let mut rows = [(0_usize, 0_u32); HEIGHT.saturating_cast()];
+        for (into, y) in rows.iter_mut().zip(i32::from(first)..) {
+            let (row, share) = own.source(1, y);
+            // A row above the picture is outside of it, too.
+            *into = (usize::try_from(row).unwrap_or(usize::MAX), share);
+        }
+        self.columns(place, Window { from: [0; 2], size }, |column| {
+            let (left, share) = own.source(0, column.x);
+            let lines = [left, left.saturating_add(1)].map(|x| line(points, &picture, x, 0).unwrap_or_default());
+            let skipped = column.y.saturating_sub(first.into()).saturating_cast::<usize>();
+            for (dot, &(row, down)) in column.dots.iter_mut().zip(rows.get(skipped..).unwrap_or_default()) {
+                let corners = lines.map(|bytes| [row, row.wrapping_add(1)].map(|point| bytes.get(point).copied()));
+                if has_clear && corners.iter().flatten().all(|byte| byte.is_none_or(|own_byte| own_byte == 0)) {
+                    continue;
+                }
+                let mut sums = [0_u32; 2];
+                for (bytes, part) in corners.into_iter().zip([16_u32.saturating_sub(share), share]) {
+                    for (byte, weight) in bytes.into_iter().zip([16_u32.saturating_sub(down), down]) {
+                        let all = part.wrapping_mul(weight);
+                        for (sum, pair) in
+                            sums.iter_mut().zip(pairs(byte.map_or([0; 4], |own_byte| look(&table, own_byte))))
+                        {
+                            *sum = sum.wrapping_add(pair.wrapping_mul(all));
+                        }
+                    }
+                }
+                over(dot, joined(sums.map(|sum| sum.wrapping_shr(8) & PAIR)));
             }
         });
         Some(())
@@ -850,7 +893,7 @@ mod tests {
     use crate::{
         album::Album,
         index::{Entry, Format, write},
-        layer::{Body, Ellipse, Glow, Layer, Paint, Side, Solid, Tint, Veil, Window},
+        layer::{Body, Ellipse, Glow, Layer, Paint, Scaled, Side, Solid, Tint, Veil, Window},
         part::{Family, Part},
         sector::LENGTH,
     };
@@ -929,6 +972,21 @@ mod tests {
         assert_eq!(dim, [[80, 20, 20, 80], [80, 80, 20, 20]], "with two fifths of the brightness");
         let missing = Layer { part: part(Family::Film, 1), ..layer([100, 50], None, 255) };
         assert_eq!(red(|strip| assert_eq!(strip.layer(&missing, &known), None, "not there")), [[0; 4]; 2], "nothing");
+    }
+
+    #[test]
+    fn a_picture_gets_smaller_by_the_mean_of_its_points() {
+        let own = part(Family::Film, 0);
+        let Some(known) = album(&[(own, Format::Colours, [0; 2], &PICTURE)]) else { return };
+        let drawn = |place, size, alpha| {
+            let scaled = Scaled { alpha, dim: 255, part: own, place, size };
+            red(|strip| assert_eq!(strip.scaled(&scaled, &known), Some(()), "it is there"))
+        };
+        let place = [1_600, 800];
+        assert_eq!(drawn(place, Scaled::FULL, 255), [[200, 50, 50, 200], [200, 200, 50, 50]], "the stored size");
+        assert_eq!(drawn(place, 2_048, 255), [[162, 87, 0, 0], [0; 4]], "half of it");
+        assert_eq!(drawn([1_616, 800], 2_048, 255), [[0, 162, 87, 0], [0; 4]], "one point farther");
+        assert_eq!(drawn(place, 2_048, 0), [[0; 4]; 2], "without opacity");
     }
 
     #[test]

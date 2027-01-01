@@ -352,7 +352,7 @@ pub const KEYS: [&str; 18] = [
 ];
 
 /// Small symbols as masks. From `light` to `other` they are those of the tiles.
-pub const SIGNS: [&str; 34] = [
+pub const SIGNS: [&str; 36] = [
     "back",
     "menu",
     "overview",
@@ -387,6 +387,8 @@ pub const SIGNS: [&str; 34] = [
     "erase",
     "speaker",
     "star-small",
+    "jug-small",
+    "spout-small",
 ];
 
 /// Discs of metal with a line of light.

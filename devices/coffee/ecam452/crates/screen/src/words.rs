@@ -296,22 +296,13 @@ pub fn failure(failure: Failure) -> Words {
     let drink = if let Request::Brew(brew) = request { Some(brew.drink()) } else { None };
     match outcome {
         Outcome::Accessory if matches!(request, Request::Run(_)) => CLEANING,
-        Outcome::Accessory => match drink.and_then(Drink::needs) {
-            Some(Accessory::ColdMilk) => {
-                Words("Milchbehälter für kalten Milchschaum einsetzen", "Insert the milk container for cold foam")
-            },
-            Some(Accessory::HotMilk) => {
-                Words("Milchbehälter für heiße Milch einsetzen", "Insert the milk container for hot milk")
-            },
-            Some(Accessory::Spout) => SPOUT,
-            _ => Words("Passendes Zubehör einsetzen", "Insert the accessory that fits"),
-        },
+        Outcome::Accessory => insert(drink.and_then(Drink::needs)),
         Outcome::Fault => {
             Words("Der Fehler ist bestätigt. Jetzt noch einmal versuchen", "The fault is acknowledged. Try again now")
         },
         Outcome::Full => Words(
-            "Kein Platz für ein weiteres Rezept. Zuerst bei einem anderen Getränk Original wählen",
-            "No room for another recipe. First choose Original at another drink",
+            "Kein Platz für ein weiteres Rezept. Zuerst in den Einstellungen ein geändertes Rezept zurücksetzen",
+            "No room for another recipe. First reset a changed recipe in the settings",
         ),
         Outcome::Grounds => Words(
             "Satzbehälter leeren und 10 s draußen lassen",
@@ -507,6 +498,20 @@ pub fn question(question: Question, state: &State, has_filter: bool) -> (Words, 
             None,
         ),
         Question::TakeCup => (Words("Tasse wegnehmen", "Take the cup away"), next),
+    }
+}
+
+/// Get the words for the accessory that a drink needs.
+pub const fn insert(needed: Option<Accessory>) -> Words {
+    match needed {
+        Some(Accessory::ColdMilk) => {
+            Words("Milchbehälter für kalten Milchschaum einsetzen", "Insert the milk container for cold foam")
+        },
+        Some(Accessory::HotMilk) => {
+            Words("Milchbehälter für heiße Milch einsetzen", "Insert the milk container for hot milk")
+        },
+        Some(Accessory::Spout) => SPOUT,
+        _ => Words("Passendes Zubehör einsetzen", "Insert the accessory that fits"),
     }
 }
 

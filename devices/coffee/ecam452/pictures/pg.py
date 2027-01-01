@@ -416,7 +416,24 @@ def speaker(i):
     i.arc(0, 0, 9, -42, 42)
 
 
+def jug_(i):
+    "Milk container that is filled, readable with 20 points"
+    i.rr(-8, -5, 4, 10, 2.5)
+    i.rr(-5.5, -10, 1.5, -5, 1.5, True)
+    i.line((4, -2.5), (8.5, -2.5), (8.5, 4))
+    i.d.rectangle((*i.p(-7, 2.5), *i.p(3, 9)), fill=255)
+
+
+def tap(i):
+    "Water spout with a drop"
+    i.line((-9.5, -7), (1, -7), (4.5, -5.5), (5.5, -2), (5.5, 1))
+    i.line((-9.5, -10), (-9.5, -4))
+    i.d.polygon([i.p(*q) for q in ((5.5, 3.5), (8.3, 8), (5.5, 10.6), (2.7, 8))], fill=255)
+
+
 ICON = dict(
+    jug_=jug_,
+    tap=tap,
     door=door,
     drop=drop_,
     fan=fan,
