@@ -38,6 +38,15 @@ const DOT: usize = size_of::<[u8; 4]>();
 /// Points of a picture from which on the DMA2D is quicker than the processor.
 const MANY: u32 = 2_000;
 
+/// Most shapes whose areas are kept.
+const KEPT: usize = 512;
+
+/// Areas of the shapes.
+type Areas = [Option<Window>; KEPT];
+
+/// Areas of the shapes.
+static AREAS: ConstStaticCell<Areas> = ConstStaticCell::new([None; KEPT]);
+
 /// Depth of each point of the strip.
 static DEPTH: ConstStaticCell<[u8; DOTS]> = ConstStaticCell::new([0; DOTS]);
 
@@ -52,6 +61,8 @@ enum Writer {
 
 /// Painter.
 pub struct Painter {
+    /// Areas of the shapes of the scene that is drawn.
+    areas:  &'static mut Areas,
     /// Depth of each point of the strip.
     depth:  &'static mut [u8; DOTS],
     /// Strip.
@@ -75,7 +86,7 @@ impl Painter {
             return false;
         }
         if *writer == Writer::Processor {
-            self.scb.clean_invalidate_dcache_by_address(base, size_of::<Dots>());
+            self.scb.clean_invalidate_dcache_by_address(base, bytes(window));
             *writer = Writer::Unit;
         }
         self.unit.run(Mode::MemoryToMemoryPfcBlending).await;
@@ -85,6 +96,9 @@ impl Painter {
     /// Draw the `boxes` of a scene into a picture that the display does not
     /// show.
     pub async fn draw(&mut self, half: Half, scene: &Scene, boxes: &Boxes, album: Option<&Album<'_>>) {
+        for (into, shape) in self.areas.iter_mut().zip(scene.shapes()) {
+            *into = shape.bounds(album).map(Window::from);
+        }
         for own in boxes.iter() {
             let Window { from: [left, top], size: [width, height] } = own;
             let most = DOTS.saturating_cast::<u16>().checked_div(height).unwrap_or(1).max(1);
@@ -100,15 +114,23 @@ impl Painter {
 
     /// Create with the `memory` of the strip.
     pub fn new(unit: Peri<'static, DMA2D>, dots: &'static mut Dots, points: &'static [u8], scb: SCB) -> Self {
-        Self { depth: DEPTH.take(), dots, points, scb, shades: Shades::new(), unit: Unit::new(unit, formats) }
+        Self {
+            areas: AREAS.take(),
+            depth: DEPTH.take(),
+            dots,
+            points,
+            scb,
+            shades: Shades::new(),
+            unit: Unit::new(unit, formats),
+        }
     }
 
     /// Draw a part that fits into the strip.
     async fn part(&mut self, half: Half, window: Window, scene: &Scene, album: Option<&Album<'_>>) {
         let mut writer = Writer::Processor;
-        for shape in scene.shapes() {
-            let Some(area) = shape.bounds(album) else { continue };
-            if !Boxes::do_overlap(area.into(), window) {
+        for (number, shape) in scene.shapes().iter().enumerate() {
+            let area = self.areas.get(number).copied().flatten();
+            if !area.is_some_and(|own| Boxes::do_overlap(own, window)) {
                 continue;
             }
             if let (Shape::Layer(own), Some(open)) = (*shape, album)
@@ -116,25 +138,28 @@ impl Painter {
             {
                 continue;
             }
-            self.take_back(&mut writer);
+            self.take_back(&mut writer, window);
             let mut strip = Strip::new(window, self.dots, self.depth);
             let _is_missing = shape.draw(&mut strip, self.points, album);
         }
-        self.take_back(&mut writer);
+        self.take_back(&mut writer, window);
         let strip = Strip::new(window, self.dots, self.depth);
         half.write(window, |line, column| strip.show(line, &self.shades, column));
     }
 
     /// Let the processor see what the DMA2D has written.
-    fn take_back(&mut self, writer: &mut Writer) {
+    fn take_back(&mut self, writer: &mut Writer, window: Window) {
         if *writer == Writer::Unit {
             // SAFETY: the processor has written nothing since the cache was
             // cleaned, and nothing else is in its lines.
-            unsafe { self.scb.invalidate_dcache_by_address(self.dots.as_ptr().addr(), size_of::<Dots>()) }
+            unsafe { self.scb.invalidate_dcache_by_address(self.dots.as_ptr().addr(), bytes(window)) }
             *writer = Writer::Processor;
         }
     }
 }
+
+/// Get the bytes of a `window` in the strip.
+fn bytes(window: Window) -> usize { points(window).saturating_cast::<usize>().saturating_mul(DOT) }
 
 /// Get what differs between the scene before and the next one.
 pub fn changes(before: &Scene, next: &Scene, album: Option<&Album<'_>>) -> Boxes {

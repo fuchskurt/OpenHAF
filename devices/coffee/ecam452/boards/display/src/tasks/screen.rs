@@ -28,6 +28,8 @@ const HELD: Duration = Duration::from_millis(50);
 /// Drawing of the display and the one that is made.
 static SCENES: [StaticCell<Scene>; 2] = [const { StaticCell::new() }; 2];
 
+const _: () = assert!(size_of::<Scene>() <= 0x6800, "the stack has room to make a drawing");
+
 /// Parts of the board for the pages.
 pub struct Parts {
     /// Lines of the LTDC.
@@ -41,7 +43,7 @@ pub struct Parts {
 /// Show the page that fits to the machine and to the touches.
 #[embassy_executor::task]
 pub async fn run(parts: Parts, wires: &'static Wires) -> ! {
-    let [mut shown, mut next] = SCENES.each_ref().map(|cell| cell.init_with(Scene::new));
+    let [mut shown, mut next] = SCENES.each_ref().map(make);
     let mut screen = Screen::new(now());
     let mut stage = Stage::start(parts, &mut screen, shown, wires).await;
     loop {
@@ -78,6 +80,11 @@ async fn wait(screen: &Screen, wires: &Wires) -> Option<Event> {
         Either3::Second(()) | Either3::Third(()) => None,
     }
 }
+
+/// Make a drawing in its place. Its size is on the stack meanwhile, and would
+/// stay there as a part of the task.
+#[inline(never)]
+fn make(cell: &'static StaticCell<Scene>) -> &'static mut Scene { cell.init_with(Scene::new) }
 
 /// Give the light and the tone to their tasks.
 fn tell(screen: &mut Screen, wires: &Wires) {
