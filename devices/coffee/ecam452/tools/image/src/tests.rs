@@ -248,12 +248,13 @@ fn the_page_has_its_program_and_its_pictures() {
     {
         assert_eq!(browser::base64(bytes), text, "{bytes:?}");
     }
-    let page = browser::fill("a {{program}} b {{pictures}} c", b"foo", b"ECPUf").unwrap_or_default();
-    assert_eq!(page, "a Zm9v b RUNQVWY= c", "both");
-    assert!(browser::fill("{{program}} {{pictures}}", b"foo", b"bar").is_err(), "no pictures");
-    assert!(browser::fill("{{pictures}} {{program}}", b"foo", b"ECPU").is_err(), "another order");
+    let page = browser::fill("a {{licences}} b {{program}} c {{pictures}} d", "own", b"foo", b"ECPUf");
+    assert_eq!(page.unwrap_or_default(), "a own b Zm9v c RUNQVWY= d", "all");
+    assert!(browser::fill("{{licences}} {{program}} {{pictures}}", "", b"foo", b"bar").is_err(), "no pictures");
+    assert!(browser::fill("{{licences}} {{pictures}} {{program}}", "", b"foo", b"ECPU").is_err(), "another order");
+    assert!(browser::fill("{{licences}} {{program}} {{pictures}}", "-->", b"foo", b"ECPU").is_err(), "no comment");
     let own = root().and_then(|folder| Ok(fs::read_to_string(folder.join("boards/browser/page.html"))?));
-    assert!(own.is_ok_and(|text| browser::fill(&text, b"foo", b"ECPU").is_ok()), "the page of the device");
+    assert!(own.is_ok_and(|text| browser::fill(&text, "", b"foo", b"ECPU").is_ok()), "the page of the device");
 }
 
 #[test]

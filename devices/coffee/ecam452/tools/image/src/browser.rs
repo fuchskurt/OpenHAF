@@ -7,6 +7,15 @@ use std::{env, fs, path::Path};
 /// Page in the folder of the device.
 const PAGE: &str = "boards/browser/page.html";
 
+/// Licences of the fonts in the pictures and in the program.
+const FONTS: [&str; 2] = ["pictures/parts/fonts/LICENSE", "crates/screen/font/LICENSE"];
+
+/// Place of the licences in the page, a comment.
+const LICENCES: &str = "{{licences}}";
+
+/// End of a comment in the page.
+const END: &str = "-->";
+
 /// Place of the program in the page.
 const PROGRAM: &str = "{{program}}";
 
@@ -46,14 +55,18 @@ pub fn check_paths(program: &[u8], home: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Put `program` and `pictures` into the `page`.
-pub fn fill(page: &str, program: &[u8], pictures: &[u8]) -> Result<String, Box<dyn Error>> {
+/// Put the `licences`, `program` and `pictures` into the `page`.
+pub fn fill(page: &str, licences: &str, program: &[u8], pictures: &[u8]) -> Result<String, Box<dyn Error>> {
     if !pictures.starts_with(&MAGIC) {
         return Err("this is no file with pictures".into());
     }
-    let (begin, rest) = page.split_once(PROGRAM).ok_or("the page has no place for the program")?;
+    if licences.contains(END) {
+        return Err("the licences end their comment".into());
+    }
+    let (head, body) = page.split_once(LICENCES).ok_or("the page has no place for the licences")?;
+    let (begin, rest) = body.split_once(PROGRAM).ok_or("the page has no place for the program")?;
     let (middle, end) = rest.split_once(PICTURES).ok_or("the page has no place for the pictures")?;
-    Ok([begin, &base64(program), middle, &base64(pictures), end].concat())
+    Ok([head, licences, begin, &base64(program), middle, &base64(pictures), end].concat())
 }
 
 /// Build the program, and write the page with it and the `pictures`.
@@ -65,7 +78,9 @@ pub fn write(path: &Path, pictures: &Path) -> Result<String, Box<dyn Error>> {
     if let Some(home) = env::home_dir() {
         check_paths(&program, &home.to_string_lossy())?;
     }
-    let page = fill(&fs::read_to_string(root.join(PAGE))?, &program, &packed)?;
+    let licences =
+        FONTS.iter().map(|file| fs::read_to_string(root.join(file))).collect::<Result<Vec<_>, _>>()?.join("\n");
+    let page = fill(&fs::read_to_string(root.join(PAGE))?, &licences, &program, &packed)?;
     fs::write(path, &page)?;
     Ok(format!("program {} bytes, page {} bytes\n{}: for a browser", program.len(), page.len(), path.display()))
 }

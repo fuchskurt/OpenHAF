@@ -1,7 +1,8 @@
 # Pictures of the display
 
 Sources and finished parts of all pictures, films, keys and fonts of the [surface](../docs/display-firmware.md). All of it is own work under
-GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/fonts/LICENSE) beside it.
+GPL-3.0-only, except the font in `parts/fonts`: its `.bin` files are made from Inter and stay under the
+[OFL-1.1](parts/fonts/LICENSE).
 [Pictures of the display](../docs/display-pictures.md) has the formats and the flash.
 
 ![Demo film](preview/demo-en.webp)
