@@ -13,6 +13,8 @@ Firmware for home appliances. [README.md](README.md) has the devices, and each o
 - **Versions:** each device has its own version. A release has a tag such as `ecam452-v0.2.0`.
 - **Categories:** each device is in one of the [categories](#categories). A category has no files of its own, and gets its folder with its
   first device.
+- **Site:** a device gets an `article` in `site/index.html` and in `site/de/index.html` under its category, and a picture below 1 MB in
+  `site/pictures`. One with a simulation has the link `<category>/<name>/`, and `site/build.sh` builds its page, which is never committed.
 - **Names of folders:** a device has the short name of its model, which no other device has in any category.
 
 ### Improvements
@@ -40,6 +42,7 @@ The subject begins with the place of the change, then a colon and what the commi
 | `<category>/<name>`     | A device, also its workflow                                           | `coffee/ecam452: count the energy of the boiler` |
 | `crates/<name>`         | A shared crate, with the changes that the devices need for it         | `crates/loader: take a longer page`            |
 | `tools/<name>`          | A shared tool                                                         | `tools/arith-check: read the manifest`         |
+| `site`                  | The page with the devices, also its workflow                          | `site: add the desk`                           |
 | `all`                   | The rest, such as the rules and the list of the devices               | `all: add the category garden`                 |
 
 A commit changes one place. A change of two devices is two commits.
