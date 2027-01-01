@@ -1,5 +1,7 @@
 target/
 *.bin
+# Fonts and tables of the displays.
+!devices/*/*/pictures/parts/**/*.bin
 *.update
 # Backups of the originals, which belong to their makers.
 dumps/
