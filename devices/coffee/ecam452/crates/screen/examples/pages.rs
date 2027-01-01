@@ -37,19 +37,21 @@ use std::{
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 81] = [
+const TOUR: [(Touch, &str); 84] = [
     (Touch::Key(Key::Hot), "02-hot"),
     (Touch::Swipe([300, 150], [140, 150], 60), "03-hot-moving"),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
-    (Touch::Tap(392, 26), "04-hot-six"),
+    (Touch::Swipe([240, 316], [240, 180], 700), "04-hot-six"),
     (Touch::Swipe([300, 150], [200, 150], 90), "05-hot-six-moving"),
     (Touch::Swipe([300, 150], [200, 150], 700), "06-hot-six-2"),
     (Touch::Key(Key::Hot), "07-all"),
     (Touch::Key(Key::Cold), "08-cold-six"),
     (Touch::Key(Key::ToGo), "09-to-go-six"),
     (Touch::Key(Key::Favourites), "10-favourites-six"),
-    (Touch::Tap(392, 26), "11-favourites"),
+    (Touch::Swipe([240, 316], [240, 180], 700), "11-favourites"),
     (Touch::Key(Key::Cold), "12-cold"),
+    (Touch::Swipe([330, 160], [180, 160], 8_500), "12-cold-drops"),
+    (Touch::Swipe([150, 160], [300, 160], 700), ""),
     (Touch::Key(Key::ToGo), "13-to-go"),
     (Touch::Key(Key::Hot), ""),
     (Touch::Tap(240, 150), "14-recipe-coffee"),
@@ -66,7 +68,7 @@ const TOUR: [(Touch, &str); 81] = [
     (Touch::Tap(20, 20), "17-recipe-edited"),
     (Touch::Tap(120, 280), "18-failure"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(392, 26), ""),
+    (Touch::Swipe([240, 316], [240, 180], 700), ""),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
     (Touch::Swipe([300, 150], [60, 150], 700), "19-hot-six-3"),
     (Touch::Tap(392, 230), "20-recipe-tea"),
@@ -78,10 +80,11 @@ const TOUR: [(Touch, &str); 81] = [
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
     (Touch::Tap(80, 100), "21-recipe-pot"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(392, 26), ""),
+    (Touch::Swipe([240, 316], [240, 180], 700), ""),
     (Touch::Swipe([240, 4], [240, 150], 700), "22-panel"),
     (Touch::Swipe([240, 316], [240, 150], 700), ""),
-    (Touch::Tap(450, 20), "22-menu"),
+    (Touch::Swipe([240, 4], [240, 150], 700), ""),
+    (Touch::Tap(120, 280), "22-menu"),
     (Touch::Tap(80, 100), "23-care"),
     (Touch::Tap(80, 100), "24-ask-rinse"),
     (Touch::Tap(20, 20), ""),
@@ -100,7 +103,7 @@ const TOUR: [(Touch, &str); 81] = [
     (Touch::Tap(240, 80), "31-temperature"),
     (Touch::Tap(20, 20), ""),
     (Touch::Swipe([240, 280], [240, 100], 2_500), "32-settings-end"),
-    (Touch::Tap(240, 78), "35-tones"),
+    (Touch::Tap(240, 130), "35-tones"),
     (Touch::Tap(120, 280), "36-sounds"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
@@ -634,7 +637,13 @@ fn draw_hands(player: &mut Player, ready: State) -> Done {
     }
     player.show("", ready)?;
     for (name, x, y) in [("descaler", 400, 100), ("filter", 80, 240), ("circuit", 240, 240)] {
-        for touch in [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(80, 100), Touch::Tap(x, y)] {
+        for touch in [
+            Touch::Key(Key::Hot),
+            Touch::Swipe([240, 4], [240, 150], 700),
+            Touch::Tap(120, 280),
+            Touch::Tap(80, 100),
+            Touch::Tap(x, y),
+        ] {
             player.touch(touch);
         }
         for (number, time) in (1_u8..).zip([700, 2_000, 2_000, 2_500, 2_500]) {

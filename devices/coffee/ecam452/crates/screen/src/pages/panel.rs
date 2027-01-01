@@ -15,8 +15,8 @@ use ecam_messages::state::Function;
 /// Part with the values.
 const ROOM: Area = Area::ALL.narrowed(18);
 
-/// Draw brightness, tones, the profile, and the key to switch off. A machine
-/// that is off has its own brightness, and a key to the menu.
+/// Draw brightness, tones, the profile, the menu, and the key to switch off. A
+/// machine that is off has its own brightness, and a key to the settings.
 pub fn draw(client: &Client, scene: &mut Scene) {
     title(Words("Schnelleinstellungen", "Quick settings"), scene);
     let is_off = client.state().is_some_and(|state| state.function == Function::Standby);
@@ -28,9 +28,9 @@ pub fn draw(client: &Client, scene: &mut Scene) {
     scene.text(area, style.with(Colour::FAINT), Words("Profil", "Profile").tell(scene.language()));
     let name = drinks::name(client, choices(client).profile, scene);
     scene.text(area.without(130), style.at(Align::Right).with(colour), name.as_str());
-    key(KEYS.left(218), Metal::Side, words::SETTINGS, Action::Go(Page::Settings), scene);
+    key(KEYS.left(218), Metal::Side, words::MENU, Action::Go(Page::Menu), scene);
     let (name_of, action) = if is_off {
-        (words::MENU, Action::Go(Page::Menu))
+        (words::SETTINGS, Action::Go(Page::Settings))
     } else {
         (words::function(Function::SwitchOff), Action::Run(Function::SwitchOff))
     };

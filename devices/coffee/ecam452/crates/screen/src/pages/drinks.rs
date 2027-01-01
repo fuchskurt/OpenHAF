@@ -1,7 +1,7 @@
 //! Drinks of a key.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use super::{colour, place};
+use super::{colour, handle, place};
 use crate::{
     action::{Action, Filter, Page},
     client::Client,
@@ -22,6 +22,7 @@ use ecam_messages::{
 use ecam_model::time::Millis;
 #[cfg(feature = "surface")]
 use {
+    super::idle,
     crate::{
         scene::{Shape, centred},
         vessel,
@@ -74,7 +75,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     let Some(state) = client.state() else { return };
     #[cfg(feature = "surface")]
     if look.is_single {
-        single(look, count, client, state, scene);
+        single(look, now, count, client, state, scene);
     } else {
         six(look, client, state, scene);
     }
@@ -84,33 +85,32 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     if alarm(now, state, FOOT, scene) || count == 0 {
         return;
     }
+    #[cfg(feature = "surface")]
+    view(scene);
     let room = reach(look, client);
     let parts = room.most.checked_div(room.step).unwrap_or_default().saturating_add(1);
     let at = look.at.saturating_add(i32::from(room.step).wrapping_shr(1)).checked_div(room.step.into());
     dots(FOOT, [parts, at.unwrap_or_default().saturating_cast()], colour(look.filter), scene);
 }
 
-/// Draw title, profile and menu.
+/// Draw title and profile, and the line from which the menu comes.
 fn head(look: &Look, client: &Client, scene: &mut Scene) {
     let area = Area::ALL.lines(0, 52);
     let text = words::filter(look.filter).tell(scene.language());
     scene.text(area.without(20).left(190), Style::new(Type::Title).with(colour(look.filter)), text);
-    let menu = area.right(64);
-    let ink = scene.small(menu, menu, Action::Go(Page::Menu), Colour::TEXT);
-    scene.sign(menu, Sign::Menu, ink);
-    #[cfg(feature = "surface")]
-    view(look, scene);
     let own = name(client, choices(client).profile, scene);
     #[cfg(feature = "surface")]
     if look.is_single {
         // A tall glass has the middle, so the name is below the title.
         let faint = scene.touch(area.left(210), Action::Go(Page::Profiles), Colour::PALE);
         scene.text(Area::ALL.without(20).left(130).lines(42, 64), Style::new(Type::Tile).with(faint), own.as_str());
+        handle(scene);
         return;
     }
-    let user = area.without(214).left(if cfg!(feature = "surface") { 144 } else { 188 });
+    let user = area.without(280).left(180);
     let faint = scene.touch(user, Action::Go(Page::Profiles), Colour::PALE);
     scene.text(user, Style::new(Type::Tile).at(Align::Right).with(faint), own.as_str());
+    handle(scene);
 }
 
 /// Draw six small drinks for each part.
@@ -177,20 +177,14 @@ fn tile(area: Area, drink: Drink, text: &str, [is_star, fits]: [bool; 2], scene:
     star(own.right(32).lines(4, 32), is_star, scene);
 }
 
-/// Draw the key between one large drink and six small ones.
+/// Draw the line at the lower edge, from which the other view of the drinks
+/// comes. A touch of it changes the view, too.
 #[cfg(feature = "surface")]
-fn view(look: &Look, scene: &mut Scene) {
-    let area = Area { height: 52, width: 56, x: 364, y: 0 };
-    if scene.album().is_none() {
-        return;
+fn view(scene: &mut Scene) {
+    if scene.album().is_some() {
+        let colour = scene.touch(Area { height: 26, width: 140, x: 170, y: 294 }, Action::View, Colour::FAINT);
+        scene.rod(Area { height: 4, width: 72, x: 204, y: 315 }, colour);
     }
-    let usual = scene.small(area, area, Action::View, Colour::FAINT);
-    let part = if look.is_single {
-        const { Part::named(Family::Sign, "overview") }
-    } else {
-        const { Part::named(Family::Sign, "row") }
-    };
-    scene.stamp(area, part, usual);
 }
 
 /// Draw the sign of the accessory that a drink needs.
@@ -217,7 +211,7 @@ fn star(area: Area, is_star: bool, scene: &mut Scene) {
 
 /// Draw one drink large between its neighbours.
 #[cfg(feature = "surface")]
-fn single(look: &Look, count: u16, client: &Client, state: &State, scene: &mut Scene) {
+fn single(look: &Look, now: Millis, count: u16, client: &Client, state: &State, scene: &mut Scene) {
     let way = i32::from(WAY);
     let middle = look.at.saturating_add(way.wrapping_shr(1)).checked_div(way).unwrap_or_default();
     let first = middle.clamp(0_i32, count.saturating_sub(1).into()).saturating_sub(2).max(0_i32);
@@ -227,7 +221,11 @@ fn single(look: &Look, count: u16, client: &Client, state: &State, scene: &mut S
         for (number, drink) in shown() {
             let distance = number.saturating_mul(way).saturating_sub(look.at);
             if (distance.saturating_abs() < way.wrapping_shr(1)) == is_near {
-                vessel(drink, distance, scene);
+                if distance == 0_i32 && scene.has_part(vessel::part(drink, Size::Large)) {
+                    idle::draw(drink, now.since(look.rested).min(idle::LASTS), scene);
+                } else {
+                    vessel(drink, distance, scene);
+                }
             }
         }
     }

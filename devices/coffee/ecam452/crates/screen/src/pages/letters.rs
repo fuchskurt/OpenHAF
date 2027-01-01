@@ -1,6 +1,7 @@
 //! Keyboard for a name.
 #![expect(clippy::non_ascii_literal, reason = "the keyboard has German letters")]
 
+#[cfg(feature = "surface")] use super::SIDE;
 use super::{head, key};
 use crate::{
     action::{Action, Letter},
@@ -23,6 +24,9 @@ const SIGNS: [&str; 3] = ["1234567890", "-+&/()%.,:!", "'\"?*#=_é"];
 pub fn draw(look: &Look, scene: &mut Scene) {
     let name = Line::new().text(look.name.as_str()).text("_");
     head(name.as_str(), scene);
+    // The keys need the room of the line of light.
+    #[cfg(feature = "surface")]
+    scene.cover(SIDE);
     key(Area::ALL.lines(1, 51).right(90).left(84), Metal::Chosen, Words("OK", "OK"), Action::Name, scene);
 
     let keys = Area::ALL.narrowed(3).lines(56, 318);

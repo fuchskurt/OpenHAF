@@ -4,8 +4,6 @@
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Sign {
-    /// Arrow to the left.
-    Back,
     /// Coffee bean.
     Bean,
     /// Outline of a coffee bean.
@@ -14,8 +12,6 @@ pub enum Sign {
     Check,
     /// Erases a letter.
     Erase,
-    /// Three lines.
-    Menu,
     /// Less.
     Minus,
     /// Arrow to the right.

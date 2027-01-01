@@ -117,6 +117,12 @@ impl Bench {
         self.screen.touched = self.now;
     }
 
+    /// Open the menu by the quick settings.
+    fn menu(&mut self) {
+        self.tap(Action::Go(Page::Panel));
+        self.tap(Action::Go(Page::Menu));
+    }
+
     /// Create a machine with all settings.
     fn new() -> Self {
         let now = Millis::new(1_000);
@@ -356,7 +362,7 @@ fn each_alarm_is_told() {
             bench.run(210);
             bench.check(&format!("alarm {number}"));
             let is_told = bench.scene.offers(Action::Go(Page::Alarms));
-            let is_known = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 19, 20, 26, 29].contains(&number);
+            let is_known = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 19, 20, 26, 29].contains(&number);
             assert_eq!(is_told, is_known, "alarm {number}");
             bench.go(Page::Alarms);
             for fault in [0, 1, 2, 7, 0x15, 0x17, 0x29, 0x2A, 0x40, 0x41, 0xFF] {
@@ -669,7 +675,7 @@ fn tones_tell_what_happens() {
         assert_eq!(bench.screen.take_tone(&bench.client).map(|own| own.tone), tone, "{state:?}");
     }
     bench.run(700);
-    bench.tap(Action::Go(Page::Menu));
+    bench.menu();
     assert_eq!(bench.screen.take_tone(&bench.client).map(|own| own.tone), Some(Tone::Click), "a touch");
     bench.take(&Setting::Switches(Switches::default()));
     bench.tap(Action::Back);
@@ -698,11 +704,11 @@ fn a_refused_request_is_shown_for_a_while() {
     assert!(bench.screen.look.failure.is_some() && bench.scene.shapes().len() > empty, "a notice");
     bench.run(5_000);
     assert!(bench.screen.look.failure.is_none(), "it goes by itself");
-    bench.tap(Action::Go(Page::Menu));
+    bench.menu();
     bench.tap(Action::Run(Function::SwitchOff));
-    bench.tap(Action::Go(Page::Menu));
+    bench.tap(Action::Go(Page::Panel));
     assert_eq!((bench.screen.look.page, bench.screen.look.failure), (Page::Drinks, None), "a touch only closes it");
-    bench.tap(Action::Go(Page::Menu));
+    bench.menu();
     bench.tap(Action::Run(Function::SwitchOff));
     bench.screen.touch(bench.now, Event::Key(Key::Cold), &bench.scene, &mut bench.client);
     let look = &bench.screen.look;
@@ -712,7 +718,7 @@ fn a_refused_request_is_shown_for_a_while() {
 #[test]
 fn a_menu_goes_back_to_the_drinks() {
     let mut bench = Bench::new();
-    bench.tap(Action::Go(Page::Menu));
+    bench.menu();
     bench.run(59_000);
     assert_eq!(bench.screen.look.page, Page::Menu, "still there");
     bench.run(1_100);
@@ -802,6 +808,26 @@ fn a_double_tap_does_one_thing() {
     assert_eq!(bench.heard, [], "more is not meant");
     bench.press([60, place[1]]);
     assert_eq!(bench.heard, [Request::Act(Act::Stop)], "the end always is");
+}
+
+#[test]
+#[cfg(feature = "surface")]
+fn gestures_take_the_place_of_keys() {
+    let mut bench = Bench::new();
+    let is_single = bench.screen.look.is_single;
+    bench.swipe([240, 316], [240, 200]);
+    assert_eq!(bench.screen.look.is_single, is_single, "without pictures there is one view");
+    bench.swipe([240, 4], [240, 120]);
+    assert_eq!(bench.screen.look.page, Page::Panel, "from above");
+    bench.tap(Action::Go(Page::Menu));
+    bench.tap(Action::Go(Page::Settings));
+    for (from, page) in [([4, 160], Page::Menu), ([476, 160], Page::Drinks)] {
+        bench.swipe(from, [240, 160]);
+        assert_eq!(bench.screen.look.page, page, "the page before");
+    }
+    bench.menu();
+    assert_eq!(bench.scene.action_at([30, 30]), Some(Action::Back), "a touch of the title");
+    bench.check("a page without a back key");
 }
 
 #[test]
@@ -1305,8 +1331,11 @@ fn a_touch_of_a_moving_page_only_stops_it() {
     bench.press([240, 150]);
     bench.run(1_500);
     assert_eq!(bench.screen.look.page, Page::Drinks, "no drink was opened");
-    assert!(!bench.screen.is_moving(bench.now, &bench.client), "it rests");
+    assert!(!bench.screen.roll.is_moving(), "it rests");
     assert_eq!(bench.screen.look.at.strict_rem(170), 0_i32, "at a drink");
+    assert!(bench.screen.is_moving(bench.now, &bench.client), "the drink itself moves");
+    bench.run(61_000);
+    assert!(!bench.screen.is_moving(bench.now, &bench.client), "for a minute");
     bench.press([240, 150]);
     assert!(matches!(bench.screen.look.page, Page::Recipe(_)), "now it opens");
 }

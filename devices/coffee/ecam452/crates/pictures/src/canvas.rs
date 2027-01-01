@@ -364,33 +364,41 @@ impl<'memory> Strip<'memory> {
         let has_clear = look(&table, 0) == [0; 4];
         let (place, size) = own.frame([picture.entry.width, picture.entry.height]);
         let first = self.area.from[1];
-        let mut rows = [(0_usize, 0_u32); HEIGHT.saturating_cast()];
+        // Row of the picture for each one of the display, counted from the one
+        // above the picture.
+        let mut rows = [(0_u16, 0_u16); HEIGHT.saturating_cast()];
         for (into, y) in rows.iter_mut().zip(i32::from(first)..) {
             let (row, share) = own.source(1, y);
-            // A row above the picture is outside of it, too.
-            *into = (usize::try_from(row).unwrap_or(usize::MAX), share);
+            *into = (row.saturating_add(1).saturating_cast(), share.saturating_cast());
         }
+        // Mixtures of two columns, with an empty row above and below them.
+        let mut mixed = [[0_u32; 2]; HEIGHT.strict_add(2).saturating_cast()];
         self.columns(place, Window { from: [0; 2], size }, |column| {
             let (left, share) = own.source(0, column.x);
-            let lines = [left, left.saturating_add(1)].map(|x| line(points, &picture, x, 0).unwrap_or_default());
+            let [near, far] = [left, left.saturating_add(1)].map(|x| line(points, &picture, x, 0).unwrap_or_default());
+            let all = near.len().max(far.len());
+            let (begin, end) = if has_clear {
+                let (one, other) = (filled(near), filled(far));
+                (one.0.min(other.0), one.1.max(other.1).min(all))
+            } else {
+                (0, all)
+            };
+            let Some(into) = mixed.get_mut(begin..end.saturating_add(2)).filter(|_| begin < end) else { return };
+            blend(into, [near, far].map(|bytes| bytes.get(begin..end).unwrap_or_default()), share, &table);
             let skipped = column.y.saturating_sub(first.into()).saturating_cast::<usize>();
-            for (dot, &(row, down)) in column.dots.iter_mut().zip(rows.get(skipped..).unwrap_or_default()) {
-                let corners = lines.map(|bytes| [row, row.wrapping_add(1)].map(|point| bytes.get(point).copied()));
-                if has_clear && corners.iter().flatten().all(|byte| byte.is_none_or(|own_byte| own_byte == 0)) {
-                    continue;
-                }
-                let mut sums = [0_u32; 2];
-                for (bytes, part) in corners.into_iter().zip([16_u32.saturating_sub(share), share]) {
-                    for (byte, weight) in bytes.into_iter().zip([16_u32.saturating_sub(down), down]) {
-                        let all = part.wrapping_mul(weight);
-                        for (sum, pair) in
-                            sums.iter_mut().zip(pairs(byte.map_or([0; 4], |own_byte| look(&table, own_byte))))
-                        {
-                            *sum = sum.wrapping_add(pair.wrapping_mul(all));
-                        }
-                    }
-                }
-                over(dot, joined(sums.map(|sum| sum.wrapping_shr(8) & PAIR)));
+            let below = rows.get(skipped..).unwrap_or_default();
+            let clear = below.partition_point(|&(row, _)| usize::from(row) < begin);
+            let dots = column.dots.iter_mut().skip(clear);
+            for (dot, &(row, down)) in dots.zip(below.get(clear..).unwrap_or_default()) {
+                let Some(&[upper, lower]) =
+                    into.get(usize::from(row).wrapping_sub(begin)..).and_then(<[_]>::first_chunk)
+                else {
+                    break;
+                };
+                let (rest, part) = (16_u32.wrapping_sub(down.into()), u32::from(down));
+                let sum = |one: u32, other: u32| one.wrapping_mul(rest).wrapping_add(other.wrapping_mul(part));
+                let low = sum(upper[0], lower[0]).wrapping_shr(8) & PAIR;
+                over(dot, (low | sum(upper[1], lower[1]) & !PAIR).to_le_bytes());
             }
         });
         Some(())
@@ -752,8 +760,43 @@ fn dimmed(pair: u32, share: u8) -> u32 {
     sum.wrapping_add(sum.wrapping_shr(8) & PAIR).wrapping_shr(8) & PAIR
 }
 
+/// Mix two columns of a picture `into` sums of 16 parts, `share` of them from
+/// the second one, with an empty row above and below.
+fn blend(into: &mut [[u32; 2]], [near, far]: [&[u8]; 2], share: u32, table: &Table) {
+    into.fill([0; 2]);
+    let rows = into.get_mut(1..).unwrap_or_default();
+    let rest = 16_u32.wrapping_sub(share);
+    if near.len() == far.len() {
+        for ((sums, &one), &other) in rows.iter_mut().zip(near).zip(far) {
+            let (from, to) = (pairs(look(table, one)), pairs(look(table, other)));
+            let sum = |own: u32, next: u32| own.wrapping_mul(rest).wrapping_add(next.wrapping_mul(share));
+            *sums = [sum(from[0], to[0]), sum(from[1], to[1])];
+        }
+        return;
+    }
+    // One column is outside of the picture.
+    let (bytes, part) = if near.is_empty() { (far, share) } else { (near, rest) };
+    for (sums, &byte) in rows.iter_mut().zip(bytes) {
+        *sums = pairs(look(table, byte)).map(|pair| pair.wrapping_mul(part));
+    }
+}
+
 /// Get a colour with this share of its strength.
 fn faded(dot: Dot, share: u8) -> Dot { joined(pairs(dot).map(|pair| dimmed(pair, share))) }
+
+/// Get the first row of a column that is not clear, and the one behind the
+/// last, both in steps of four.
+fn filled(bytes: &[u8]) -> (usize, usize) {
+    let (words, rest) = bytes.as_chunks::<4>();
+    let is_filled = |word: &[u8; 4]| *word != [0; 4];
+    let first = words.iter().position(is_filled).unwrap_or(words.len());
+    let last = if rest.iter().any(|&byte| byte > 0) {
+        bytes.len()
+    } else {
+        words.iter().rposition(is_filled).map_or(0, |number| number.saturating_add(1).saturating_mul(4))
+    };
+    (first.saturating_mul(4), last)
+}
 
 /// Get the fixed place of a picture.
 const fn home(picture: &Picture<'_>) -> [i16; 2] { [picture.entry.x, picture.entry.y] }

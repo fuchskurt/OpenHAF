@@ -771,6 +771,10 @@ impl Scene {
         })
     }
 
+    /// Add steam.
+    #[cfg(feature = "surface")]
+    pub(crate) fn steam(&mut self, own: Steam) { self.add(Shape::Steam(own)); }
+
     /// Draw a picture at the fixed place of its entry. Returns whether it is
     /// there.
     #[cfg(feature = "surface")]

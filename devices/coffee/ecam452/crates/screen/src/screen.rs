@@ -173,6 +173,9 @@ pub(crate) struct Look {
     pub order:     Option<Order>,
     /// Page.
     pub page:      Page,
+    /// Last time at which the drinks have moved or were touched.
+    #[cfg(feature = "surface")]
+    pub rested:    Millis,
     /// Size of the recipe.
     pub size:      Size,
     /// Coffee in ml and the strength that fits to it, which the user has
@@ -387,10 +390,7 @@ impl Screen {
             },
             Action::User(profile) => Self::choose(client, |choices| Choices { profile, ..choices }),
             #[cfg(feature = "surface")]
-            Action::View => {
-                self.look.is_single = !self.look.is_single;
-                self.turn_to(now, 0);
-            },
+            Action::View => self.change_view(now),
         }
     }
 
@@ -446,6 +446,14 @@ impl Screen {
         if let Some((place, own)) = changed {
             client.ask(Request::Set(Setting::Beans(place, own)));
         }
+    }
+
+    /// Show one large drink instead of six small ones, or the other way round.
+    #[cfg(feature = "surface")]
+    const fn change_view(&mut self, now: Millis) {
+        self.look.is_single = !self.look.is_single;
+        self.look.begun = now;
+        self.turn_to(now, 0);
     }
 
     /// Change what is chosen for all drinks, if the power board has sent it.
@@ -619,17 +627,23 @@ impl Screen {
         }
     }
 
-    /// Get the page to which a gesture from an `edge` goes.
-    fn goal(&self, edge: Edge, client: &Client) -> Option<Page> {
+    /// Get what a gesture from an `edge` does.
+    fn goal(&self, edge: Edge, client: &Client) -> Option<Action> {
         let page = self.look.page;
         if !pages::is_shown(&self.look, client) {
             return None;
         }
-        match edge {
-            Edge::Bottom => (page != Page::Drinks).then_some(Page::Drinks),
-            Edge::Left | Edge::Right => (page != Page::Drinks).then(|| self.parent(client)),
-            Edge::Top => (page != Page::Panel).then_some(Page::Panel),
-        }
+        let goal = match edge {
+            #[cfg(feature = "surface")]
+            Edge::Bottom if page == Page::Drinks => {
+                let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+                return (is_ready && self.album.is_some()).then_some(Action::View);
+            },
+            Edge::Bottom => Page::Drinks,
+            Edge::Left | Edge::Right => self.parent(client),
+            Edge::Top => Page::Panel,
+        };
+        (page != goal).then_some(Action::Go(goal))
     }
 
     /// Whether a touch was meant for the page before: the machine has changed
@@ -661,7 +675,12 @@ impl Screen {
         });
         let is_coming = now < self.look.begun.after(COMING) || self.motion.is_springing(now);
         let is_asked = matches!(self.look.page, Page::Ask(_));
-        has_film || is_coming || is_asked || self.finger.is_some() || self.roll.is_moving()
+        let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+        let is_idle = self.look.page == Page::Drinks
+            && self.look.is_single
+            && is_ready
+            && now <= self.look.rested.after(pages::IDLE);
+        has_film || is_coming || is_asked || is_idle || self.finger.is_some() || self.roll.is_moving()
     }
 
     /// Take the taste of the test espresso.
@@ -758,6 +777,8 @@ impl Screen {
             name: Line::new(),
             order: None,
             page: Page::Drinks,
+            #[cfg(feature = "surface")]
+            rested: now,
             size: Size::Medium,
             taste: None,
             #[cfg(feature = "surface")]
@@ -898,8 +919,13 @@ impl Screen {
         let goal = self.goal(edge, client).filter(|_| edge.counts(finger.first, finger.last, finger.begun, now));
         #[cfg(feature = "surface")]
         self.motion.spring(now, if goal.is_some() { [0; 2] } else { pulled(edge, finger) });
-        if let Some(page) = goal {
-            self.go(now, page);
+        if let Some(action) = goal {
+            match action {
+                #[cfg(feature = "surface")]
+                Action::View => self.change_view(now),
+                Action::Go(page) => self.go(now, page),
+                _ => {},
+            }
             self.tone = Some(Tone::Click);
             #[cfg(feature = "surface")]
             self.motion.come(edge);
@@ -1111,6 +1137,14 @@ impl Screen {
         }
         self.roll.update(now, pages::reach(&self.look, now, client));
         self.look.at = self.roll.at();
+        #[cfg(feature = "surface")]
+        if self.roll.is_moving()
+            || self.finger.is_some()
+            || self.look.page != Page::Drinks
+            || client.state().is_none_or(|state| state.function != Function::Ready)
+        {
+            self.look.rested = now;
+        }
         #[cfg(feature = "surface")]
         if self.look.page == Page::Drinks
             && self.look.is_single

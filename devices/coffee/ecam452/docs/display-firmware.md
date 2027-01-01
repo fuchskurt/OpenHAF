@@ -282,19 +282,20 @@ power board does not begin within 5 s is given up.
 ## Pages
 
 Each page is in German and in English. The keys beside the display choose which drinks are shown. The light of the chosen key is on, and the page
-has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in
-place has a small sign at its corner: a milk container, blue for cold foam, or the water spout. Below a large one is what to insert.
+has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is
+on. A drink whose accessory is not in place has a small sign at its corner: a milk container, blue for cold foam, or the water spout. Below a
+large one is what to insert.
 
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
 | Standby         | Standby, first touch          | Date, time, what is due, and up to 18 [tiles](display-module.md#tiles) of Home Assistant on three pages. Dots show the page, and one without tiles is left out. Without tiles the time is larger. A line of light at the upper edge shows from where the quick settings come. The machine is turned on with its own key |
-| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a key changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
+| Drinks          | Keys hot, cold and to go      | One drink large with its neighbours, or six small ones: a gesture from below changes between both. Drinks 1–18, 19–32 and 33–50. After the start and after each standby the favourites come first, or the hot drinks if there are none |
 | All drinks      | Second press of a lit key     | The same with all 50                                                          |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, a key with the tea that opens the page of its eight kinds, each with the temperature of its water, star for the favourites, large start. A pencil leads to the page with a slider for each amount. The dose goes along with the coffee in the same ratio, within the strengths 1 to 5. A key keeps a changed recipe. A pot shows the number of its cups with the amount of one |
 | Running         | Function other than 67 and 69 | Name, step in words, [film](#films), amount of the liquid that flows with a bar for its share, or the progress of a program for the care, `Stopp` if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows `Fertig` and a plus for more of the same |
 | Question        | Question other than 0         | What the user has to do as a film, and a key to confirm if the [table](protocol.md#questions) has one |
-| Menu            | Symbol in the header, quick settings in the standby | Care, settings, profiles, beans, information, switch off                      |
+| Menu            | Quick settings                | Care, settings, profiles, beans, information, switch off                      |
 | Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each tells that the machine has to be turned on with its key. The page of the filter has a key for one that was taken out |
 | Settings        | Menu                          | One line for each with its value, and a page to change it: coffee temperature, switching off, water hardness, energy saving, language, brightness by day and in the standby, time until dark, tones with their page, remote control, the changed recipes of the profile, each with a question to go back to that of the firmware, and last the settings of the factory with a question |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
@@ -317,10 +318,14 @@ place has a small sign at its corner: a milk container, blue for cold foam, or t
   by whole parts.
 - **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
   within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
-  the quick settings with brightness, tones, profile, settings and the key to switch off. While a program runs or asks there are none, and a
+  the quick settings with brightness, tones, profile, menu and the key to switch off. On the page of the drinks the one from below changes
+  between one large drink and six small ones. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
+  does the same, and one of the title goes back. While a program runs or asks there are none, and a
   slider at the edge comes before them.
 - **Gestures in the standby:** they are the same, and from below the standby comes. A touch of the upper 52 points opens the quick settings,
-  too. They have the brightness of the standby, and the menu in the place of the key to switch off. The menu has no key for that either.
+  too. They have the brightness of the standby, and the settings in the place of the key to switch off. The menu has no key for that either.
+- **Drink at rest:** the large drink in the middle moves for 60 s after the last touch. A hot one in an open cup steams, water drops run down a
+  cold glass, and a light goes over all others every 6 s.
 - A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
 - **Sliders:** a setting takes the place at which the finger leaves it. In a recipe a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.

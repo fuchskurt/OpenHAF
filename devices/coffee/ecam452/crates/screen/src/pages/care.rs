@@ -87,7 +87,7 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
     let top = if has_film {
         // The title has two lines beside the film.
         head("", scene);
-        let area = Area::ALL.without(62).left(160).lines(10, 76);
+        let area = Area::ALL.without(20).left(200).lines(14, 76);
         scene.paragraph(area, Style::new(Type::Title), Flow::Top, name.tell(scene.language())).saturating_add(8)
     } else {
         title(name, scene);

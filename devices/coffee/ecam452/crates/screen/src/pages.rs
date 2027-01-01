@@ -5,6 +5,7 @@ mod care;
 mod changes;
 pub mod drinks;
 #[cfg(feature = "surface")] mod home;
+#[cfg(feature = "surface")] mod idle;
 mod information;
 mod letters;
 mod list;
@@ -40,12 +41,17 @@ const BODY: Area = Area::ALL.narrowed(18).lines(52, 312);
 const HANDLE: Area = Area::new([204, 5], [72, 4]);
 /// Keys at the bottom.
 const KEYS: Area = Area::ALL.narrowed(18).lines(250, 310);
+/// Line of light at the left edge, from which the page before comes.
+const SIDE: Area = Area::new([5, 124], [4, 72]);
 /// Key above another one, beside a film.
 const ABOVE: Area = Area { height: 60, width: KEY, x: 18, y: 186 };
 /// Words beside a picture.
 const COLUMN: Area = Area::ALL.without(18).left(200);
 /// Width of a key beside a picture.
 const KEY: u16 = 162;
+/// Time in ms after the last touch in which the drink in the middle moves.
+#[cfg(feature = "surface")]
+pub const IDLE: u32 = idle::LASTS;
 /// Time in ms for which the display waits for the power board after a start.
 const STARTING: u32 = 15_000;
 
@@ -119,12 +125,9 @@ pub fn glow(look: &Look, client: &Client) -> Glow {
 
 /// Draw the head of a page with its `title`, and a way back.
 fn head(title: &str, scene: &mut Scene) {
-    let area = Area::ALL.lines(0, 52);
-    let back = area.left(64);
-    let middle = back.left(56);
-    let colour = scene.small(back, middle, Action::Back, Colour::TEXT);
-    scene.sign(middle, Sign::Back, colour);
-    scene.text(area.without(62).left(340), Style::new(Type::Title), title);
+    let colour = scene.touch(Area::ALL.lines(0, 58).left(380), Action::Back, Colour::TEXT);
+    scene.rod(SIDE, if colour == Colour::TEXT { Colour::FAINT } else { colour });
+    scene.text(Area::ALL.lines(6, 58).without(20).left(370), Style::new(Type::Title).with(colour), title);
 }
 
 /// Draw the head of a page with words.
