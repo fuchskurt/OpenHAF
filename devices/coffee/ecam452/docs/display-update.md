@@ -34,18 +34,17 @@ directions at the same time:
 
 ## Kinds
 
-The display board has the [requests](protocol.md#requests) of the radio module, and an answer has the kind plus 80. The kinds 07, 87 and 41
+The display board has the [requests](protocol.md#requests) of the radio module, and an answer has the kind plus 80. The kinds 07 and 87
 pass the power board without a look at their content:
 
 | Kind | Direction                 | Content                                                                            |
 | ---- | ------------------------- | ---------------------------------------------------------------------------------- |
 | 07   | Radio module to display   | At most 180 bytes. One at a time                                                   |
 | 87   | Display to radio module   | At most 179 bytes. The power board adds the outcome in front, 0 for an answer and 3 for none within 1 s |
-| 41   | Display to radio module   | At most 180 bytes that nobody asked for. Each valid block with one is passed on, so it is sent once. Nobody confirms it |
 
 - The power board gives each 07 a tag of its own, and the 87 has to have the same. The radio module gets the tag of its request.
-- A 07 has every second block until its 87 is there or 1 s is over. In between are the answers to the display board and the state, so a
-  display board that always asks still gets it.
+- A 07 has every second block until its 87 is there or 1 s is over. In between are the other messages of the
+  [power board](protocol.md#display-board), so a display board that always asks still gets it.
 - The display board answers each 07 that it gets, also one with the tag of the last. A 07 can come twice, so each of them has the same effect
   when it is done again.
 - An 87 with another tag, or with more than 179 bytes, is ignored.

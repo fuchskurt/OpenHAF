@@ -13,6 +13,9 @@ simulation = []
 [dependencies]
 ecam-model.workspace = true
 
+[dev-dependencies]
+ecam-messages.workspace = true
+
 [lib]
 bench = false
 

@@ -188,7 +188,7 @@ fn a_lost_supply_loses_nothing_after_every_byte() {
         let is_over = memory.supply > 0;
         let (mut read, map) = decode(&memory.bytes);
         assert_eq!(read.condition(), Condition::Complete, "{cut} bytes");
-        for number in 0..43 {
+        for number in 0..GROUPS.saturating_cast() {
             let is_whole = [&old, &new].iter().any(|all| own(all, number) == own(&read, number));
             assert!(is_whole, "{cut} bytes: group {number} is the old or the new one");
         }
@@ -197,7 +197,10 @@ fn a_lost_supply_loses_nothing_after_every_byte() {
         memory.run(&mut read, map);
         assert!(memory.is_twice(), "{cut} bytes: the next start repairs it");
         let (last, _) = decode(&memory.bytes);
-        assert!((0..43).all(|number| own(&last, number) == own(&before, number)), "{cut} bytes: the same values");
+        assert!(
+            (0..GROUPS.saturating_cast()).all(|number| own(&last, number) == own(&before, number)),
+            "{cut} bytes: the same values"
+        );
         if is_over {
             break;
         }
@@ -232,7 +235,7 @@ fn stored_values_survive_everything() {
                     memory.supply = usize::MAX;
                     let (read, map) = decode(&memory.bytes);
                     assert_eq!(read.condition(), Condition::Complete, "seed {seed}");
-                    for number in 0..43 {
+                    for number in 0..GROUPS.saturating_cast() {
                         let is_known = since.iter().any(|all| own(all, number) == own(&read, number));
                         assert!(is_known, "seed {seed}: group {number} is older than it may be");
                     }
@@ -263,8 +266,8 @@ fn the_wear_is_spread() {
     assert_eq!(decode(&memory.bytes).0.get(Id::new(3_005)), 4_400, "the last value");
     let used = memory.wear.iter().filter(|&&wear| wear > 0).count();
     let most = memory.wear.iter().copied().max();
-    assert_eq!((used, memory.writes), (44, 8_800), "all pages without other values");
-    assert!(most.is_some_and(|wear| wear <= 201), "{most:?} writes");
+    assert_eq!((used, memory.writes), (12, 8_800), "all pages without other values");
+    assert!(most.is_some_and(|wear| wear <= 735), "{most:?} writes");
 }
 
 #[test]

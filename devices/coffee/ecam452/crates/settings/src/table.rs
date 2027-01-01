@@ -14,13 +14,14 @@ pub const BLOCKS: [Block; BLOCK_COUNT] = [
     Block { group: 35, span: Span { count: 28, first: 7000, start: 273, width: Width::Four } },
     Block { group: 40, span: Span { count: 10, first: 7500, start: 301, width: Width::Four } },
     Block { group: 42, span: Span { count: 6, first: 8000, start: 311, width: Width::Four } },
+    Block { group: 43, span: Span { count: 96, first: 9000, start: 317, width: Width::Four } },
 ];
 
 /// Number of blocks.
-pub const BLOCK_COUNT: usize = 11;
+pub const BLOCK_COUNT: usize = 12;
 
 /// Number of parameters in all blocks.
-pub const COUNT: usize = 317;
+pub const COUNT: usize = 413;
 
 /// First and last identifier, default, minimum and maximum. All other
 /// parameters are 0 by default and have no limits.
@@ -139,7 +140,7 @@ pub const RANGES: [[u16; 3]; 67] = [
 pub const VERSIONS: [u16; 7] = [11, 18, 6, 25, 2913, 57363, 3];
 
 /// Number of groups of all blocks.
-pub const GROUPS: usize = 43;
+pub const GROUPS: usize = 59;
 
 /// Number of the groups that each EEPROM has. The others came later, and have
 /// their defaults until they get a page.

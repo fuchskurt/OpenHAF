@@ -292,7 +292,7 @@ pub fn state(context: Context, machine: &Machine<'_>, parameters: &Parameters) -
 const fn question(question: Option<Question>) -> u8 {
     match question {
         None => 0,
-        Some(Question::Confirm) => 1,
+        Some(Question::Confirm | Question::Done) => 1,
         Some(Question::FillTank) => 2,
         Some(Question::EmptyTank) => 3,
         Some(Question::PlaceCup) => 4,

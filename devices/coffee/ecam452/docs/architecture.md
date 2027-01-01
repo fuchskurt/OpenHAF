@@ -6,7 +6,8 @@
 | ------------------ | ---------------------------------------------------------------------------- |
 | `crates/model`     | Units, measurements, demands, reports and faults                             |
 | `crates/settings`  | Settings in the EEPROM                                                       |
-| `crates/protocol`  | Messages with the display board and the radio module                         |
+| `crates/messages`  | Drinks, recipes, settings, state and requests that both boards share         |
+| `crates/protocol`  | Link of the power board to the display board and the radio module            |
 | `crates/control`   | Filters, actuators, boiler control and the guard                             |
 | `crates/display`   | Blocks between both boards, and the loader and the updates of the display    |
 | `crates/session`   | Programs of the machine                                                      |
@@ -22,7 +23,10 @@ The crate in `crates/model` is `ecam-model`, and so on. The library crates do no
 ## Design
 
 - The display board, also called control board, asks for a beverage. This board builds the program and runs it.
-- Display board and radio module have the same requests. `Link` in `crates/protocol` knows what each may do, and passes messages between them.
+- The power board is the centre: recipes, profiles, beans and settings are in its EEPROM, and display board and radio module are two clients
+  with the same requests. `Link` in `crates/protocol` knows what each may do, and passes only updates of the display board on.
+- A changed value marks its group of the EEPROM for the writer and for both clients. Each client gets the marked groups until it has
+  acknowledged them.
 - `Session` alone decides what the machine does. It writes a `Demand` and reads a `Report`.
 - `Machinery` turns the demand into `Outputs` and knows the rules between the actuators.
 - `Guard` measures by itself and gives a `Permit` for 300 ms. It cannot turn anything on.
@@ -39,6 +43,17 @@ The crate in `crates/model` is `ecam-model`, and so on. The library crates do no
   directly. `Writer` writes a changed group to a free page, reads it back and then writes a second page. It pauses
   while the brew unit moves.
 - The supervisor feeds the watchdog only while all critical tasks run.
+
+## Auxiliary supply
+
+The flow meter, the encoder and the code of the accessory need the auxiliary supply at PB15. The power board switches it by itself, and no
+message does:
+
+- On while the machine is not in standby, and in standby until nothing has moved, flowed or waited for the EEPROM for 10 s.
+- On again before a program starts. The program begins 100 ms later, and no load may be on before.
+- While it is off and for 100 ms after it is on, no edge of the flow meter and the encoder counts, and the accessory keeps its last value.
+
+The display board and the radio module have another supply and always answer.
 
 ## Tasks
 

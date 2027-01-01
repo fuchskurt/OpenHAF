@@ -1,6 +1,7 @@
 use super::{Condition, Id, Parameters, REMOTE, Refused};
 use crate::table::{BLOCKS, COUNT, GROUPS, LIMITS, RANGES, group};
-use alloc::format;
+use alloc::{format, vec::Vec};
+use ecam_messages::setting;
 use ecam_model::{
     record::{Parameter, Record},
     settings::{Coasts, Contents, Grindings, Settings, Storage, Strokes},
@@ -45,6 +46,18 @@ fn the_tables_fit_together() {
     }
     assert!(LIMITS.is_sorted(), "the limits are in order");
     assert!(RANGES.is_sorted(), "the ranges are in order");
+}
+
+#[test]
+fn recipes_profiles_and_beans_have_their_places() {
+    let own = BLOCKS.iter().find(|block| block.span.first == setting::CHOICES);
+    let end = own.map(|block| block.span.first.strict_add(block.span.count));
+    assert_eq!((end, own.map(|block| block.group)), (Some(setting::END), Some(43)), "one block for all");
+    let firsts: Vec<_> = (0..GROUPS.saturating_cast()).filter_map(group).map(|span| span.first).collect();
+    for place in 0..8 {
+        let first = setting::USERS.strict_add(u16::strict_mul(place, 6));
+        assert!(firsts.contains(&first), "{first} begins a page, so that no profile is written in two parts");
+    }
 }
 
 #[test]
@@ -299,7 +312,7 @@ fn values_that_belong_together_share_a_page() {
         [Id::GRINDING_DOSES, Id::GRINDING_TIMES, Id::GRINDING_THICKNESSES];
     let grindings = [first, last, short, long, thin, thick, Id::GRINDING_RATE];
     for values in [&strokes[..], &[Id::COAST, missing, down, up], &grindings] {
-        let spans = (0..43).filter_map(group);
+        let spans = (0..GROUPS.saturating_cast()).filter_map(group);
         let shared = spans.filter(|span| values.iter().any(|id| id.get().wrapping_sub(span.first) < span.count));
         assert_eq!(shared.count(), 1, "{values:?}");
     }

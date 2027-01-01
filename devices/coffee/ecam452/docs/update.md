@@ -28,7 +28,7 @@ starts a whole firmware. Of several `Hold` in a row only the first one begins th
 
 ## Messages
 
-The port has 500000 baud, 8 data bits, no parity and one stop bit. Numbers are little endian, and the CRC-32 (IEEE 802.3) covers all bytes
+The port of the loader has 500000 baud, 8 data bits, no parity and one stop bit. The firmware has [2000000 baud](protocol.md#radio-module). Numbers are little endian, and the CRC-32 (IEEE 802.3) covers all bytes
 before it.
 
 ```
@@ -56,7 +56,7 @@ remembers the installation meanwhile.
 
 ## What a loader in a machine fixes
 
-Only a probe changes it. Each later firmware and module has to keep the port with 500000 baud, the start of the firmware at 0x08001000, its
+Only a probe changes it. Each later module has to keep the 500000 baud of the loader, and each later firmware and module the start of the firmware at 0x08001000, its
 room, the place of the seal and version 1 of the messages. `crates/loader/src/lib.rs` has them as constants.
 
 Each later firmware has to send its first block to the display board within 15 s after the supply came on, the 4 s of the loader included, as the

@@ -1,0 +1,16 @@
+[package]
+name = "ecam-messages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Drinks, recipes, settings, state and requests that the power board and the display board share"
+
+[dependencies]
+ecam-model.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true

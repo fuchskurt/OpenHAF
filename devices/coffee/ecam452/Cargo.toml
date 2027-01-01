@@ -16,6 +16,7 @@ cortex-m-rt = { git = "https://github.com/rust-embedded/cortex-m", branch = "mai
 ecam-control = { path = "crates/control" }
 ecam-display = { path = "crates/display" }
 ecam-loader = { path = "crates/loader" }
+ecam-messages = { path = "crates/messages" }
 ecam-model = { path = "crates/model" }
 ecam-protocol = { path = "crates/protocol" }
 ecam-session = { path = "crates/session" }

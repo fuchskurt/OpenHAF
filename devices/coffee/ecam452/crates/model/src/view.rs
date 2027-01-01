@@ -38,6 +38,10 @@ pub enum Alarm {
     BrewUnitMissing = 19,
     /// The program waits for the user.
     Waiting         = 20,
+    /// The radio module is missing.
+    Module          = 26,
+    /// The EEPROM keeps no changes.
+    Storage         = 29,
 }
 
 /// Set of alarms, four bytes in the order of the state.
@@ -54,6 +58,11 @@ impl Alarms {
     #[inline]
     #[must_use = "the alarms are only read"]
     pub const fn contains(self, alarm: Alarm) -> bool { self.0 & bit(alarm) != 0 }
+
+    /// Create from the four bytes of the state.
+    #[inline]
+    #[must_use = "the alarms are only read"]
+    pub const fn from_bytes(bytes: [u8; 4]) -> Self { Self(u32::from_le_bytes(bytes)) }
 
     /// Set or clear `alarm`.
     #[inline]
@@ -99,6 +108,8 @@ pub enum Question {
     Coffee,
     /// A confirmation.
     Confirm,
+    /// A look at the end of a program that is done.
+    Done,
     /// Empty the tank.
     EmptyTank,
     /// Fill the tank with fresh water.
@@ -165,9 +176,12 @@ mod tests {
             (Alarm::MilkDirty, [0, 0x40, 0, 0]),
             (Alarm::Usual, [0, 0, 1, 0]),
             (Alarm::Waiting, [0, 0, 0x10, 0]),
+            (Alarm::Module, [0, 0, 0, 4]),
+            (Alarm::Storage, [0, 0, 0, 0x20]),
         ] {
             alarms.set(alarm, true);
             assert_eq!(alarms.bytes(), bytes, "{alarm:?}");
+            assert_eq!(Alarms::from_bytes(bytes), alarms, "{alarm:?} from its bytes");
             assert!(alarms.contains(alarm), "{alarm:?} is set");
             alarms.set(alarm, false);
             assert_eq!(alarms, Alarms::default(), "{alarm:?} is cleared");

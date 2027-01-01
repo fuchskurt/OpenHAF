@@ -1,0 +1,401 @@
+//! Drinks with their numbers, names and amounts.
+#![expect(clippy::non_ascii_literal, reason = "the display shows German names")]
+
+use crate::recipe::{MOST_COFFEE, Recipe, Size, Strength, Tea};
+use core::ops::RangeInclusive;
+use ecam_model::observation::Accessory;
+
+/// Code of the tea in the program.
+const TEA: u8 = 0x2B;
+/// Codes of the drinks with cold water in the program.
+const COLD_BREWS: RangeInclusive<u8> = 0x32..=0x36;
+/// Steps to which an amount of coffee in ml is rounded.
+const STEP: u16 = 5;
+
+/// Trait: the coffee comes before the milk.
+const COFFEE_FIRST: u8 = 0x01;
+/// Trait: it counts as two.
+const TWICE: u8 = 0x02;
+/// Trait: it always has the largest dose.
+const LARGE: u8 = 0x04;
+/// Trait: its milk needs the container for cold foam.
+const COLD: u8 = 0x08;
+/// Trait: the size is the number of brewings.
+const POT: u8 = 0x10;
+
+/// Content without anything beside coffee.
+const PURE: (Extra, u8) = (Extra::None, 0);
+
+/// All drinks in the order of their numbers from 1 on.
+const ROWS: [Row; 50] = [
+    Row::coffee("Espresso", 0x03, 40, PURE, 0),
+    Row::coffee("2x Espresso", 0x0A, 80, PURE, TWICE | LARGE),
+    Row::coffee("Kaffee", 0x05, 180, PURE, 0),
+    Row::coffee("Langer Kaffee", 0x06, 160, PURE, 0),
+    Row::coffee("Doppio+", 0x07, 120, PURE, LARGE),
+    Row::coffee("Americano", 0x29, 40, water(110), 0),
+    Row::coffee("Kaffeekanne", 0x2C, 125, PURE, POT),
+    Row::coffee("Cappuccino", 0x0E, 65, milk(207), 0),
+    Row::coffee("Latte Macchiato", 0x0F, 60, milk(318), 0),
+    Row::coffee("Milchkaffee", 0x10, 60, milk(435), 0),
+    Row::coffee("Flat White", 0x11, 60, milk(280), COFFEE_FIRST),
+    Row::coffee("Espresso Macchiato", 0x12, 30, milk(59), 0),
+    Row::coffee("Cappuccino Doppio+", 0x14, 100, milk(184), LARGE),
+    Row::coffee("Cappuccino Mix", 0x15, 65, milk(207), COFFEE_FIRST),
+    Row::coffee("Cortado", 0x16, 40, milk(70), COFFEE_FIRST),
+    Row::plain("Heiße Milch", 0x13, milk(442), 0),
+    Row::plain("Heißwasser", 0x25, water(150), 0),
+    Row::plain("Tee", TEA, water(150), 0),
+    Row::coffee("Kaffee auf Eis", 0x2E, 100, PURE, 0),
+    Row::coffee("Espresso auf Eis", 0x20, 60, PURE, 0),
+    Row::coffee("Eis-Americano", 0x19, 40, water(90), 0),
+    Row::coffee("Eis-Cappuccino", 0x1A, 65, milk(94), COLD),
+    Row::coffee("Eis-Cappuccino Mix", 0x1C, 65, milk(97), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Latte Macchiato", 0x1B, 65, milk(143), COLD),
+    Row::coffee("Eis-Milchkaffee", 0x1F, 65, milk(171), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Flat White", 0x1D, 60, milk(104), COLD | COFFEE_FIRST),
+    Row::plain("Kalte Milch", 0x1E, milk(187), COLD),
+    Row::coffee("Cold Brew", 0x32, 120, PURE, 0),
+    Row::coffee("Cold Brew Espresso", 0x34, 60, PURE, 0),
+    Row::coffee("Cold Brew Kanne", 0x33, 120, PURE, POT),
+    Row::coffee("Cold Brew Latte", 0x35, 60, milk(159), COLD),
+    Row::coffee("Cold Brew Cappuccino", 0x36, 60, milk(88), COLD | COFFEE_FIRST),
+    Row::coffee("Americano", 0x29, 95, water(260), 0),
+    Row::coffee("Cappuccino", 0x0E, 90, milk(309), 0),
+    Row::coffee("Cappuccino Mix", 0x15, 90, milk(277), COFFEE_FIRST),
+    Row::coffee("Latte Macchiato", 0x0F, 68, milk(342), 0),
+    Row::coffee("Milchkaffee", 0x10, 68, milk(468), 0),
+    Row::coffee("Flat White", 0x11, 90, milk(390), COFFEE_FIRST),
+    Row::plain("Heiße Milch", 0x13, milk(447), 0),
+    Row::coffee("Kaffee auf Eis", 0x2E, 200, PURE, 0),
+    Row::coffee("Eis-Americano", 0x19, 55, water(150), 0),
+    Row::coffee("Eis-Cappuccino", 0x1A, 65, milk(97), COLD),
+    Row::coffee("Eis-Cappuccino Mix", 0x1C, 65, milk(96), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Latte Macchiato", 0x1B, 49, milk(103), COLD),
+    Row::coffee("Eis-Milchkaffee", 0x1F, 49, milk(121), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Flat White", 0x1D, 60, milk(100), COLD | COFFEE_FIRST),
+    Row::plain("Kalte Milch", 0x1E, milk(151), COLD),
+    Row::coffee("Cold Brew", 0x32, 180, PURE, 0),
+    Row::coffee("Cold Brew Latte", 0x35, 40, milk(106), COLD),
+    Row::coffee("Cold Brew Cappuccino", 0x36, 60, milk(96), COLD | COFFEE_FIRST),
+];
+
+/// What a drink has beside coffee.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Extra {
+    /// Milk, in steps of 0.5 s.
+    Milk,
+    /// Nothing.
+    None,
+    /// Water, in steps of 5 ml.
+    Water,
+}
+
+/// Page of the display with the drink, one for each of three touch keys.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Page {
+    /// Iced, and brewed with cold water.
+    Cold,
+    /// Hot.
+    Hot,
+    /// For a travel mug.
+    ToGo,
+}
+
+/// What a drink is made of in its medium size.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Row {
+    /// Code in the program.
+    code:     u8,
+    /// Coffee of each brewing in ml.
+    coffee:   u8,
+    /// Milk or water in steps.
+    extra:    (Extra, u8),
+    /// Name on the display.
+    name:     &'static str,
+    /// Strength.
+    strength: Strength,
+    /// Traits.
+    traits:   u8,
+}
+
+impl Row {
+    /// Create a drink with `coffee`.
+    const fn coffee(name: &'static str, code: u8, coffee: u8, extra: (Extra, u8), traits: u8) -> Self {
+        let strength = match (traits & LARGE != 0, code) {
+            (true, _) => Strength::Double,
+            (false, 0x03 | 0x32..=0x36) => Strength::Strong,
+            (false, _) => Strength::Normal,
+        };
+        Self { code, coffee, extra, name, strength, traits }
+    }
+
+    /// Create a drink without coffee.
+    const fn plain(name: &'static str, code: u8, extra: (Extra, u8), traits: u8) -> Self {
+        Self { code, coffee: 0, extra, name, strength: Strength::NoBeans, traits }
+    }
+}
+
+/// Number of a drink, 1 to 50.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+pub struct Drink(u8);
+
+impl Drink {
+    /// Number of the drinks.
+    pub const COUNT: u8 = 50;
+    /// Last drink of the page for hot ones, and the last one of that for cold
+    /// ones.
+    const ENDS: [u8; 2] = [18, 32];
+
+    /// Get all drinks in their order.
+    #[inline]
+    pub fn all() -> impl Iterator<Item = Self> { (1..=Self::COUNT).map(Self) }
+
+    /// Get the code in the program.
+    #[inline]
+    #[must_use = "the code is only read"]
+    pub fn code(self) -> u8 { self.row().code }
+
+    /// Get the brewings of a size.
+    pub(crate) fn cups(self, size: Size) -> u8 {
+        let row = self.row();
+        match (row.coffee, row.traits & POT, size) {
+            (0, ..) => 0,
+            (_, 0, _) => 1,
+            (_, _, Size::Small) => 2,
+            (_, _, Size::Medium) => 3,
+            (_, _, Size::Large) => 4,
+        }
+    }
+
+    /// Get what it has beside coffee.
+    #[inline]
+    #[must_use = "the content is only read"]
+    pub fn extra(self) -> Extra { self.row().extra.0 }
+
+    /// Whether `accessory` can give what it needs. Water of a coffee comes
+    /// through the brew unit.
+    #[inline]
+    #[must_use = "the accessory is only compared"]
+    pub fn fits(self, accessory: Accessory) -> bool { self.needs().is_none_or(|needed| needed == accessory) }
+
+    /// Get the recipe of the firmware for a size.
+    #[inline]
+    #[must_use = "the recipe is only made"]
+    pub fn given(self, size: Size) -> Recipe {
+        let row = self.row();
+        let (_, extra) = row.extra;
+        let (coffee, steps) = match (row.traits & POT, size) {
+            (0, Size::Large | Size::Small) => (
+                scaled(row.coffee.into(), size, STEP).min(MOST_COFFEE.into()).saturating_cast(),
+                scaled(extra.into(), size, 1).saturating_cast(),
+            ),
+            _ => (row.coffee, extra),
+        };
+        let tea = if self.has_temperature() { Tea::White } else { Tea::default() };
+        Recipe { coffee, extra: steps, strength: row.strength, tea }
+    }
+
+    /// Whether it has coffee.
+    #[inline]
+    #[must_use = "the content is only read"]
+    pub fn has_coffee(self) -> bool { self.row().coffee > 0 }
+
+    /// Whether its water has a temperature to choose.
+    #[inline]
+    #[must_use = "the content is only read"]
+    pub fn has_temperature(self) -> bool { self.code() == TEA }
+
+    /// Whether the coffee comes before the milk.
+    pub(crate) fn is_coffee_first(self) -> bool { self.row().traits & COFFEE_FIRST != 0 }
+
+    /// Whether it is brewed with cold water.
+    #[inline]
+    #[must_use = "the way is only read"]
+    pub fn is_cold_brew(self) -> bool { COLD_BREWS.contains(&self.code()) }
+
+    /// Whether it counts as two.
+    pub(crate) fn is_twice(self) -> bool { self.row().traits & TWICE != 0 }
+
+    /// Get the drink with a valid `number`.
+    #[cfg(test)]
+    pub(crate) const fn known(number: u8) -> Self { Self(number) }
+
+    /// Get the name on the display. Drinks to go have that of the same drink on
+    /// another page.
+    #[inline]
+    #[must_use = "the name is only read"]
+    pub fn name(self) -> &'static str { self.row().name }
+
+    /// Get the accessory that it needs, `None` if any one will do.
+    #[inline]
+    #[must_use = "the accessory is only read"]
+    pub fn needs(self) -> Option<Accessory> {
+        let row = self.row();
+        match (row.extra.0, row.coffee, row.traits & COLD) {
+            (Extra::Milk, _, 0) => Some(Accessory::HotMilk),
+            (Extra::Milk, ..) => Some(Accessory::ColdMilk),
+            (Extra::Water, 0, _) => Some(Accessory::Spout),
+            (Extra::None | Extra::Water, ..) => None,
+        }
+    }
+
+    /// Get the drink with a `number`, `None` if there is no such one.
+    #[inline]
+    #[must_use = "the drink is only made"]
+    pub fn new(number: u8) -> Option<Self> { (1..=Self::COUNT).contains(&number).then_some(Self(number)) }
+
+    /// Get the number.
+    #[inline]
+    #[must_use = "the number is only read"]
+    pub const fn number(self) -> u8 { self.0 }
+
+    /// Get its page of the display.
+    #[inline]
+    #[must_use = "the page is only read"]
+    pub const fn page(self) -> Page {
+        let [hot, cold] = Self::ENDS;
+        if self.0 <= hot {
+            Page::Hot
+        } else if self.0 <= cold {
+            Page::Cold
+        } else {
+            Page::ToGo
+        }
+    }
+
+    /// Get its row.
+    fn row(self) -> Row {
+        // Each number has a row.
+        ROWS.get(usize::from(self.0.saturating_sub(1))).copied().unwrap_or(Row::plain("", 0, PURE, 0))
+    }
+
+    /// Whether it may have this `strength`.
+    #[inline]
+    #[must_use = "the strength is only compared"]
+    pub fn takes(self, strength: Strength) -> bool {
+        let row = self.row();
+        match strength {
+            Strength::Double => row.traits & LARGE != 0,
+            Strength::NoBeans => row.coffee == 0 || row.traits & (LARGE | POT) == 0 && !self.is_cold_brew(),
+            Strength::Mild | Strength::Normal | Strength::Strong | Strength::VeryMild | Strength::VeryStrong => {
+                row.coffee > 0 && row.traits & LARGE == 0
+            },
+        }
+    }
+}
+
+/// Get milk of `tenths` of a second in steps of 0.5 s.
+const fn milk(tenths: u16) -> (Extra, u8) {
+    // nonzero: a constant.
+    (Extra::Milk, tenths.saturating_add(2).wrapping_div(5).saturating_cast())
+}
+
+/// Get an `amount` for a size, rounded to a multiple of `step`: a small one has
+/// three quarters, and a large one four thirds.
+fn scaled(amount: u16, size: Size, step: u16) -> u16 {
+    let (most, least) = match size {
+        Size::Large => (4, 3),
+        Size::Medium => (1, 1),
+        Size::Small => (3, 4),
+    };
+    let parts = u16::saturating_mul(least, step);
+    let half = parts.wrapping_shr(1);
+    amount.saturating_mul(most).saturating_add(half).checked_div(parts).unwrap_or(0).saturating_mul(step)
+}
+
+/// Get `volume` ml of water in steps of 5 ml.
+const fn water(volume: u16) -> (Extra, u8) {
+    // nonzero: a constant.
+    (Extra::Water, volume.wrapping_div(5).saturating_cast())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Drink, Extra, Page};
+    use crate::recipe::{Size, Strength};
+    use alloc::vec::Vec;
+    use ecam_model::observation::Accessory;
+
+    /// Get the drink with this number.
+    const fn drink(number: u8) -> Drink { Drink::known(number) }
+
+    #[test]
+    fn each_drink_has_a_valid_recipe_in_each_size() {
+        for one in Drink::all() {
+            let recipes = Size::ALL.map(|size| one.given(size));
+            assert!(recipes.iter().all(|recipe| recipe.is_valid(one)), "{one:?}: {recipes:?}");
+            let [small, medium, large] = Size::ALL.map(|size| {
+                let recipe = one.given(size);
+                let coffee = u16::from(recipe.coffee).strict_mul(one.cups(size).into());
+                coffee.strict_add(recipe.extra.into())
+            });
+            assert!(small < medium && medium < large, "{one:?} grows: {small}, {medium}, {large}");
+            assert_eq!(one.extra() == Extra::None, recipes.iter().all(|recipe| recipe.extra == 0), "{one:?}");
+        }
+    }
+
+    #[test]
+    fn names_differ_on_a_page() {
+        for page in [Page::Hot, Page::Cold, Page::ToGo] {
+            let mut names: Vec<_> = Drink::all().filter(|one| one.page() == page).map(Drink::name).collect();
+            let count = names.len();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), count, "{page:?}");
+            assert!(names.iter().all(|name| (1..=20).contains(&name.chars().count())), "{names:?}");
+        }
+        assert_eq!([18, 19, 32, 33].map(|number| drink(number).page()), [
+            Page::Hot,
+            Page::Cold,
+            Page::Cold,
+            Page::ToGo
+        ]);
+        assert_eq!((Drink::new(0), Drink::new(51)), (None, None), "no drinks");
+    }
+
+    #[test]
+    fn the_sizes_have_their_share() {
+        for (number, expected) in
+            [(1, [(30, 0), (40, 0), (55, 0)]), (8, [(50, 31), (65, 41), (85, 55)]), (17, [(0, 23), (0, 30), (0, 40)])]
+        {
+            let found = Size::ALL.map(|size| {
+                let recipe = drink(number).given(size);
+                (recipe.coffee, recipe.extra)
+            });
+            assert_eq!(found, expected, "{number}");
+        }
+        assert_eq!(Size::ALL.map(|size| (drink(7).given(size).coffee, drink(7).cups(size))), [
+            (125, 2),
+            (125, 3),
+            (125, 4)
+        ]);
+    }
+
+    #[test]
+    fn each_drink_has_its_accessory() {
+        for (number, needed) in [
+            (1, None),
+            (6, None),
+            (8, Some(Accessory::HotMilk)),
+            (17, Some(Accessory::Spout)),
+            (22, Some(Accessory::ColdMilk)),
+            (31, Some(Accessory::ColdMilk)),
+            (34, Some(Accessory::HotMilk)),
+        ] {
+            assert_eq!(drink(number).needs(), needed, "{number}");
+        }
+        assert!(!drink(8).fits(Accessory::ColdMilk) && drink(1).fits(Accessory::Unknown), "what fits");
+    }
+
+    #[test]
+    fn only_some_drinks_take_ground_coffee() {
+        for (number, ground, usual, double) in
+            [(1, true, true, false), (2, false, false, true), (7, false, true, false), (17, true, false, false)]
+        {
+            let found = [Strength::NoBeans, Strength::Strong, Strength::Double].map(|one| drink(number).takes(one));
+            assert_eq!(found, [ground, usual, double], "{number}");
+        }
+        assert!(!drink(28).takes(Strength::NoBeans), "cold brew");
+    }
+}
