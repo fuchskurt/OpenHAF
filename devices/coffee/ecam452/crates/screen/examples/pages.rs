@@ -528,7 +528,7 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
     player.show("90-standby", State { alarms: alarms(&[Alarm::Descale]), function: Function::Standby, ..ready })?;
     for (place, name) in [
         (Touch::Swipe([240, 4], [240, 150], 750), "86-panel-standby"),
-        (Touch::Tap(360, 280), "87-menu-standby"),
+        (Touch::Tap(120, 280), "87-menu-standby"),
         (Touch::Tap(80, 100), "88-care-due"),
         (Touch::Tap(400, 100), "89-ask-standby"),
     ] {
@@ -686,7 +686,8 @@ fn draw_hands(player: &mut Player, ready: State) -> Done {
         ("brew-unit", Question::Confirm, State { function: Function::Removal, ..care }),
         ("milk-in", Question::Refit, making),
         ("spout-in", Question::Refit, care),
-        ("grounds", Question::Refresh, State { switches: open, ..making }),
+        ("grounds", Question::Refresh, State { alarms: alarms(&[Alarm::GroundsFull]), ..making }),
+        ("grounds-in", Question::Refit, State { switches: open, ..making }),
         ("clean-milk", Question::Confirm, State { function: Function::Cleaning, ..care }),
         ("cup", Question::PlaceCup, making),
     ] {
