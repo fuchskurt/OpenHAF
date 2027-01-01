@@ -35,6 +35,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Steam after coffee  | Begins with a boiler that is too cool                 | As hot as without a coffee before                              |
 | **Operation**       |                                                       |                                                                |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
+| Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
 | Settings            | Damage of the second copy is not noticed              | Each value is stored twice and repaired at the next start      |
 | **Smart home**      |                                                       |                                                                |
@@ -56,6 +57,9 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 
 ## Missing
 
+- **The original firmware of the display does not work any more.** The display board needs a new firmware, too.
+  Without it the screen shows nothing of the machine, and no drink starts, not even by the radio module.
+- The recipes, profiles and pictures of the original display are gone with its firmware.
 - The radio module of the maker, its app and its cloud do not work.
 - There is no menu of the service and no test of single loads.
 - The original firmware cannot read the EEPROM any more. Its [way back](docs/flashing.md) needs the backup.

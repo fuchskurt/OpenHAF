@@ -10,7 +10,7 @@ fn feed(parser: &mut Parser, bytes: &[u8]) -> Vec<Packet> {
 /// Get a packet with `content`.
 fn packet_of(kind: u8, tag: u8, content: &[u8]) -> Packet {
     let mut packet = Packet::new(kind, tag);
-    packet.extend(content);
+    packet.add(content);
     packet
 }
 

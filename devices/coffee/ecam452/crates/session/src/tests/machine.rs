@@ -103,7 +103,7 @@ pub struct Machine {
     pub heated:      (Heat, u32),
     /// Whether hardly any water passes the coffee.
     pub is_clogged:  bool,
-    /// Whether the control board sends frames.
+    /// Whether the control board sends blocks.
     pub is_linked:   bool,
     /// Whether no actuator makes progress.
     pub is_stuck:    bool,

@@ -1,4 +1,4 @@
-//! Messages of the radio module.
+//! Messages of the display board and the radio module.
 
 #[cfg(test)] mod tests;
 
@@ -11,26 +11,36 @@ use ecam_model::{
     demand::Heat,
     thermistor::Reading,
     units::Millilitres,
-    view::Question,
+    view::{Alarm, Question},
 };
-use ecam_settings::{id::Id, parameters::Parameters};
+use ecam_settings::{
+    id::Id,
+    parameters::{Parameters, REMOTE},
+};
 
 /// Version of these messages.
-const PROTOCOL: u8 = 1;
+const PROTOCOL: u8 = 2;
 /// Bit of the kind of an answer.
-const ANSWER: u8 = 0x80;
-/// Kind of a request for the control board.
-const DISPLAY: u8 = 7;
+pub const ANSWER: u8 = 0x80;
+/// Kind of the first request of a client.
+pub const HELLO: u8 = 1;
+/// Kind of a request of the radio module that the display board answers.
+pub const PASS: u8 = 7;
 /// Number of the first bytes of the state that tell a change. The measurements
 /// follow them.
 const TOLD: usize = 16;
 /// Kind of the message with the state.
 const STATE: u8 = 0x40;
-/// Kind of the message with a frame that the control board sent by itself.
-const NOTICE: u8 = 0x41;
+/// Kind of a message that the display board sends to the radio module by
+/// itself.
+pub const NOTICE: u8 = 0x41;
 /// Most values of a request.
 const VALUES: u8 = 40;
 
+/// Function code of the ready machine.
+pub const READY: u8 = 0x67;
+/// Shown function code while the machine needs service.
+const SERVED: u8 = 0x73;
 /// Function code to turn the machine off.
 const OFF: u8 = 0x6B;
 /// Function code to turn the machine on.
@@ -51,9 +61,9 @@ pub enum Outcome {
     Done    = 0,
     /// It is not allowed, or not valid.
     Refused = 1,
-    /// Another request waits for the control board.
+    /// Another request waits for the display board.
     Busy    = 2,
-    /// The control board did not answer.
+    /// The display board did not answer.
     Silent  = 3,
 }
 
@@ -92,28 +102,50 @@ pub enum Stock {
     Low,
 }
 
+/// What a client may do beyond the other one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Grants {
+    /// All settings, and the permission for remote control.
+    All,
+    /// Neither the identity of the machine nor this permission.
+    Few,
+}
+
+/// Amounts of a beverage whose parts the user ends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Amounts {
+    /// They belong to another beverage.
+    Hidden,
+    /// The display shows them.
+    Shown,
+}
+
 /// What the link adds to the state of the machine.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Context {
     /// Alarms of the link itself, bits of the fourth byte.
     pub alarms: u8,
+    /// Beans, for the message of the ready machine.
+    pub beans:  Stock,
     /// Volume of the pump job.
     pub volume: Millilitres,
 }
 
-/// Request of the radio module.
+/// Request of the display board or the radio module.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Request<'packet> {
+pub enum Request<'content> {
     /// Tell how many beans are left.
     Beans(Stock),
-    /// Pass an operation with its data on to the control board.
-    Display {
-        /// Data.
-        data:   &'packet [u8],
-        /// Operation.
-        opcode: u8,
+    /// Command for the program.
+    Command {
+        /// Number of the beverage or program.
+        code:   u8,
+        /// Recipe as pairs of number and value.
+        list:   &'content [u8],
+        /// Number of the action.
+        number: u8,
     },
-    /// The module has started, or has found the power board again.
+    /// The client has started, or has found the power board again.
     Hello,
     /// Turn the machine on or off.
     Power(Power),
@@ -135,11 +167,11 @@ pub enum Request<'packet> {
     },
 }
 
-impl<'packet> Request<'packet> {
-    /// Get the request in `packet`, `None` if there is no such one.
-    pub fn new(packet: &'packet Packet) -> Option<Self> {
-        match (packet.kind(), packet.content()) {
-            (1, &[]) => Some(Self::Hello),
+impl<'content> Request<'content> {
+    /// Get the request of this `kind`, `None` if there is no such one.
+    pub const fn new(kind: u8, content: &'content [u8]) -> Option<Self> {
+        match (kind, content) {
+            (HELLO, &[]) => Some(Self::Hello),
             // The content keeps any other packet from causing a restart.
             (2, &[0xB0, 0x07]) => Some(Self::Restart),
             (3, &[0]) => Some(Self::Power(Power::Off)),
@@ -151,39 +183,24 @@ impl<'packet> Request<'packet> {
             }),
             (6, &[0]) => Some(Self::Beans(Stock::Enough)),
             (6, &[1]) => Some(Self::Beans(Stock::Low)),
-            (DISPLAY, content) => {
-                let (&opcode, data) = content.split_first()?;
-                Some(Self::Display { data, opcode })
+            (8, _) => {
+                if let Some((&[code, number], list)) = content.split_first_chunk() {
+                    Some(Self::Command { code, list, number })
+                } else {
+                    None
+                }
             },
             _ => None,
         }
     }
 }
 
-/// Get the answer to `request` without its content.
-pub const fn answer(request: &Packet) -> Packet { Packet::new(request.kind() | ANSWER, request.tag()) }
-
-/// Get the answer to a request for the control board with this `tag`.
-pub fn display(tag: u8, outcome: Outcome) -> Packet {
-    let mut packet = Packet::new(DISPLAY | ANSWER, tag);
-    packet.extend(&[outcome.code()]);
-    packet
-}
-
-/// Write the answer to a module that says hello.
+/// Write the answer to a client that says hello.
 pub fn hello(packet: &mut Packet, machine: &Machine<'_>) {
     let [cause, ..] = machine.board.reset.to_be_bytes();
     let [major, minor, patch] = VERSION;
     // The highest cause is the lowest bit. The last bit of the byte is none.
-    packet.extend(&[PROTOCOL, major, minor, patch, cause.reverse_bits() & 0x7F]);
-}
-
-/// Get the message with a frame that the control board sent by itself.
-pub fn notice(opcode: u8, subcode: u8, data: &[u8]) -> Packet {
-    let mut packet = Packet::new(NOTICE, 0);
-    packet.extend(&[opcode, subcode]);
-    packet.extend(data);
-    packet
+    packet.add(&[PROTOCOL, major, minor, patch, cause.reverse_bits() & 0x7F]);
 }
 
 /// Get a number that differs after nearly every change that a message with the
@@ -200,15 +217,39 @@ const fn number(text: &str) -> u8 {
     }
 }
 
+/// Get the message with the state for the display board: that of the radio
+/// module, function, step and amounts.
+pub fn shown(amounts: Amounts, context: Context, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
+    let view = machine.view;
+    let is_served = view.alarms.contains(Alarm::Service);
+    let step = if is_served && !matches!(view.step, 1 | 2) { 0 } else { view.step };
+    let mut packet = state(context, machine, parameters);
+    packet.add(&[if is_served { SERVED } else { view.function }, step]);
+    let (is_shown, words) = match amounts {
+        Amounts::Hidden => (0, [0; 3]),
+        Amounts::Shown => (1, [view.coffee.get(), view.milk, view.water.get()]),
+    };
+    packet.add(&[is_shown]);
+    for word in words {
+        packet.add(&word.to_le_bytes());
+    }
+    packet
+}
+
 /// Get the message with the state. The first bytes tell each change at once.
 pub fn state(context: Context, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
     let Machine { board, demand, observation, report, view } = *machine;
     let seen = &observation.inputs;
-    let [first, second, third, fourth] = view.alarms.bytes();
+    let mut alarms = view.alarms;
+    // The display shows a message, which must not disturb a program.
+    if context.beans == Stock::Low && view.function == READY {
+        alarms.set(Alarm::BeansEmpty, true);
+    }
+    let [first, second, third, fourth] = alarms.bytes();
     let fault = machine.fault().unwrap_or_else(|| parameters.get(Id::FAULT).saturating_cast());
     let [actuators, supply] = machine.loads();
     let mut packet = Packet::new(STATE, 0);
-    packet.extend(&[
+    packet.add(&[
         code(seen.accessory),
         switches(seen),
         view.state,
@@ -222,7 +263,7 @@ pub fn state(context: Context, machine: &Machine<'_>, parameters: &Parameters) -
         actuators,
         supply,
     ]);
-    packet.extend(&parameters.digest().to_le_bytes());
+    packet.add(&parameters.digest().to_le_bytes());
     let boiler = report.heater;
     let shown = observation.boiler.unwrap_or_else(|| Reading::new(board.boiler));
     let is_over = matches!(demand.heat, Heat::HeatUp(_) | Heat::SteamUp(_)) && boiler.heating == 0;
@@ -231,7 +272,7 @@ pub fn state(context: Context, machine: &Machine<'_>, parameters: &Parameters) -
     let frequency = observation.mains.half_wave.map_or(0, |length| if length < 9_090 { 60 } else { 50 });
     let [thickness, _] = Id::GRINDING_THICKNESSES;
     let puck = parameters.get(thickness).saturating_cast();
-    packet.extend(&[boiler.level.get(), frequency, boiler.flow, puck, report.expected]);
+    packet.add(&[boiler.level.get(), frequency, boiler.flow, puck, report.expected]);
     for word in [
         tenths(shown),
         target.map_or(0, tenths),
@@ -241,9 +282,9 @@ pub fn state(context: Context, machine: &Machine<'_>, parameters: &Parameters) -
         report.tank.left.get(),
         view.until_off,
     ] {
-        packet.extend(&word.to_le_bytes());
+        packet.add(&word.to_le_bytes());
     }
-    packet.extend(&[question(view.question)]);
+    packet.add(&[question(view.question)]);
     packet
 }
 
@@ -268,9 +309,23 @@ fn tenths(reading: Reading) -> u16 { reading.temperature().hundredths().wrapping
 
 /// Write the values of `count` parameters from `first` on.
 pub fn values(packet: &mut Packet, count: u8, first: u16, parameters: &Parameters) {
-    packet.extend(&first.to_le_bytes());
+    packet.add(&first.to_le_bytes());
     for offset in 0..u16::from(count) {
         let value = first.checked_add(offset).map_or(0, |external| parameters.read(external));
-        packet.extend(&value.to_le_bytes());
+        packet.add(&value.to_le_bytes());
     }
+}
+
+/// Set a parameter, and get whether it was written and the outcome. A part of
+/// the value may be refused.
+pub fn write(grants: Grants, external: u16, value: u32, parameters: &mut Parameters) -> (bool, Outcome) {
+    let id = Id::from_external(external);
+    if grants == Grants::Few && id.is_some_and(|known| Id::IDENTITY.contains(&known)) {
+        return (false, Outcome::Refused);
+    }
+    let is_permission = id == Some(Id::RADIO) && value & REMOTE != 0 && !parameters.settings().is_remote;
+    let is_masked = is_permission && grants == Grants::Few;
+    let allowed = if is_masked { value & !REMOTE } else { value };
+    let is_written = parameters.write(external, allowed).is_ok();
+    (is_written, if is_written && !is_masked { Outcome::Done } else { Outcome::Refused })
 }

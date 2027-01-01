@@ -1,4 +1,4 @@
-//! State of the machine for the telegrams.
+//! State of the machine for the messages.
 
 use ecam_model::{
     demand::{Demand, Direction, Pattern, Valves},
@@ -13,7 +13,7 @@ use ecam_settings::{id::Id, parameters::Parameters};
 /// Function code of the standby.
 pub const STANDBY: u8 = 0x69;
 
-/// Raw values of the board for the radio module.
+/// Raw values of the board for the other boards.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[expect(clippy::exhaustive_structs, reason = "the firmware builds it")]
 pub struct Board {
@@ -109,17 +109,7 @@ impl Machine<'_> {
 #[expect(clippy::as_conversions, reason = "the discriminant is the code")]
 pub(crate) const fn code(accessory: Accessory) -> u8 { accessory as u8 }
 
-/// Get the three input bytes of the status frame.
-pub(crate) fn inputs(inputs: &Inputs) -> [u8; 3] {
-    let [spout, first, second, third] = inputs.codes;
-    [
-        byte([!spout, !first, !second, !inputs.tank, !inputs.pb12, inputs.is_water_low, !inputs.container, !third]),
-        byte([!inputs.is_full_sure, false, false, false, !inputs.is_low_sure, !inputs.home, inputs.pressed, false]),
-        byte([false, false, false, false, false, inputs.key, false, false]),
-    ]
-}
-
-/// Get the byte with the switches for the radio module.
+/// Get the byte with the switches for the other boards.
 pub(crate) fn switches(inputs: &Inputs) -> u8 {
     byte([
         inputs.accessory == Accessory::Spout,

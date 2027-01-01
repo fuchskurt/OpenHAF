@@ -25,12 +25,12 @@ values.
 | The watchdog is fed without a check | Only while all critical tasks run |
 | A long telegram of the radio module overwrites the memory | Rejected |
 | The radio module can switch single loads | No telegram switches a single load |
-| The radio module can change the serial number | Only the control board can |
+| The radio module can change the serial number | Only the display board can |
 | A stop is lost while another telegram waits, while a coffee drips or is ejected, and at the filter while the tank is out | Commands come first, and a stop acts as soon as it can |
 | A recipe is valid if its last value is valid, and a new one overwrites the running one | Every value is checked, and the running recipe stays |
 | A repeated command may start a beverage with another action | Only the action for a start does |
-| Unknown telegrams make the answers longer and longer | Each answer is built anew |
-| After a false edge of the clock or a rejected byte the SPI of the control board starts anew after 2 ms, also in the middle of a telegram | It waits for a pause of 2 ms, for at most 36 ms |
+| Unknown telegrams make the answers longer and longer | All blocks have the same length, and an unknown request has no answer |
+| After a false edge of the clock or a rejected byte the SPI of the control board starts anew after 2 ms, also in the middle of a telegram | It starts anew after each block, and after 10 to 15 ms without a byte in one that has begun |
 | Any first position counts as the learned stroke of the brew unit | Only one that an empty unit can have |
 | An EEPROM that cannot be read is overwritten with defaults | It is left alone, and an alarm is shown |
 | A coffee pot with a dose from about 12.5 g on always ends as "too fine" after 5 ml, because its flow is measured over the pause of the pump | It is measured over 5 s, the time of the pattern |
@@ -125,9 +125,13 @@ values.
 ## Technical structure
 
 - Rust with Embassy: tasks and interrupts instead of one large loop, 64 MHz instead of 32 MHz.
+- The display board has a [link of its own](display-update.md) with blocks of 192 bytes and a CRC-32, every 10 ms, and the same messages as the
+  radio module. The original firmware of the display board does not work with this firmware. Questions, settings and recipes are the task
+  of the new one.
+- The power board does a command once, also if its answer gets lost and the display board repeats it.
 - There is no service port. A loader of its own takes [updates](update.md) from the radio module.
 - The radio module has a [protocol of its own](protocol.md#radio-module) with 500000 baud. The original module does not work with this
-  firmware.
+  firmware. The module can start a beverage if remote control is on, and pass messages to the display board.
 - Two executors: the guard and the loads run even if a program hangs.
 - Guard, permits and the age of each demand are separate from the programs. [safety.md](safety.md) has the limits.
 - Emptying: the pump blows again only after the brew unit is parked, 3 s later than in the original, and pauses for a moment between its

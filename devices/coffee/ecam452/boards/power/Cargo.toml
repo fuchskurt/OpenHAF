@@ -19,6 +19,7 @@ heater = ["mechanics"]
 cortex-m = { workspace = true, features = ["critical-section-single-core"] }
 cortex-m-rt.workspace = true
 ecam-control.workspace = true
+ecam-display.workspace = true
 ecam-model.workspace = true
 ecam-protocol.workspace = true
 ecam-session.workspace = true

@@ -119,8 +119,8 @@ Do one step after the other, and go on only when everything is as expected.
 
 1. **Loads at rest.** Use `cargo make flash-standby`. Measure all [load pins](hardware.md#loads) against ground with a multimeter during power-on and reset. None may
    be above 0.5 V, except PB15.
-2. **Machine closed, standby build.** Remove the probe, close the machine, plug it in behind a residual current device. The display has to
-   show standby without an error for ten minutes. The radio module can read the state in this
+2. **Machine closed, standby build.** Remove the probe, close the machine, plug it in behind a residual current device. The
+   display board needs its own firmware for this [link](protocol.md#display-board), and has to show standby without an error for ten minutes. The radio module can read the state in this
    build: compare tank, grounds container, accessory and the temperature of the boiler with the machine.
 3. **Mechanics, cold.** Use `cargo make flash-mechanics`. Switch on, rinse, cold water. Pull the tank and the grounds container during each
    movement: everything has to stop within a second. When they are back, coffee and rinses go on by themselves. So does the grinder, with

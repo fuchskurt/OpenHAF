@@ -50,7 +50,7 @@ pub enum Auxiliary {
 /// Last sign of the control board.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Heard {
-    /// Time of the last valid frame.
+    /// Time of the last valid block.
     pub at:             Millis,
     /// Whether somebody uses the machine.
     pub is_user_active: bool,
@@ -65,7 +65,7 @@ pub struct Measured {
     pub voltage: Option<Volts>,
 }
 
-/// State of the machine for the telegrams.
+/// State of the machine for the messages.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Snapshot {
     /// What the program asks of the actuators.
@@ -135,7 +135,7 @@ pub type Commands = Channel<CriticalSectionRawMutex, Command, 4>;
 /// Queue of changes for the EEPROM.
 pub type Records = Channel<CriticalSectionRawMutex, Record, 16>;
 
-/// Settings before and after a telegram has changed them.
+/// Settings before and after a message has changed them.
 pub type Written = Signal<CriticalSectionRawMutex, Change>;
 
 /// Messages for the radio module.
@@ -151,7 +151,7 @@ pub struct Wires {
     asked:        State<Fresh<Asked>>,
     /// Last conversion of the boiler sensor.
     boiler:       State<Option<Sample>>,
-    /// Change of a parameter by a telegram.
+    /// Change of a parameter by a message.
     changed:      Event,
     /// Commands for the running program.
     commands:     Commands,
@@ -183,13 +183,13 @@ pub struct Wires {
     settings:     Signal<CriticalSectionRawMutex, Settings>,
     /// End of a step in which nothing may be written to the EEPROM.
     settled:      Event,
-    /// State for the telegrams.
+    /// State for the messages.
     snapshot:     State<Snapshot>,
     /// Supply of the other boards.
     supplied:     State<Auxiliary>,
     /// Loads that are on.
     switched:     State<Switched>,
-    /// Settings before and after a telegram has changed them.
+    /// Settings before and after a message has changed them.
     written:      Written,
 }
 
@@ -237,7 +237,7 @@ pub struct Ports {
     pub flow:      counter::FlowPorts,
     /// Guard.
     pub guard:     guard::Ports,
-    /// Telegrams.
+    /// Messages.
     pub office:    office::Ports,
     /// Half waves.
     pub power:     power::Ports,

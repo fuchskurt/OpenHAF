@@ -181,6 +181,7 @@ version = "0.1.0"
 name = "ecam-protocol"
 version = "0.1.0"
 dependencies = [
+ "ecam-display",
  "ecam-model",
  "ecam-settings",
 ]
@@ -226,6 +227,7 @@ dependencies = [
  "cortex-m",
  "cortex-m-rt",
  "ecam-control",
+ "ecam-display",
  "ecam-model",
  "ecam-protocol",
  "ecam-session",

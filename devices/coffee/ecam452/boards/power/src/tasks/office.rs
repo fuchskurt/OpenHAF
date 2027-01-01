@@ -1,12 +1,13 @@
-//! Handles all telegrams.
+//! Handles all messages.
 
 use crate::{
     board::{checksum::Checker, control_board::ControlBoard, loads::HAS_MECHANICS},
     tasks::now,
     wires::{Auxiliary, Commands, Deliveries, Event, Heard, Reader, Snapshot, Writer, Written},
 };
-use core::{cell::RefCell, mem};
+use core::cell::RefCell;
 use ecam_control::guard::{Sample, Switched};
+use ecam_display::exchange::{Block, Message, Sender};
 use ecam_model::{
     command::Command,
     record::Record,
@@ -14,21 +15,16 @@ use ecam_model::{
     time::Millis,
 };
 use ecam_protocol::{
-    frame::Frame,
     link::{After, Link, Response, Turn},
     machine::{Board, Machine},
     module::Supervisor,
     packet::{Packet, Parser, Wire},
 };
 use ecam_settings::{
-    id::Id,
     parameters::Parameters,
     writer::{Access, Step, Writer as PageWriter},
 };
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
-
-/// Switch of a new water filter, which the control board has to know.
-const FILTERED: u32 = 0x80;
 
 /// Channels of the office.
 pub struct Ports {
@@ -40,7 +36,7 @@ pub struct Ports {
     pub commands:   &'static Commands,
     /// Change of the settings or of the supervision, for the radio module.
     pub configured: &'static Event,
-    /// Last sign of the control board.
+    /// Last sign of the display board.
     pub heard:      Writer<Heard>,
     /// Messages for the radio module.
     pub radio:      &'static Deliveries,
@@ -52,27 +48,24 @@ pub struct Ports {
     pub supplied:   Reader<Auxiliary>,
     /// Loads that are on.
     pub switched:   Reader<Switched>,
-    /// Settings before and after a telegram has changed them.
+    /// Settings before and after a message has changed them.
     pub written:    &'static Written,
 }
 
-/// Link and settings, which all telegrams share.
+/// Link and settings, which all messages share.
 pub struct Office {
     /// CRC unit.
-    checker:      Checker,
-    /// Whether the control board has to know when the restored settings are in
-    /// the EEPROM.
-    is_restoring: bool,
-    /// Link to the control board.
-    link:         Link,
+    checker:    Checker,
+    /// Link to the other boards.
+    link:       Link,
     /// Settings.
-    parameters:   &'static mut Parameters,
+    parameters: &'static mut Parameters,
     /// Channels.
-    ports:        Ports,
+    ports:      Ports,
     /// Cause of the last reset.
-    reset:        u32,
+    reset:      u32,
     /// Last outcome reported by the writer.
-    storage:      Storage,
+    storage:    Storage,
 }
 
 impl Office {
@@ -122,11 +115,11 @@ impl Office {
     /// Get the bytes of `packet` for the port.
     pub fn encode(&mut self, packet: &Packet) -> Option<Wire> { packet.to_wire(&mut self.checker) }
 
-    /// Get the answer for a request that the control board did not answer in
+    /// Get the answer for a request that the display board did not answer in
     /// time.
     pub fn expire(&mut self) -> Option<Packet> { self.link.expire(now()) }
 
-    /// Publish the last sign of the control board, and wake the task of the
+    /// Publish the last sign of the display board, and wake the task of the
     /// radio module if its supervision `before` changed.
     fn follow(&self, now: Millis, before: Supervisor) {
         let at = Millis::new(now.get().saturating_sub(self.link.silence(now).into()));
@@ -137,23 +130,24 @@ impl Office {
         }
     }
 
-    /// Handle the end of an exchange with the control board, and get the next
-    /// reply.
-    fn handle(&mut self, request: Option<&Frame>) -> Frame {
+    /// Handle a `block` of the display board, `None` without one, and get the
+    /// reply for the next exchange.
+    fn handle(&mut self, block: Option<&Block>) -> Block {
         let now = now();
+        let message = block.and_then(|bytes| Message::read(bytes, &mut self.checker));
         let snapshot = self.ports.snapshot.get();
         let machine = self.machine(&snapshot);
         let before = *self.link.module();
         let known = self.parameters.settings();
         let Turn { command, delivery, is_changed, reply } =
-            self.link.handle(now, request, &machine, self.parameters, &mut self.checker);
+            self.link.handle(now, message.as_ref(), &machine, self.parameters);
         self.act(command, is_changed.then_some(known));
         self.deliver(delivery);
         self.follow(now, before);
-        reply
+        reply.to_message().to_block(Sender::default(), &mut self.checker)
     }
 
-    /// Get the state of the machine for the telegrams.
+    /// Get the state of the machine for the messages.
     #[inline(never)]
     fn machine<'state>(&self, snapshot: &'state Snapshot) -> Machine<'state> {
         Machine {
@@ -167,15 +161,7 @@ impl Office {
 
     /// Create the office.
     pub fn new(parameters: &'static mut Parameters, checker: Checker, reset: u32, ports: Ports) -> Self {
-        Self {
-            checker,
-            is_restoring: false,
-            storage: parameters.settings().storage,
-            link: Link::default(),
-            parameters,
-            ports,
-            reset,
-        }
+        Self { checker, storage: parameters.settings().storage, link: Link::default(), parameters, ports, reset }
     }
 
     /// Give `parser` a `byte`, and get the packet that it completes.
@@ -187,10 +173,6 @@ impl Office {
         let before = self.parameters.choices();
         if self.parameters.apply(record).is_err() {
             return;
-        }
-        self.is_restoring |= matches!(record, Record::Restore);
-        if matches!(record, Record::SetBits(parameter, FILTERED) if parameter.get() == Id::FLAGS.get()) {
-            self.link.remind(now());
         }
         if self.parameters.choices() != before {
             self.configure();
@@ -208,23 +190,20 @@ impl Office {
         // A build without loads writes nothing.
         let storage = if HAS_MECHANICS { self.storage } else { Storage::ReadOnly };
         let Response { after, command, is_changed, reply } =
-            self.link.request(now, (packet, storage), &machine, self.parameters, &mut self.checker);
+            self.link.request(now, (packet, storage), &machine, self.parameters);
         self.act(command, is_changed.then_some(known));
         self.follow(now, before);
         (reply, after)
     }
 
-    /// Get the next step of `writer`, and tell the program and the control
-    /// board when all changes are in the EEPROM.
+    /// Get the next step of `writer`, and tell the program when all changes are
+    /// in the EEPROM.
     pub fn store(&mut self, writer: &mut PageWriter, access: Access) -> Step {
         let step = writer.step(now(), access, self.parameters, &mut self.checker);
         let storage = writer.status(self.parameters);
         if storage != self.storage {
             self.storage = storage;
             self.configure();
-        }
-        if storage != Storage::Pending && mem::take(&mut self.is_restoring) && storage == Storage::Stored {
-            self.link.remind(now());
         }
         step
     }
@@ -239,15 +218,12 @@ impl Office {
     pub fn tell(&self) -> Packet { self.link.state(&self.machine(&self.ports.snapshot.get()), self.parameters) }
 }
 
-/// Answer the control board.
+/// Answer the display board.
 #[embassy_executor::task]
 pub async fn run(mut board: ControlBoard, office: &'static RefCell<Office>) -> ! {
     let mut reply = office.borrow_mut().handle(None);
     loop {
-        let Ok(request) = board.exchange(&reply).await else {
-            reply = office.borrow_mut().handle(None);
-            continue;
-        };
-        reply = office.borrow_mut().handle(request.as_ref());
+        let block = board.exchange(&reply).await;
+        reply = office.borrow_mut().handle(block.as_ref());
     }
 }

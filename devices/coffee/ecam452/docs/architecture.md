@@ -6,7 +6,8 @@
 | ------------------ | ---------------------------------------------------------------------------- |
 | `crates/model`     | Units, measurements, demands, reports and faults                             |
 | `crates/settings`  | Settings in the EEPROM                                                       |
-| `crates/protocol`  | Telegrams with the control board and the radio module                        |
+| `crates/display`   | Blocks between the display board and this board                               |
+| `crates/protocol`  | Messages with the display board and the radio module                         |
 | `crates/control`   | Filters, actuators, boiler control and the guard                             |
 | `crates/session`   | Programs of the machine                                                      |
 | `crates/loader`    | Checks the firmware at the start and takes a new one                         |
@@ -19,7 +20,8 @@ The crate in `crates/model` is `ecam-model`, and so on. The library crates do no
 
 ## Design
 
-- The control board asks for a beverage. This board builds the program and runs it.
+- The display board, also called control board, asks for a beverage. This board builds the program and runs it.
+- Display board and radio module have the same requests. `Link` in `crates/protocol` knows what each may do, and passes messages between them.
 - `Session` alone decides what the machine does. It writes a `Demand` and reads a `Report`.
 - `Machinery` turns the demand into `Outputs` and knows the rules between the actuators.
 - `Guard` measures by itself and gives a `Permit` for 300 ms. It cannot turn anything on.
@@ -32,7 +34,7 @@ The crate in `crates/model` is `ecam-model`, and so on. The library crates do no
   meter for 2 s steam gets no heat.
 - There are two executors. The one in an interrupt has loads, guard and measurements, the one in the thread everything else. A program
   that hangs therefore cannot stop the guard.
-- `storage` alone uses the EEPROM. `Session` and `Machinery` hand it their changes as `Record`, telegrams change the parameters
+- `storage` alone uses the EEPROM. `Session` and `Machinery` hand it their changes as `Record`, messages change the parameters
   directly. `Writer` writes a changed group to a free page, reads it back and then writes a second page. It pauses
   while the brew unit moves.
 - The supervisor feeds the watchdog only while all critical tasks run.

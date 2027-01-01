@@ -4,9 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Telegrams between the power board, the control board and the radio module"
+description = "Messages between the power board, the display board and the radio module"
 
 [dependencies]
+ecam-display.workspace = true
 ecam-model.workspace = true
 ecam-settings.workspace = true
 

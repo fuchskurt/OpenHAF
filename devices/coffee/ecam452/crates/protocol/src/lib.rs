@@ -1,4 +1,4 @@
-//! Telegrams between the power board, the control board and the radio module.
+//! Messages between the power board, the display board and the radio module.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -7,18 +7,11 @@
 
 #[cfg(test)] extern crate alloc;
 
-mod answer;
-pub mod check;
-pub mod exchange;
-pub mod frame;
 pub mod link;
 pub mod machine;
+mod message;
 pub mod module;
-mod notice;
 pub mod packet;
-mod radio;
+mod passage;
 mod recipe;
-mod request;
-mod status;
 #[cfg(test)] mod test_support;
-mod tunnel;

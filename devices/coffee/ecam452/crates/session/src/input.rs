@@ -18,9 +18,9 @@ pub const LOST: u32 = 10_000;
 pub struct Events {
     /// New command of the control board or the radio module.
     pub command:        Option<Command>,
-    /// Time of the last valid frame of the control board.
+    /// Time of the last valid block of the control board.
     pub heard:          Millis,
-    /// Whether the last frame says that somebody uses the machine.
+    /// Whether the last block says that somebody uses the machine.
     pub is_user_active: bool,
 }
 
@@ -39,7 +39,7 @@ pub enum Link {
 }
 
 impl Link {
-    /// Create for a last frame at `heard`.
+    /// Create for a last block at `heard`.
     pub const fn new(now: Millis, heard: Millis) -> Self {
         match now.since(heard) {
             ..QUIET => Self::Alive,

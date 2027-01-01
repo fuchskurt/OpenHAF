@@ -1,10 +1,9 @@
-//! SPI slave for the control board, which has no chip select. An interrupt
-//! takes the first two bytes, which tell the length, and the DMA the others.
+//! SPI slave for the display board, which has no chip select. The DMA moves the
+//! whole block of both directions. Its interrupt at the end starts the next
+//! exchange at once, with the last reply if the task has no new one yet.
 
-use ecam_protocol::{
-    exchange::{Exchange, Outcome},
-    frame::{Frame, LONGEST},
-};
+use core::{array, cell::Cell};
+use ecam_display::exchange::{Block, LENGTH};
 use embassy_stm32::{
     Peri,
     gpio::{AfType, Flex, OutputType, Pull, Speed},
@@ -25,26 +24,22 @@ use embassy_sync::{
     blocking_mutex::{Mutex, raw::CriticalSectionRawMutex},
     signal::Signal,
 };
-use embassy_time::{Duration, Instant, with_timeout};
+use embassy_time::{Duration, with_timeout};
 use portable_atomic::{AtomicU8, Ordering, fence};
 
 /// Alternate function of SPI1 at its pins.
 const FUNCTION: u8 = 0;
 
-/// Time without a byte after which the slave starts anew, so that a false edge
-/// of the clock does not shift the next frame.
-const IDLE: Duration = Duration::from_millis(55);
+/// Interval between two looks at an exchange that does not end.
+const LOOK: Duration = Duration::from_millis(5);
 
-/// Longest time from the first to the last byte of an exchange, and longest
-/// wait for a pause after it.
-const LIMIT: Duration = Duration::from_millis(36);
+/// Looks without a byte after which an exchange that has begun is given up,
+/// 10 ms. The display board pauses for 30 ms after a damaged block.
+const STALLED: u8 = 2;
 
-/// Pause after which the next byte begins a frame, longer than the gap between
-/// two bytes.
-const PAUSE: Duration = Duration::from_millis(2);
-
-/// Times without a byte after which the reply is too old, about 0.5 s.
-const ROUNDS: u8 = 10;
+/// Looks without an exchange after which the reply is too old, 15 ms. Bits
+/// that are no byte end with them, too.
+const WAITING: u8 = 3;
 
 /// Channel of the receiver, `DMA1_CH2`.
 const RECEIVER: usize = 1;
@@ -58,28 +53,87 @@ const TRANSMITTER: usize = 2;
 /// Request of the transmitter at the DMAMUX.
 const TRANSMITTER_REQUEST: u8 = 17;
 
-/// End of the exchange: whether it is complete.
-static ENDED: Signal<CriticalSectionRawMutex, bool> = Signal::new();
+/// End of an exchange, with the place of its block.
+static ENDED: Signal<CriticalSectionRawMutex, Half> = Signal::new();
 
-/// Running exchange, shared with the interrupts.
-static EXCHANGE: Mutex<CriticalSectionRawMutex, Option<Exchange>> = Mutex::new(None);
+/// Places that the exchange uses, shared with the interrupt.
+static PLACES: Mutex<CriticalSectionRawMutex, Cell<Places>> =
+    Mutex::new(Cell::new(Places { is_offered: false, received: Half::First, sent: Half::First }));
 
-/// Bytes that arrived without the DMA.
-static HEARD: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+/// Blocks that the DMA sends.
+static REPLIES: [Buffer; 2] = [const { [const { AtomicU8::new(0) }; LENGTH] }; 2];
 
-/// Bytes that the DMA sends: the reply and zeros.
-static REPLY: Buffer = [const { AtomicU8::new(0) }; LONGEST];
-
-/// Bytes that the DMA has received.
-static REQUEST: Buffer = [const { AtomicU8::new(0) }; LONGEST];
+/// Blocks that the DMA has received.
+static REQUESTS: [Buffer; 2] = [const { [const { AtomicU8::new(0) }; LENGTH] }; 2];
 
 /// Memory that the DMA uses beside the program.
-type Buffer = [AtomicU8; LONGEST];
+type Buffer = [AtomicU8; LENGTH];
 
-/// The control board has sent nothing for a while.
-pub struct Silent;
+/// One of two buffers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Half {
+    /// First one.
+    First,
+    /// Second one.
+    Second,
+}
 
-/// Slave, which exchanges one frame at a time.
+impl Half {
+    /// Get the buffer.
+    const fn of(self, buffers: &'static [Buffer; 2]) -> &'static Buffer {
+        let [first, second] = buffers.each_ref();
+        match self {
+            Self::First => first,
+            Self::Second => second,
+        }
+    }
+
+    /// Get the other one.
+    const fn other(self) -> Self {
+        match self {
+            Self::First => Self::Second,
+            Self::Second => Self::First,
+        }
+    }
+}
+
+/// Places of the running exchange.
+#[derive(Clone, Copy)]
+struct Places {
+    /// Whether the other reply is newer and complete.
+    is_offered: bool,
+    /// Place of the received block.
+    received:   Half,
+    /// Place of the reply.
+    sent:       Half,
+}
+
+/// Progress of the running exchange.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Progress {
+    /// Whether the clock has begun a byte.
+    is_busy: bool,
+    /// Bytes that are missing.
+    left:    usize,
+}
+
+impl Progress {
+    /// Whether bytes have come.
+    const fn has_bytes(self) -> bool { self.left < LENGTH }
+
+    /// Whether not a single bit has come.
+    const fn is_none(self) -> bool { !self.is_busy && !self.has_bytes() }
+
+    /// Read the progress.
+    fn now() -> Self {
+        Self {
+            is_busy: pac::SPI1.sr().read().bsy(),
+            left:    pac::DMA1.ch(RECEIVER).ndtr().read().ndt().saturating_cast(),
+        }
+    }
+}
+
+/// Slave, which exchanges one block at a time.
 pub struct ControlBoard {
     /// Channels of the receiver and of the transmitter.
     _channels: (Peri<'static, DMA1_CH2>, Peri<'static, DMA1_CH3>),
@@ -87,41 +141,31 @@ pub struct ControlBoard {
     _pins:     [Flex<'static>; 3],
     /// Peripheral.
     _spi:      Peri<'static, SPI1>,
+    /// Progress of an exchange that stands still and is given up.
+    stalled:   Option<Progress>,
 }
 
 impl ControlBoard {
-    /// Send `reply` while the next request arrives, and get the request. `None`
-    /// if the exchange broke off. Then the next one begins only after a pause,
-    /// because the slave cannot get in step within a frame.
-    ///
-    /// # Errors
-    ///
-    /// [`Silent`] if the reply has become too old.
-    #[expect(clippy::needless_pass_by_ref_mut, reason = "there is one exchange at a time")]
-    pub async fn exchange(&mut self, reply: &Frame) -> Result<Option<Frame>, Silent> {
-        let mut rounds = 0..ROUNDS;
+    /// Send `reply` from the next exchange on, and wait for the end of one.
+    /// `None` if none ends in time. Then a new reply is due.
+    pub async fn exchange(&mut self, reply: &Block) -> Option<Block> {
+        offer(reply, self.stalled.take());
+        let mut last = Progress::now();
+        let mut quiet = 0_u8;
         loop {
-            if rounds.next().is_none() {
-                return Err(Silent);
+            if let Ok(place) = with_timeout(LOOK, ENDED.wait()).await {
+                fence(Ordering::Acquire);
+                let mut bytes = place.of(&REQUESTS).iter();
+                return Some(array::from_fn(|_| bytes.next().map_or(0, |byte| byte.load(Ordering::Relaxed))));
             }
-            arm(reply);
-            if with_timeout(IDLE, HEARD.wait()).await.is_ok() {
-                break;
+            let present = Progress::now();
+            quiet = if present == last { quiet.saturating_add(1) } else { 0 };
+            last = present;
+            if quiet >= if present.has_bytes() { STALLED } else { WAITING } {
+                self.stalled = Some(present);
+                return None;
             }
         }
-        let is_complete = with_timeout(LIMIT, ENDED.wait()).await == Ok(true);
-        let exchange = EXCHANGE.lock(|place| {
-            // The interrupt drops what still arrives.
-            drain();
-            place.take()
-        });
-        if is_complete {
-            fence(Ordering::Acquire);
-            return Ok(exchange.map(|own| own.finish(REQUEST.iter().map(|byte| byte.load(Ordering::Relaxed)))));
-        }
-        let start = Instant::now();
-        while with_timeout(PAUSE, HEARD.wait()).await.is_ok() && start.elapsed() < LIMIT {}
-        Ok(None)
     }
 
     /// Set the slave up. It does not answer before the first exchange.
@@ -139,53 +183,40 @@ impl ControlBoard {
         for (channel, request) in [(RECEIVER, RECEIVER_REQUEST), (TRANSMITTER, TRANSMITTER_REQUEST)] {
             pac::DMAMUX1.ccr(channel).write(|route| route.set_dmareq_id(request));
         }
-        interrupt::SPI1.set_priority(Priority::P0);
+        // Without an exchange there is no progress.
+        pac::DMA1.ch(RECEIVER).ndtr().write(|rest| rest.set_ndt(LENGTH.saturating_cast()));
         interrupt::DMA1_CHANNEL2_3.set_priority(Priority::P0);
-        Self { _channels: channels, _pins: [sck, miso, mosi], _spi: spi }
+        enable_interrupt();
+        Self { _channels: channels, _pins: [sck, miso, mosi], _spi: spi, stalled: None }
     }
 }
 
-/// Handle the end of the received bytes.
+/// Handle the end of the received bytes: start the next exchange.
 #[interrupt]
 fn DMA1_CHANNEL2_3() {
-    EXCHANGE.lock(|_| {
-        let flags = pac::DMA1.isr().read();
-        let has_failed = flags.teif(RECEIVER);
+    PLACES.lock(|shared| {
         // Without a flag the end belongs to an exchange that was given up.
-        if has_failed || flags.tcif(RECEIVER) {
-            stop(RECEIVER);
-            // More bytes must not reach the exchange before the task has it.
-            pac::SPI1.cr2().modify(|control| {
-                control.set_errie(false);
-                control.set_rxdmaen(false);
-            });
-            ENDED.signal(!has_failed);
+        if pac::DMA1.isr().read().tcif(RECEIVER) {
+            let mut places = shared.get();
+            let ended = places.received;
+            places.received = ended.other();
+            shared.set(begin(places));
+            ENDED.signal(ended);
         }
     });
 }
 
-/// Handle the first bytes and errors.
-#[interrupt]
-fn SPI1() { EXCHANGE.lock(serve); }
-
-/// Start an exchange with `reply` and an empty FIFO.
-fn arm(reply: &Frame) {
-    EXCHANGE.lock(|place| {
-        stop(RECEIVER);
-        stop(TRANSMITTER);
-        // Only a reset empties the FIFO.
-        pac::RCC.apbrstr2().modify(|resets| resets.set_spi1rst(true));
-        pac::RCC.apbrstr2().modify(|resets| resets.set_spi1rst(false));
-        // Nothing of the exchange before counts for this one.
-        interrupt::SPI1.unpend();
-        interrupt::DMA1_CHANNEL2_3.unpend();
-        ENDED.reset();
-        HEARD.reset();
-        *place = Some(Exchange::new(reply));
-    });
-    for (place, byte) in REPLY.iter().zip(reply.bytes().iter().copied().chain([0; LONGEST])) {
-        place.store(byte, Ordering::Relaxed);
-    }
+/// Start an exchange with an empty FIFO, and get its places. Errors need no
+/// interrupt: they stop the DMA, and the exchange stands still.
+#[optimize(speed)]
+fn begin(places: Places) -> Places {
+    stop(RECEIVER);
+    stop(TRANSMITTER);
+    // Only a reset empties the FIFO.
+    pac::RCC.apbrstr2().modify(|resets| resets.set_spi1rst(true));
+    pac::RCC.apbrstr2().modify(|resets| resets.set_spi1rst(false));
+    interrupt::DMA1_CHANNEL2_3.unpend();
+    let sent = if places.is_offered { places.sent.other() } else { places.sent };
     let spi = pac::SPI1;
     spi.cr1().write(|control| {
         control.set_cpha(Cpha::SecondEdge);
@@ -195,84 +226,51 @@ fn arm(reply: &Frame) {
         control.set_ssm(true);
         control.set_ssi(false);
     });
-    start(TRANSMITTER, &REPLY, LONGEST, |control| control.set_dir(Dir::FromMemory));
+    start(RECEIVER, places.received.of(&REQUESTS), |control| control.set_tcie(true));
+    start(TRANSMITTER, sent.of(&REPLIES), |control| control.set_dir(Dir::FromMemory));
     spi.cr2().write(|control| {
         control.set_ds(Ds::Bits8);
         control.set_frxth(Frxth::Quarter);
-        control.set_rxneie(true);
-        control.set_errie(true);
+        control.set_rxdmaen(true);
         control.set_txdmaen(true);
     });
-    enable_interrupts();
     spi.cr1().modify(|control| control.set_spe(true));
+    Places { is_offered: false, sent, ..places }
 }
 
-/// Let the interrupt drop the bytes. Errors no longer call it, because one that
-/// lasts would call it again and again.
-fn drain() {
-    stop(RECEIVER);
-    pac::SPI1.cr2().modify(|control| {
-        control.set_errie(false);
-        control.set_rxdmaen(false);
-        control.set_rxneie(true);
+/// Let the interrupt run.
+#[expect(unsafe_code, reason = "the driver has no other interrupt")]
+fn enable_interrupt() {
+    // SAFETY: it only uses state in a mutex, and no lock is held here.
+    unsafe { interrupt::DMA1_CHANNEL2_3.enable() }
+}
+
+/// Send `reply` at once if no exchange has begun or the one that has stands
+/// still since `stalled`, else from the next one on.
+fn offer(reply: &Block, stalled: Option<Progress>) {
+    let sent = PLACES.lock(|shared| {
+        // The interrupt must not send a block that is half written.
+        let places = Places { is_offered: false, ..shared.get() };
+        shared.set(places);
+        places.sent
+    });
+    for (place, &byte) in sent.other().of(&REPLIES).iter().zip(reply) {
+        place.store(byte, Ordering::Relaxed);
+    }
+    PLACES.lock(|shared| {
+        let places = Places { is_offered: true, ..shared.get() };
+        let present = Progress::now();
+        shared.set(if present.is_none() || stalled == Some(present) { begin(places) } else { places });
     });
 }
 
-/// Let the interrupts run.
-#[expect(unsafe_code, reason = "the driver has no other interrupts")]
-fn enable_interrupts() {
-    for own in [interrupt::SPI1, interrupt::DMA1_CHANNEL2_3] {
-        // SAFETY: both only use state in a mutex, and no lock is held here.
-        unsafe { own.enable() }
-    }
-}
-
-/// Handle received bytes and errors of the `running` exchange. Without one, the
-/// bytes are dropped.
+/// Let `channel` move a block between the SPI and `buffer`.
 #[optimize(speed)]
-fn serve(running: &mut Option<Exchange>) {
-    let spi = pac::SPI1;
-    HEARD.signal(());
-    let Some(ref mut exchange) = *running else {
-        while spi.sr().read().rxne() {
-            let _byte: u8 = spi.dr8().read();
-        }
-        return;
-    };
-    let status = spi.sr().read();
-    let mut outcome = if status.ovr() || status.modf() { Outcome::Reject } else { Outcome::Continue };
-    // Afterwards the bytes belong to the DMA, also in an interrupt that is
-    // late.
-    let takes_bytes = spi.cr2().read().rxneie();
-    while takes_bytes && outcome == Outcome::Continue && spi.sr().read().rxne() {
-        outcome = exchange.receive(spi.dr8().read());
-    }
-    match outcome {
-        Outcome::Continue => {},
-        Outcome::Reject => {
-            *running = None;
-            drain();
-            ENDED.signal(false);
-        },
-        Outcome::Rest(count) => {
-            start(RECEIVER, &REQUEST, count, |control| {
-                control.set_tcie(true);
-                control.set_teie(true);
-            });
-            spi.cr2().modify(|control| {
-                control.set_rxneie(false);
-                control.set_rxdmaen(true);
-            });
-        },
-    }
-}
-
-/// Let `channel` move `count` bytes between the SPI and `buffer`.
-fn start(channel: usize, buffer: &'static Buffer, count: usize, adjust: impl FnOnce(&mut Cr)) {
+fn start(channel: usize, buffer: &'static Buffer, adjust: impl FnOnce(&mut Cr)) {
     let own = pac::DMA1.ch(channel);
     own.par().write_value(pac::SPI1.dr8().as_ptr().expose_provenance().saturating_cast());
     own.mar().write_value(buffer.as_ptr().expose_provenance().saturating_cast());
-    own.ndtr().write(|rest| rest.set_ndt(count.min(LONGEST).saturating_cast()));
+    own.ndtr().write(|rest| rest.set_ndt(LENGTH.saturating_cast()));
     // The channel sees the bytes that the program has written.
     fence(Ordering::Release);
     own.cr().write(|control| {

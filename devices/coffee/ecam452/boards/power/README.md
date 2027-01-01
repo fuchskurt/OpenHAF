@@ -3,7 +3,7 @@
 Firmware for the power board of the ECAM452 with the STM32G070CB.
 
 - `start`: setup of the hardware and start of the tasks
-- `board`: drivers for loads, converter, switches, EEPROM, control board and radio module
+- `board`: drivers for loads, converter, switches, EEPROM, display board and radio module
 - `tasks`: tasks, which only move data between the drivers and the shared crates
 - `wires`: channels between the tasks
 
@@ -14,7 +14,7 @@ Firmware for the power board of the ECAM452 with the STM32G070CB.
 | Zero crossings      | EXTI0                                                       |
 | Flow meter, encoder | EXTI2, EXTI3                                                |
 | Boiler, mains       | ADC1 with DMA                                               |
-| Control board       | SPI1 as slave, an interrupt for the first two bytes and DMA for the others                       |
+| Display board       | SPI1 as slave with DMA, an interrupt at the end of a block starts the next exchange |
 | Radio               | USART3 with DMA                                             |
 | EEPROM              | I2C1 with interrupts, used only by the task `storage`              |
 | Loads and guard     | Interrupt executor at the interrupt of USART2               |

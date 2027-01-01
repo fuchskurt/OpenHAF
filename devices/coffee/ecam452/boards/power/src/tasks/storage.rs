@@ -24,7 +24,7 @@ const ATTEMPTS: u8 = 5;
 
 /// Channels of the task.
 pub struct Ports {
-    /// Change of a parameter by a telegram.
+    /// Change of a parameter by a message.
     pub changed:  &'static Event,
     /// Changes by the program and the mechanics.
     pub records:  &'static Records,

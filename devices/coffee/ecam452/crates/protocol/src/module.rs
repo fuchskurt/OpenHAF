@@ -33,7 +33,7 @@ impl Supervisor {
         }
     }
 
-    /// Whether the control board has to show a fault.
+    /// Whether the display has to show a fault.
     pub(crate) const fn is_failing(&self) -> bool { matches!(self, Self::Missing) }
 
     /// Whether the module has to be on, PC13 low.

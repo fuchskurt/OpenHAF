@@ -1,13 +1,10 @@
-//! Frames and states for the tests.
+//! Packets and states for the tests.
 
 use crate::{
-    check::Check,
-    frame::{Draft, Frame},
     machine::{Board, Machine},
     packet::Packet,
 };
 use ecam_model::{
-    checksum::Software,
     demand::Demand,
     observation::{Inputs, Observation},
     report::Report,
@@ -30,7 +27,7 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// Get the state for the telegrams.
+    /// Get the state for the messages.
     pub const fn machine(&self) -> Machine<'_> {
         Machine {
             board:       self.board,
@@ -67,18 +64,9 @@ pub fn idle() -> Inputs {
     }
 }
 
-/// Get the frame with `content` behind the length byte. Some headers have an
-/// exclusive or.
-pub fn frame(header: u8, content: &[u8]) -> Frame {
-    let check = if matches!(header, 0x0A | 0xA0 | 0xC0) { Check::Xor } else { Check::Crc };
-    let mut draft = Draft::new(header);
-    draft.extend(content);
-    draft.seal(check, &mut Software)
-}
-
 /// Get a request of the radio module with the tag 9.
 pub fn packet(kind: u8, content: &[u8]) -> Packet {
     let mut request = Packet::new(kind, 9);
-    request.extend(content);
+    request.add(content);
     request
 }

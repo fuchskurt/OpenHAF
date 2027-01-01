@@ -1,5 +1,5 @@
-use super::{Context, Request, state, told};
-use crate::test_support::{Bench, packet};
+use super::{Amounts, Context, Grants, Outcome, Request, Stock, shown as display, state, told, write};
+use crate::test_support::Bench;
 use alloc::vec::Vec;
 use ecam_model::{
     demand::{Amount, Direction, Heat, Job, Order, Pattern, Valves, Water},
@@ -13,7 +13,7 @@ use ecam_model::{
 use ecam_settings::{id::Id, parameters::Parameters};
 
 /// What the link adds.
-const CONTEXT: Context = Context { alarms: 0x24, volume: Millilitres::new(0x0102) };
+const CONTEXT: Context = Context { alarms: 0x24, beans: Stock::Enough, volume: Millilitres::new(0x0102) };
 
 /// Get a machine that makes steam.
 fn busy() -> Bench {
@@ -75,12 +75,61 @@ fn only_changes_and_not_the_measurements_are_told_at_once() {
 
 #[test]
 fn unknown_requests_are_none() {
-    for kind in [0, 8, 0x40, 0x41, 0x81, 0xFF] {
-        assert_eq!(Request::new(&packet(kind, &[1])), None, "{kind:#X}");
+    for kind in [0, 7, 9, 0x40, 0x41, 0x81, 0xFF] {
+        assert_eq!(Request::new(kind, &[1, 1]), None, "{kind:#X}");
     }
-    assert_eq!(Request::new(&packet(1, &[1])), None, "1: with a content");
-    for kind in 2..=7 {
-        assert_eq!(Request::new(&packet(kind, &[])), None, "{kind}: without a content");
+    assert_eq!(Request::new(1, &[1]), None, "1: with a content");
+    for kind in 2..=8 {
+        assert_eq!(Request::new(kind, &[]), None, "{kind}: without a content");
+    }
+    assert_eq!(Request::new(8, &[6]), None, "a command without an action");
+}
+
+#[test]
+fn the_display_gets_more_than_the_module() {
+    let mut bench = busy();
+    bench.view.function = 7;
+    bench.view.step = 5;
+    bench.view.coffee = Millilitres::new(300);
+    bench.view.milk = 0x102;
+    bench.view.water = Millilitres::new(5);
+    let parameters = Parameters::default();
+    let both = state(CONTEXT, &bench.machine(), &parameters);
+    for (amounts, expected) in
+        [(Amounts::Hidden, [7, 5, 0, 0, 0, 0, 0, 0, 0]), (Amounts::Shown, [7, 5, 1, 44, 1, 2, 1, 5, 0])]
+    {
+        let message = display(amounts, CONTEXT, &bench.machine(), &parameters);
+        assert_eq!(message.content().strip_prefix(both.content()), Some(&expected[..]), "{amounts:?}");
+    }
+    bench.view.alarms.set(Alarm::Service, true);
+    for (step, expected) in [(3, [0x73, 0]), (2, [0x73, 2])] {
+        bench.view.step = step;
+        let message = display(Amounts::Hidden, CONTEXT, &bench.machine(), &parameters);
+        assert_eq!(message.content().get(36..38), Some(&expected[..]), "a machine that needs service, step {step}");
+    }
+}
+
+#[test]
+fn only_the_ready_machine_shows_that_few_beans_are_left() {
+    let mut bench = Bench::default();
+    for (function, beans, expected) in
+        [(0x67, Stock::Low, 0x20), (0x67, Stock::Enough, 0), (3, Stock::Low, 0), (0x69, Stock::Low, 0)]
+    {
+        bench.view.function = function;
+        let message = state(Context { beans, ..CONTEXT }, &bench.machine(), &Parameters::default());
+        assert_eq!(message.content().get(5), Some(&expected), "{function:#X}, {beans:?}");
+    }
+}
+
+#[test]
+fn only_the_display_gives_the_permission() {
+    for (grants, outcome, stored) in [(Grants::Few, Outcome::Refused, 1), (Grants::All, Outcome::Done, 3)] {
+        let mut parameters = Parameters::default();
+        assert_eq!(write(grants, 45, 3, &mut parameters), (true, outcome), "{grants:?}: the answer");
+        assert_eq!(parameters.get(Id::RADIO), stored, "{grants:?}: what is stored");
+        assert_eq!(parameters.set(Id::RADIO, 2), Ok(()), "the permission");
+        assert_eq!(write(grants, 45, 3, &mut parameters), (true, Outcome::Done), "{grants:?}: it may keep it");
+        assert_eq!(parameters.get(Id::RADIO), 3, "{grants:?}: stored");
     }
 }
 

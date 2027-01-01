@@ -21,24 +21,34 @@ directions at the same time:
 | 188–191 | CRC-32/MPEG-2 of the bytes before, lowest byte first                                     |
 
 - The display board begins an exchange every 10 ms, and every 4 ms while an update runs. It pauses for at least 2 ms after each one.
-- A damaged block is ignored. The display board pauses for 30 ms after one. The power board starts anew after 10 ms without a clock in
-  an exchange that has begun, so both are in step again.
+- A damaged block is ignored. The display board pauses for 30 ms after one. The power board starts anew 10 to 15 ms after the last clock of
+  an exchange that has begun and stands still, so both are in step again.
+- The power board starts the next exchange in the interrupt at the end of a block. An answer that is not ready by the next clock comes one
+  exchange later.
+- Without an exchange the power board renews its block every 15 ms.
 - An answer comes in one of the next exchanges. A request without an answer is repeated with the same tag.
-- A display board without a valid block for 500 ms counts as absent.
+- A display board without a valid block for 500 ms counts as absent. Blocks with the flag of the loader do not count: nothing starts, a
+  running program ends after 2.5 s, and the machine is in standby after 10 s. A 07 still passes.
+- The power board ignores the requests of the loader and its flag of a touch. The loader only answers.
 
 ## Kinds
 
-Requests have the kinds of the [radio module](protocol.md#radio-module), and an answer has the kind plus 80. Two of them pass the power
-board without a look at their content:
+The display board has the [requests](protocol.md#requests) of the radio module, and an answer has the kind plus 80. The kinds 07, 87 and 41
+pass the power board without a look at their content:
 
 | Kind | Direction                 | Content                                                                            |
 | ---- | ------------------------- | ---------------------------------------------------------------------------------- |
 | 07   | Radio module to display   | At most 180 bytes. One at a time                                                   |
 | 87   | Display to radio module   | At most 179 bytes. The power board adds the outcome in front, 0 for an answer and 3 for none within 1 s |
-| 41   | Display to radio module   | At most 180 bytes that nobody asked for                                            |
+| 41   | Display to radio module   | At most 180 bytes that nobody asked for. Each valid block with one is passed on, so it is sent once. Nobody confirms it |
 
-The power board keeps a 07 until an exchange with a valid block of the display board comes after it was sent, and sends it again until the
-answer is there.
+- The power board gives each 07 a tag of its own, and the 87 has to have the same. The radio module gets the tag of its request.
+- A 07 has every second block until its 87 is there or 1 s is over. In between are the answers to the display board and the state, so a
+  display board that always asks still gets it.
+- The display board answers each 07 that it gets, also one with the tag of the last. A 07 can come twice, so each of them has the same effect
+  when it is done again.
+- An 87 with another tag, or with more than 179 bytes, is ignored.
+- While a 07 waits, the radio module gets the outcome 2 for another one.
 
 ## Flash
 

@@ -4,8 +4,8 @@ Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Emb
 
 **[What is better and what is different](IMPROVEMENTS.md)**
 
-- Works with the unchanged control board, and with an ESP32 with
-  [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome) instead of the radio module
+- Works with an ESP32 with [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome) instead of the radio module
+- Needs a new firmware on the display board, too: the original one has another [link](docs/protocol.md#display-board)
 - Coffee, hot water, steam and milk, rinsing, cleaning the milk circuit, descaling, water filter and emptying the circuit
 - Independent guard for boiler, pump, grinder, motor and valves
 - Every load needs a permission that expires, and a pulse of the boiler ends in hardware
@@ -47,6 +47,7 @@ The installer uses the probe-rs library.
 - An EEPROM that cannot be read completely is not written. The machine then works with defaults, forgets changes and shows the alarm of
   the EEPROM.
 - There is no menu of the service and no test of single loads.
+- Without a display board that answers no program starts.
 
 ## Folders
 

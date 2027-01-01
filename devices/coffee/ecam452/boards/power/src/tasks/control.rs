@@ -63,11 +63,11 @@ pub struct Ports {
     pub settled:      &'static Event,
     /// Sign of life.
     pub sign:         Sign,
-    /// State for the telegrams.
+    /// State for the messages.
     pub snapshot:     Writer<Snapshot>,
     /// Supply of the other boards.
     pub supplied:     Writer<Auxiliary>,
-    /// Settings before and after a telegram has changed them.
+    /// Settings before and after a message has changed them.
     pub written:      &'static Written,
 }
 

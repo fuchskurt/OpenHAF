@@ -8,7 +8,7 @@ use embassy_stm32::{
     usart::{Config, RingBufferedUartRx, Uart, UartTx},
 };
 
-/// Bytes that arrive while a frame is handled.
+/// Bytes that arrive while a message is handled.
 const ROOM: usize = 1_024;
 
 /// Memory of the receiver.

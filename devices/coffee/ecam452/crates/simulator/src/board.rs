@@ -269,7 +269,7 @@ impl Board {
     /// Get the fault of the guard.
     pub const fn fault(&self) -> Option<Fault> { self.wires.fault }
 
-    /// Handle a frame of the control board.
+    /// Handle a block of the control board.
     pub fn hear(&mut self, now: Millis, command: Option<Command>, is_user_active: bool) {
         self.wires.heard = Heard { at: now, is_user_active };
         if let Some(wanted) = command {

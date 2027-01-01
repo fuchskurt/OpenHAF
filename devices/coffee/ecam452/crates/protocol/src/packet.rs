@@ -3,13 +3,14 @@
 
 #[cfg(test)] mod tests;
 
+use ecam_display::exchange::{CONTENT, Message};
 use ecam_model::checksum::Checksum;
 
 /// Baud rate of the port, which is that of the loader.
 pub const BAUD: u32 = 500_000;
 
-/// Longest content.
-pub const LONGEST: usize = 180;
+/// Longest content, that of the display board, too.
+pub const LONGEST: usize = CONTENT;
 
 /// Kind and tag before the content.
 const HEAD: usize = 2;
@@ -73,11 +74,14 @@ pub struct Packet {
 }
 
 impl Packet {
+    /// Add `bytes` to the content. Bytes without room are left out as a whole.
+    pub(crate) fn add(&mut self, bytes: &[u8]) { _ = self.extend(bytes); }
+
     /// Get the content.
     pub(crate) fn content(&self) -> &[u8] { self.content.as_slice() }
 
-    /// Add `bytes` to the content. Bytes without room are left out as a whole.
-    pub(crate) fn extend(&mut self, bytes: &[u8]) { _ = self.content.append(bytes); }
+    /// Add `bytes` to the content, `None` if they find no room.
+    pub(crate) fn extend(&mut self, bytes: &[u8]) -> Option<()> { self.content.append(bytes) }
 
     /// Read a packet from its `body`, `None` if it is damaged.
     fn from_body(body: &[u8], checksum: &mut dyn Checksum) -> Option<Self> {
@@ -99,6 +103,17 @@ impl Packet {
 
     /// Get the tag.
     pub(crate) const fn tag(&self) -> u8 { self.tag }
+
+    /// Get the same packet with another `tag`.
+    pub(crate) const fn tagged(self, tag: u8) -> Self { Self { tag, ..self } }
+
+    /// Get the message for the display board.
+    #[inline(never)]
+    #[must_use = "the message is only made"]
+    pub fn to_message(&self) -> Message {
+        // Both have the same room.
+        Message::new(self.kind, self.tag, self.content()).unwrap_or(Message::NONE)
+    }
 
     /// Get the bytes for the port, `None` if they find no room, which never
     /// happens.

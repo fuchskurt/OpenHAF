@@ -24,7 +24,7 @@ use ecam_model::{
 };
 use ecam_settings::parameters::Parameters;
 
-/// Interval between two frames of the control board in ms.
+/// Interval between two blocks of the control board in ms.
 const FRAME: u32 = 40;
 /// Time in ms that the user thinks before he confirms.
 const THINKING: u32 = 1_600;
@@ -311,7 +311,7 @@ impl Bench {
         }
     }
 
-    /// Let the control board send a frame.
+    /// Let the control board send a block.
     fn talk(&mut self, uptime: Millis) {
         if !self.now.is_multiple_of(FRAME) || self.has(Defect::Silent) || self.now <= self.boot {
             return;
