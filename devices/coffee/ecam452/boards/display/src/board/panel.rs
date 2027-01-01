@@ -144,9 +144,9 @@ impl Registers {
         self.send(0xF0, &[0x96]);
         self.send(0xB0, &[0x00]);
         let kind = self.read_kind();
-        let (porch, inversion) = match kind {
-            Kind::Narrow => (45, 0x20),
-            Kind::Wide => (50, 0x21),
+        let porch = match kind {
+            Kind::Narrow => 45,
+            Kind::Wide => 50,
         };
         self.send(0x11, &[]);
         Timer::after_millis(150).await;
@@ -165,7 +165,8 @@ impl Registers {
         Timer::after_millis(20).await;
         self.send(0xF0, &[0x3C]);
         self.send(0xF0, &[0x69]);
-        self.send(inversion, &[]);
+        // Both kinds show the negative of a picture without this.
+        self.send(0x21, &[]);
         Timer::after_millis(20).await;
         self.send(0x29, &[]);
         Timer::after_millis(20).await;
