@@ -23,6 +23,8 @@ const PHASES: Phases = Phases { control: 1, converter: 2, guard: 3, power: 4, su
 pub enum Deed {
     /// Take all beans out of the hopper.
     EmptyHopper,
+    /// Empty the tank.
+    EmptyTank,
     /// Fill beans into the hopper.
     FillHopper,
     /// Fill the tank.
@@ -67,6 +69,7 @@ impl Play {
                 self.home.set_stock(Stock::Low);
                 self.take(Defect::BeansEmpty);
             },
+            Deed::EmptyTank => self.bench.drain(),
             Deed::FillHopper => {
                 self.home.set_stock(Stock::Enough);
                 self.bench.mend_one(Defect::BeansEmpty);

@@ -61,8 +61,7 @@ the network. Without them all pages are there with plain areas. The same pages i
 ### In a browser
 
 The whole display can be used without a machine: `display.html` has the surface as WebAssembly, its pictures and a simulated machine. It is
-one file of about 10 MB, which opens with a double click and needs no network. GitHub shows the source of such a file only, so it has to be
-saved first.
+one file of about 10 MB, which opens with a double click and needs no network. This command makes it:
 
 ```sh
 cargo make browser <folder>

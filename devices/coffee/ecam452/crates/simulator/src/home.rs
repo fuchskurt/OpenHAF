@@ -30,7 +30,7 @@ const ON: u8 = 1;
 /// Tiles in the order of their places.
 const TILES: [Tile; 15] = [
     tile(Symbol::Light, Touch::Switch, "Wohnzimmer", "Living room", State::Switch(true)),
-    tile(Symbol::Temperature, Touch::Show, "Außen", "Outside", value("4,2", "4.2", "°C")),
+    tile(Symbol::Partly, Touch::Show, "Außen", "Outside", value("4,2", "4.2", "°C")),
     tile(Symbol::Washer, Touch::Show, "Waschmaschine", "Washing machine", value("23", "23", "min")),
     tile(Symbol::Socket, Touch::Ask, "Steckdose Werkstatt", "Workshop socket", State::Switch(false)),
     tile(Symbol::Window, Touch::Show, "Fenster Bad", "Bathroom window", value("zu", "closed", "")),

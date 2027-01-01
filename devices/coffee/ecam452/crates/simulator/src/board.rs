@@ -113,7 +113,7 @@ struct Power {
     /// Judge of the zero crossings.
     half_waves: HalfWaves,
     /// Time of the last edge in µs.
-    last:       u32,
+    last:       u64,
     /// Loads that are on.
     switched:   Switched,
     /// Patterns of the triacs.
@@ -247,10 +247,10 @@ impl Board {
     }
 
     /// Handle a zero crossing in µs since the start.
-    pub fn cross(&mut self, at: u32, is_high: bool) {
+    pub fn cross(&mut self, at: u64, is_high: bool) {
         let interval = at.saturating_sub(self.power.last).saturating_cast();
         self.power.last = at;
-        let now = Millis::new(at.wrapping_div(1_000).into());
+        let now = Millis::new(at.wrapping_div(1_000));
         if self.power.half_waves.judge(now, Edge { interval, is_high }).is_none() {
             return;
         }

@@ -6,7 +6,10 @@ use ecam_display::{
     exchange::{Program, Sender, User},
     trial,
 };
-use ecam_messages::{setting::Language, state::Function};
+use ecam_messages::{
+    setting::Language,
+    state::{Function, Step},
+};
 use ecam_model::time::Millis;
 use ecam_pictures::{
     album::Album,
@@ -37,6 +40,10 @@ const MOST: u32 = 100;
 /// has all values.
 const BEGIN: u32 = 4_000;
 
+/// Time in ms for which the machine has the pace of the display when a part of
+/// a drink has ended, so that its amounts are seen and its keys can be used.
+const CALM: u32 = 3_000;
+
 /// Columns of a strip.
 const COLUMNS: u16 = 48;
 
@@ -54,6 +61,8 @@ type Point = [u8; 4];
 pub struct Stage {
     /// Pictures.
     album:    Option<&'static Album<'static>>,
+    /// Time in ms for which the machine still has the pace of the display.
+    calm:     u32,
     /// Client of the power board.
     client:   Client,
     /// Depth of each point of the strip.
@@ -82,6 +91,8 @@ pub struct Stage {
     shown:    Box<Scene>,
     /// Last tone.
     sound:    Option<Sound>,
+    /// Last step of the machine.
+    step:     Step,
 }
 
 impl Stage {
@@ -102,11 +113,21 @@ impl Stage {
     /// Exchange a block with the power board.
     fn exchange(&mut self) {
         self.rest = [0; 2];
+        self.follow();
         let message = self.client.next(self.now);
         let user = if self.is_used { User::Active } else { User::Away };
         let received = self.play.exchange(Sender { program: Program::Firmware, user }, &message);
         let _has_changed = self.client.receive(self.now, &received);
         self.screen.update(self.now, &mut self.client);
+    }
+
+    /// Begin the calm time when a part of a drink has ended.
+    fn follow(&mut self) {
+        let step = self.client.state().filter(|own| own.function == Function::Drink).map_or(Step::None, |own| own.step);
+        if step != self.step && matches!(step, Step::Finish | Step::More) {
+            self.calm = CALM;
+        }
+        self.step = step;
     }
 
     /// Whether the machine is not in standby.
@@ -148,6 +169,7 @@ impl Stage {
         unpack(&mut masks);
         let mut own = Self {
             album,
+            calm: 0,
             client,
             depth: vec![0; DOTS],
             dots: vec![[0; 4]; DOTS],
@@ -162,6 +184,7 @@ impl Stage {
             screen,
             shown: Box::default(),
             sound: None,
+            step: Step::None,
         };
         own.run(BEGIN, 1);
         let _start = own.listen();
@@ -216,11 +239,13 @@ impl Stage {
     pub fn run(&mut self, millis: u32, pace: u32) {
         for _ in 0..millis {
             self.now = self.now.after(1);
-            for _ in 0..pace {
+            let steps = if self.calm > 0 { pace.min(1) } else { pace };
+            self.calm = self.calm.saturating_sub(1);
+            for _ in 0..steps {
                 self.play.step();
             }
             let [display, machine] = self.rest;
-            self.rest = [display.saturating_add(1), machine.saturating_add(pace)];
+            self.rest = [display.saturating_add(1), machine.saturating_add(steps)];
             if self.rest[0] >= PERIOD || self.rest[1] >= MOST {
                 self.exchange();
             }

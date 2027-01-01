@@ -53,6 +53,7 @@ pub extern "C" fn act(number: u32) {
         11 => Deed::Fit(Accessory::ColdMilk),
         12 => Deed::Fit(Accessory::HotMilkCleaning),
         13 => Deed::Fit(Accessory::ColdMilkCleaning),
+        14 => Deed::EmptyTank,
         _ => return,
     };
     with(|stage| stage.play().act(deed));

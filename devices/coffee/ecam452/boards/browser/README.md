@@ -18,7 +18,8 @@ cargo make browser [folder or file]  # display.html, by default in the folder of
   have 8 bits for each colour, without the pattern for RGB565.
 - **Machine:** `play` in [ecam-simulator](../../crates/simulator/README.md) has the programs, the control, the guard and the link of the power
   board, and an example of a home with tiles. Its speeds and temperatures are those of a model.
-- **Time:** the display always has the time of the browser. With 5× and 20× only the machine is faster. While the page is hidden everything
+- **Time:** the display always has the time of the browser. With 5× and 20× only the machine is faster, but not in the first 3 s after
+  a part of a drink has ended, so that its amounts are seen and its keys can be used. While the page is hidden everything
   stands still.
 - **Start:** each start and each restart begins with the same machine in standby, in the language of the page. Settings of the machine last as
   long as the page. The browser keeps the language of the page and its sound.

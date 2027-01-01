@@ -255,3 +255,11 @@ fn the_page_has_its_program_and_its_pictures() {
     let own = root().and_then(|folder| Ok(fs::read_to_string(folder.join("boards/browser/page.html"))?));
     assert!(own.is_ok_and(|text| browser::fill(&text, b"foo", b"ECPU").is_ok()), "the page of the device");
 }
+
+#[test]
+fn a_page_does_not_tell_who_built_it() {
+    for (home, is_told) in [("/home/some", true), ("/home/other", false), ("/", false), ("", false)] {
+        let found = browser::check_paths(b"at /home/some/.rustup/library", home);
+        assert_eq!(found.is_err(), is_told, "{home}");
+    }
+}

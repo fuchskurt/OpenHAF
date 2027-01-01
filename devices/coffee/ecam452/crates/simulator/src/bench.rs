@@ -57,7 +57,7 @@ pub struct Bench {
     /// Commands of the user.
     commands:   VecDeque<Command>,
     /// Next zero crossing in µs.
-    crossing:   u32,
+    crossing:   u64,
     /// What is broken.
     defects:    Vec<Defect>,
     /// Persistent bytes and the writer.
@@ -98,11 +98,11 @@ impl Bench {
 
     /// Give an edge to the board, with its time in µs since the start of the
     /// firmware.
-    fn cross(&mut self, at: u32, is_high: bool) {
+    fn cross(&mut self, at: u64, is_high: bool) {
         let pulses = self.board.loads().pulses;
         self.board.cross(at, is_high);
         if self.board.loads().pulses != pulses {
-            self.monitor.pulse(self.now, Millis::new(at.wrapping_div(1_000).into()), &self.board);
+            self.monitor.pulse(self.now, Millis::new(at.wrapping_div(1_000)), &self.board);
         }
     }
 
@@ -114,6 +114,9 @@ impl Bench {
 
     /// Get what the program asks of the actuators.
     pub const fn demand(&self) -> &Demand { &self.board.snapshot().demand }
+
+    /// Empty the tank.
+    pub const fn drain(&mut self) { self.machine.drain(); }
 
     /// Exchange a block with the display board. The answers are for the next
     /// block and for the radio module.
@@ -143,7 +146,7 @@ impl Bench {
     pub const fn is_idle(&self) -> bool { matches!(self.view().function, Function::Ready | Function::Standby) }
 
     /// Whether the pins of all loads are low.
-    pub const fn is_off(&self) -> bool { !self.board.loads().is_any_on(self.now.saturating_mul(1_000)) }
+    pub const fn is_off(&self) -> bool { !self.board.loads().is_any_on(micros(self.now)) }
 
     /// Whether the auxiliary supply is steady.
     pub const fn is_supplied(&self) -> bool { self.board.is_supplied(self.uptime()) }
@@ -159,19 +162,22 @@ impl Bench {
 
     /// Handle the zero crossings of this millisecond.
     fn mains(&mut self) {
-        let end = self.now.saturating_add(1).saturating_mul(1_000);
+        let end = micros(self.now.saturating_add(1));
         let is_deaf = self.has(Defect::Hang) || self.has(Defect::Stopped(Task::Power));
         let is_lost = self.has(Defect::MainsLost) || self.has(Defect::CrossingsLost);
-        let boot = self.boot.saturating_mul(1_000);
+        let boot = micros(self.boot);
         while self.crossing < end {
             let at = self.crossing;
             // The half wave wanders a little.
             let drift = self.random.between(0, 60);
-            self.crossing = at.saturating_add(self.machine.model().half_wave).saturating_add(drift).saturating_sub(30);
+            self.crossing = at
+                .saturating_add(self.machine.model().half_wave.into())
+                .saturating_add(drift.into())
+                .saturating_sub(30);
             self.machine.cross(at, self.board.loads(), &self.defects);
             if !is_lost {
                 self.is_high = !self.is_high;
-                let edge = at.saturating_add(self.machine.model().offset);
+                let edge = at.saturating_add(self.machine.model().offset.into());
                 if !is_deaf && edge >= boot {
                     self.cross(edge.saturating_sub(boot), self.is_high);
                     self.machine.feed(edge, &self.shifted(), &self.defects);
@@ -179,10 +185,10 @@ impl Bench {
             }
         }
         if self.has(Defect::Noise) && !is_deaf && self.random.between(0, 9) < 3 {
-            let at = self.now.saturating_mul(1_000).saturating_add(self.random.between(0, 900)).saturating_sub(boot);
+            let at = micros(self.now).saturating_add(self.random.between(0, 900).into()).saturating_sub(boot);
             let level = !self.is_high;
             self.cross(at, level);
-            let back = at.saturating_add(self.random.between(5, 90));
+            let back = at.saturating_add(self.random.between(5, 90).into());
             self.cross(back, self.is_high);
             self.machine.feed(at.saturating_add(boot), &self.shifted(), &self.defects);
         }
@@ -289,7 +295,7 @@ impl Bench {
     fn shifted(&self) -> Loads {
         let mut loads = self.board.loads().clone();
         if loads.heater > 0 {
-            loads.heater = loads.heater.saturating_add(self.boot.saturating_mul(1_000));
+            loads.heater = loads.heater.saturating_add(micros(self.boot));
         }
         loads
     }
@@ -395,3 +401,6 @@ impl Bench {
     /// Get the water in the tank in ml.
     pub const fn water(&self) -> i64 { self.machine.left() }
 }
+
+/// Get a time in ms as µs, which 32 bits hold for 71 minutes only.
+const fn micros(millis: u32) -> u64 { Millis::new(millis.saturating_cast()).get().saturating_mul(1_000) }

@@ -107,7 +107,7 @@ impl Machine {
     pub const fn boiler(&self) -> Temperature { self.boiler.body() }
 
     /// Start a half wave of the mains with the `loads` that are on.
-    pub fn cross(&mut self, now: u32, loads: &Loads, defects: &[Defect]) {
+    pub fn cross(&mut self, now: u64, loads: &Loads, defects: &[Defect]) {
         self.currents = Currents::default();
         self.feed(now, loads, defects);
     }
@@ -120,7 +120,7 @@ impl Machine {
 
     /// Let the triacs conduct whose gates are on. They conduct until the next
     /// zero crossing.
-    pub fn feed(&mut self, now: u32, loads: &Loads, defects: &[Defect]) {
+    pub fn feed(&mut self, now: u64, loads: &Loads, defects: &[Defect]) {
         if defects.contains(&Defect::MainsLost) {
             self.currents = Currents::default();
             return;

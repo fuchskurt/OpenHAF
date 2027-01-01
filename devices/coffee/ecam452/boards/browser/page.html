@@ -1,4 +1,10 @@
 <!DOCTYPE html>
+<!--
+ECAM452 of OpenHAF, free firmware for home appliances, under the GNU General Public License, version 3 only.
+The source is in the folder devices/coffee/ecam452 of the repository of OpenHAF.
+The font is Inter, Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter), under the
+SIL Open Font License, version 1.1: https://openfontlicense.org
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -7,7 +13,9 @@
 <style>
 :root {
   color-scheme: dark;
-  --ink: #ece7df; --soft: #9b958c; --faint: #5d5850; --line: #ffffff14; --key: #ffffff0a; --warm: #e0a45c;
+  --ink: #ece7df; --soft: #9b958c; --faint: #8d867c; --line: #ffffff14; --key: #ffffff0a; --warm: #e0a45c;
+  /* Width of the glass: the height of the window decides, but no picture is smaller than the real one. */
+  --glass: max(480px + 2.2rem, min((100vh - 13rem) * 1.5, 66rem)); --front: calc(var(--glass) + 13.7rem);
   font: 15px/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -18,7 +26,7 @@ body {
   padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
   -webkit-tap-highlight-color: transparent;
 }
-header { width: 100%; max-width: 68rem; display: flex; justify-content: space-between; align-items: center; }
+header { width: 100%; max-width: var(--front); display: flex; justify-content: space-between; align-items: center; }
 h1 { margin: 0; font-size: 1rem; font-weight: 500; letter-spacing: .22em; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
@@ -26,15 +34,18 @@ svg { width: 1.6em; height: 1.6em; fill: none; stroke: currentColor; stroke-widt
 
 /* Front of the machine: display, touch keys and power key. */
 #front {
-  width: 100%; max-width: 68rem; display: grid; align-items: center; justify-items: center;
+  width: 100%; max-width: var(--front); display: grid; align-items: center; justify-items: center;
   grid: "a glass c" 1fr "b glass d" 1fr ". power ." auto / 6rem minmax(0, 1fr) 6rem;
   padding: 1.5rem .75rem 1rem; border-radius: 1.75rem; border: 1px solid var(--line);
   background: linear-gradient(#1b1917, #121110 60%); box-shadow: 0 2rem 5rem -2rem #000, inset 0 1px #ffffff0d;
 }
 #glass {
-  grid-area: glass; width: 100%; max-width: calc((100vh - 27rem) * 1.5); min-width: min(100%, 24rem); padding: 1.1rem; border-radius: 1.2rem; background: #05070b;
+  grid-area: glass; position: relative; width: 100%; padding: 1.1rem; border-radius: 1.2rem; background: #05070b;
   box-shadow: inset 0 0 0 1px #ffffff12; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
+/* A swipe can begin a little beside the glass. */
+#glass::before { content: ""; position: absolute; inset: -1.1rem; touch-action: none; }
+.touch, #power { position: relative; }
 canvas { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 3px; transition: opacity .3s linear; pointer-events: none; }
 #message { display: grid; place-content: center; text-align: center; aspect-ratio: 3 / 2; padding: 10%; color: var(--soft); }
 #message[hidden], canvas[hidden] { display: none; }
@@ -50,34 +61,49 @@ canvas { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 3px; t
 @media (prefers-reduced-motion: reduce) { #power.new { animation: none; color: #fff; } }
 
 /* What somebody does at the machine. */
-#hands { width: 100%; max-width: 68rem; display: grid; gap: .75rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+#hands { width: 100%; max-width: var(--front); display: grid; gap: .75rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 section { grid-column: span 4; padding: .9rem 1rem 1rem; border-radius: 1.1rem; border: 1px solid var(--line); background: #151412; display: flex; flex-direction: column; gap: .7rem; }
 section.wide { grid-column: span 6; }
 section.wide ~ section { grid-column: span 3; }
 h2 { margin: 0; font-size: .8rem; font-weight: 500; color: var(--soft); display: flex; justify-content: space-between; }
 h2 output { font-variant-numeric: tabular-nums; }
 .row { display: flex; gap: .4rem; margin-top: auto; }
-.row button { flex: 1; min-width: 0; min-height: 2.6rem; padding: .35rem .5rem; border-radius: .7rem; background: var(--key); color: var(--soft); transition: background .2s, color .2s; font-size: .88rem; }
+.row button { flex: 1 1 auto; min-height: 2.6rem; padding: .35rem; border-radius: .7rem; background: var(--key); color: var(--soft); transition: background .2s, color .2s; font-size: .88rem; }
 .row button:hover { color: var(--ink); }
 .row button[aria-pressed=true], .row button.chosen { background: #ffffff1f; color: var(--ink); }
 .row button.out { background: #e0a45c26; color: var(--warm); }
 .row button:disabled { opacity: .35; cursor: default; }
+#accessories { display: grid; grid-template-columns: repeat(4, 1fr); }
 #accessories button { display: grid; justify-items: center; gap: .2rem; padding: .55rem .25rem; font-size: .78rem; }
 #page { display: flex; align-items: center; gap: .25rem; font-size: .8rem; }
 #page button { min-width: 2.4rem; min-height: 2.4rem; display: grid; place-items: center; color: var(--faint); transition: color .2s; }
-#page button[aria-pressed=true], #page #reset { color: var(--soft); }
-#page button:hover { color: var(--ink); }
+#page button[aria-pressed=true], #page #reset { color: var(--ink); }
+#page button:hover { color: #fff; }
 
 @media (max-width: 60rem) { section.wide { grid-column: span 12; } section.wide ~ section { grid-column: span 6; } }
+@media (min-width: 67rem) {
+  body { display: grid; grid: "head head" auto "front hands" 1fr / minmax(0, var(--front)) 21rem; justify-content: center; align-items: start; justify-items: stretch; }
+  header { grid-area: head; max-width: none; }
+  #hands { align-content: start; }
+  section { grid-column: span 6; }
+  section.full, section.wide, section.wide ~ section { grid-column: span 12; }
+  #accessories { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 44rem) {
   body { padding-inline: .6rem; gap: .75rem; }
   header { padding-inline: .4rem; }
   #front { grid: "glass glass glass glass" auto "a b c d" auto "power power power power" auto / 1fr 1fr 1fr 1fr; padding: .6rem .6rem .9rem; border-radius: 1.4rem; }
-  #glass { max-width: none; padding: .7rem; border-radius: .95rem; }
+  #glass { padding: .7rem; border-radius: .95rem; }
   .touch { padding: .9rem .1rem .6rem; }
   #power { margin-top: .4rem; }
   section { grid-column: span 6; padding: .75rem .8rem .8rem; }
   section.full { grid-column: span 12; }
+}
+@media (max-width: 24rem) {
+  section.wide ~ section { grid-column: span 12; }
+  #accessories { grid-template-columns: 1fr 1fr; }
+  .row { gap: .3rem; }
+  .row button { padding-inline: .15rem; font-size: .78rem; }
 }
 </style>
 </head>
@@ -101,7 +127,7 @@ h2 output { font-variant-numeric: tabular-nums; }
 <div id="hands">
   <section class="full">
     <h2><span data-text="tank"></span><output id="water"></output></h2>
-    <div class="row"><button id="tank"></button><button id="fill" data-text="fill"></button></div>
+    <div class="row"><button id="tank"></button><button id="fill" data-text="fill"></button><button id="drain" data-text="empty"></button></div>
   </section>
   <section>
     <h2 data-text="grounds"></h2>
@@ -144,10 +170,11 @@ const TEXTS = {
   none: ["None", "Keines"], spout: ["Hot water", "Heißwasser"], hotMilk: ["Hot milk", "Heiße Milch"], coldMilk: ["Cold milk", "Kalte Milch"],
   container: ["Milk container", "Milchbehälter"], milk: ["Milk", "Milch"], clean: ["Clean", "Reinigen"],
   time: ["Time", "Zeit"], sound: ["Sound", "Ton"], reset: ["Restart", "Neu starten"],
+  stopped: ["The simulation has stopped. Restart loads the page again.", "Die Simulation ist stehen geblieben. Neu starten lädt die Seite noch einmal."],
   takeOut: ["Take out", "Herausnehmen"], putIn: ["Put in", "Einsetzen"], empty: ["Empty", "Leeren"],
 };
 /* Numbers of `act` in exports.rs. */
-const ACT = { power: 0, takeTank: 1, putTank: 2, fillTank: 3, takeGrounds: 4, putGrounds: 5, emptyBeans: 6, fillBeans: 7, accessory: 8, cleaning: 12 };
+const ACT = { power: 0, takeTank: 1, putTank: 2, fillTank: 3, takeGrounds: 4, putGrounds: 5, emptyBeans: 6, fillBeans: 7, accessory: 8, cleaning: 12, drainTank: 14 };
 const [WIDTH, HEIGHT] = [480, 320];
 
 const keep = {
@@ -161,6 +188,7 @@ let language = keep.get("language") ?? ((navigator.language ?? "").startsWith("d
 let hasSound = keep.get("sound") !== "off";
 let pace = 1;
 let wasm = null;
+let hasFailed = false;
 
 const say = (name) => TEXTS[name][language === "de" ? 1 : 0];
 
@@ -194,11 +222,12 @@ const fit = (accessory, cleaning) =>
 
 $("tank").onclick = () => change({ hasTank: !machine.hasTank }, machine.hasTank ? ACT.takeTank : ACT.putTank);
 $("fill").onclick = () => change({}, ACT.fillTank);
+$("drain").onclick = () => change({}, ACT.drainTank);
 $("grounds").onclick = () => change({ hasGrounds: !machine.hasGrounds }, machine.hasGrounds ? ACT.takeGrounds : ACT.putGrounds);
 $("beans").onclick = () => change({ hasBeans: !machine.hasBeans }, machine.hasBeans ? ACT.emptyBeans : ACT.fillBeans);
 $("power").onclick = () => { $("power").classList.remove("new"); change({}, ACT.power); };
 $("sound").onclick = () => { hasSound = !hasSound; keep.set("sound", hasSound ? "on" : "off"); show(); };
-$("reset").onclick = () => { if (wasm) { start(); show(); } };
+$("reset").onclick = () => { if (hasFailed) location.reload(); else if (wasm) { start(); show(); } };
 for (const own of all("[data-accessory]")) own.onclick = () => fit(Number(own.dataset.accessory), false);
 for (const own of all("[data-position]")) own.onclick = () => fit(machine.accessory, own.dataset.position === "1");
 for (const own of all("[data-pace]")) own.onclick = () => { pace = Number(own.dataset.pace); show(); };
@@ -231,7 +260,9 @@ glass.oncontextmenu = (event) => event.preventDefault();
 
 /* Tones as the buzzer makes them, which begin and end softly. */
 let audio = null;
-addEventListener("pointerdown", () => { audio ??= window.AudioContext ? new AudioContext() : null; audio?.resume(); }, true);
+function wake() { audio ??= window.AudioContext ? new AudioContext() : null; audio?.resume(); }
+// A finger counts as a wish of the user only at its end.
+for (const name of ["pointerdown", "pointerup", "keydown"]) addEventListener(name, wake, true);
 function play(count) {
   if (!hasSound || audio?.state !== "running") return;
   const level = wasm.is_soft() ? 0.012 : 0.05;
@@ -283,9 +314,11 @@ function follow(name, value, work) { if (shown[name] !== value) { shown[name] = 
 
 /* Let the time since the last picture pass. Nothing calls it while the page is hidden. */
 function step(now) {
+  if (hasFailed) return;
   requestAnimationFrame(step);
   const passed = now - last;
-  if (passed < 14) return;
+  // Most displays have 60 to 144 pictures a second, and every second one of 120 is enough.
+  if (passed < 10) return;
   last = now;
   rest += Math.min(passed, 100);
   const millis = Math.floor(rest);
@@ -322,6 +355,19 @@ function unpack(name) {
   return bytes;
 }
 
+/* Call the program until it fails once, and tell it then. */
+const guarded = (work) => (...values) => {
+  if (hasFailed) return 0;
+  try { return work(...values); } catch (error) {
+    hasFailed = true;
+    console.error(error);
+    canvas.hidden = true;
+    $("message").hidden = false;
+    $("message").textContent = say("stopped");
+    return 0;
+  }
+};
+
 async function load() {
   const program = await WebAssembly.instantiate(unpack("program"));
   const own = program.instance.exports;
@@ -330,8 +376,10 @@ async function load() {
   const place = own.room(pictures.length);
   new Uint8Array(own.memory.buffer, place, pictures.length).set(pictures);
   if (!own.open()) throw new Error("The pictures in this file are damaged.");
-  wasm = own;
+  wasm = { memory: own.memory };
+  for (const [name, work] of Object.entries(own)) if (typeof work === "function") wasm[name] = guarded(work);
   start();
+  if (hasFailed) return;
   $("message").hidden = true;
   canvas.hidden = false;
   requestAnimationFrame(step);

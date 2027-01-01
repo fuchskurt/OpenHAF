@@ -29,8 +29,10 @@ use ecam_settings::{id::Id, parameters::Parameters};
 /// Switches of the start, bit 0 for a machine that has never been filled.
 const START: Parameter = Parameter::new(3);
 
-/// Numbers of the counters with their values.
-const COUNTERS: [(u16, u32); 26] = [
+/// Numbers of the counters and of the content of the tank, which is four times
+/// 860 ml, with their values.
+const COUNTERS: [(u16, u32); 30] = [
+    (19, 0x4D70),
     (1_000, 380_000),
     (1_001, 190),
     (1_002, 12),
@@ -50,6 +52,8 @@ const COUNTERS: [(u16, u32); 26] = [
     (2_015, 870),
     (2_016, 421),
     (4_000, 77),
+    (4_002, 3_012),
+    (4_003, 1_362),
     (7_026, 140),
     (7_027, 3),
     (8_000, 123_456),
@@ -57,6 +61,7 @@ const COUNTERS: [(u16, u32); 26] = [
     (8_002, 65_432),
     (8_003, 1_203),
     (8_004, 812_345),
+    (8_005, 12),
 ];
 
 /// Favourite drinks of both profiles.

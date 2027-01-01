@@ -2,7 +2,7 @@
 
 use crate::programs::{Folder, root};
 use core::error::Error;
-use std::{fs, path::Path};
+use std::{env, fs, path::Path};
 
 /// Page in the folder of the device.
 const PAGE: &str = "boards/browser/page.html";
@@ -34,6 +34,18 @@ pub fn base64(bytes: &[u8]) -> String {
     text
 }
 
+/// Check that the `program` does not tell the `home` of the user that builds
+/// it, as everybody can read the page.
+pub fn check_paths(program: &[u8], home: &str) -> Result<(), Box<dyn Error>> {
+    let sought = home.as_bytes();
+    // The folder of all folders is in each path.
+    // nonzero: the length is checked first.
+    if sought.len() > 1 && program.windows(sought.len()).any(|own| own == sought) {
+        return Err(format!("the program for the browser has the folder {home}").into());
+    }
+    Ok(())
+}
+
 /// Put `program` and `pictures` into the `page`.
 pub fn fill(page: &str, program: &[u8], pictures: &[u8]) -> Result<String, Box<dyn Error>> {
     if !pictures.starts_with(&MAGIC) {
@@ -50,6 +62,9 @@ pub fn write(path: &Path, pictures: &Path) -> Result<String, Box<dyn Error>> {
     let packed = fs::read(pictures)?;
     let folder = Folder::new(&root)?;
     let program = folder.compile(&root, ["browser", "ecam452_browser.wasm"], &[])?;
+    if let Some(home) = env::home_dir() {
+        check_paths(&program, &home.to_string_lossy())?;
+    }
     let page = fill(&fs::read_to_string(root.join(PAGE))?, &program, &packed)?;
     fs::write(path, &page)?;
     Ok(format!("program {} bytes, page {} bytes\n{}: for a browser", program.len(), page.len(), path.display()))

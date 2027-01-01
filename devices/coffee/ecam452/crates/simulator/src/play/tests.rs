@@ -158,6 +158,26 @@ fn a_tea_waits_for_the_tank() {
 }
 
 #[test]
+fn all_water_leaves_the_machine() {
+    let mut own = Display::ready();
+    own.play.act(Deed::Fit(Accessory::Spout));
+    own.run(1_000);
+    own.ask(&Request::Run(Function::Emptying));
+    own.until(300_000, |state| state.question == Some(Question::EmptyTank));
+    own.play.act(Deed::TakeTank);
+    own.run(2_000);
+    own.play.act(Deed::EmptyTank);
+    own.play.act(Deed::PutTank);
+    own.run(2_000);
+    own.ask(&Request::Act(Act::Confirm));
+    own.until(600_000, |state| state.question == Some(Question::Done));
+    own.ask(&Request::Act(Act::Confirm));
+    own.until(300_000, |state| state.function == Function::Standby);
+    assert_eq!(own.play.water(), 0, "the tank is empty");
+    assert!(own.play.bench.breaches().is_empty(), "no rule is broken: {:?}", own.play.bench.breaches());
+}
+
+#[test]
 fn an_empty_hopper_asks_for_beans() {
     let mut own = Display::ready();
     own.play.act(Deed::EmptyHopper);
@@ -179,4 +199,17 @@ fn a_tile_switches_once() {
     own.press = NonZeroU8::new(1).zip(Place::new(0)).map(|(number, place)| Press { number, place });
     own.run(2_000);
     assert_eq!(own.tiles.get(15..), Some(&[(0, false)][..]), "and off after a press");
+}
+
+#[test]
+fn it_works_after_two_hours() {
+    let mut own = Display::new();
+    // 32 bits hold the microseconds of 71 minutes.
+    own.run(7_200_000);
+    own.play.act(Deed::PressPower);
+    own.until(200_000, |state| state.function == Function::Ready);
+    own.ask(&drink(1).unwrap_or(Request::Hello));
+    own.until(300_000, |state| state.measures.coffee > 30);
+    own.until(300_000, |state| state.function == Function::Ready);
+    assert!(own.play.bench.breaches().is_empty(), "no rule is broken: {:?}", own.play.bench.breaches());
 }

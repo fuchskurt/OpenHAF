@@ -4,7 +4,7 @@ use ecam_control::{brew::Drive, waves::Gates};
 use ecam_model::demand::{Direction, Valves};
 
 /// Length of the pulse for the heater in µs.
-const PULSE: u32 = 800;
+const PULSE: u64 = 800;
 
 /// Levels of the pins.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -17,7 +17,7 @@ pub struct Loads {
     /// Triac of the grinder.
     pub grinder: bool,
     /// End of the last pulse for the heater in µs.
-    pub heater:  u32,
+    pub heater:  u64,
     /// Relay towards home.
     pub home:    bool,
     /// Valve 2.
@@ -32,7 +32,7 @@ pub struct Loads {
 
 impl Loads {
     /// Switch the triacs for one half wave.
-    pub const fn half_wave(&mut self, now: u32, gates: Gates) -> Gates {
+    pub const fn half_wave(&mut self, now: u64, gates: Gates) -> Gates {
         self.brew = gates.brew;
         self.grinder = gates.grinder;
         self.pump = gates.pump;
@@ -44,7 +44,7 @@ impl Loads {
     }
 
     /// Whether any load is on at `now` in µs.
-    pub const fn is_any_on(&self, now: u32) -> bool {
+    pub const fn is_any_on(&self, now: u64) -> bool {
         self.boiler
             || self.brew
             || self.grinder
@@ -56,7 +56,7 @@ impl Loads {
     }
 
     /// Whether the gate of the heater is on at `now` in µs.
-    pub const fn is_heating(&self, now: u32) -> bool { now < self.heater }
+    pub const fn is_heating(&self, now: u64) -> bool { now < self.heater }
 
     /// Set the relays and the valves.
     pub fn set_relays(&mut self, drive: Drive, valves: Valves) -> Valves {
