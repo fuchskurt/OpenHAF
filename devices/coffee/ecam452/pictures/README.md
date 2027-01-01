@@ -4,6 +4,8 @@ Sources and finished parts of all pictures, films, keys and fonts of the [surfac
 GPL-3.0, except the font Inter in `parts/fonts`, which has its [licence](parts/fonts/LICENSE) beside it.
 [Pictures of the display](../docs/display-pictures.md) has the formats and the flash.
 
+![Demo film](preview/demo-en.webp)
+
 ![Pages](preview/en.png)
 
 | Path                       | Contents                                                                                       |
