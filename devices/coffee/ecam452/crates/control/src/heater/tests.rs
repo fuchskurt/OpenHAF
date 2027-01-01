@@ -74,14 +74,14 @@ impl Bench {
 fn a_heat_up_takes_the_time_of_its_heat() {
     // Times in ms at 230 V.
     let degrees = [20, 60, 90, 110, 130, 140, 150, 160];
-    let water = |raw| Heat::HeatUp(Reading::new(raw));
-    let steam = |raw| Heat::SteamUp(Reading::new(raw));
+    let water = |target| Heat::HeatUp(at(target));
+    let steam = |target| Heat::SteamUp(at(target));
     for (heat, times) in [
-        (water(538), [12_759, 5_468, 0, 0, 0, 0, 0, 0]),
-        (water(576), [13_670, 6_379, 911, 0, 0, 0, 0, 0]),
-        (water(791), [20_050, 12_759, 7_290, 3_645, 0, 0, 0, 0]),
-        (steam(813), [19_003, 13_826, 9_944, 7_193, 4_765, 3_956, 0, 0]),
-        (steam(851), [20_622, 15_445, 11_563, 8_812, 5_574, 4_765, 3_956, 0]),
+        (water(90), [12_759, 5_468, 0, 0, 0, 0, 0, 0]),
+        (water(95), [13_670, 6_379, 911, 0, 0, 0, 0, 0]),
+        (water(130), [20_050, 12_759, 7_290, 3_645, 0, 0, 0, 0]),
+        (steam(135), [19_003, 13_826, 9_944, 7_193, 4_765, 3_956, 0, 0]),
+        (steam(145), [20_622, 15_445, 11_563, 8_812, 5_574, 4_765, 3_956, 0]),
     ] {
         for (start, time) in degrees.into_iter().zip(times) {
             let mut bench = Bench::new(start);
@@ -97,19 +97,19 @@ fn a_hot_boiler_gets_a_higher_target_for_steam() {
     // The original has 158 and 163 °C at the end, but steam gets no heat above
     // 156 °C.
     for (target, start, raised) in [
-        (813, 110, None),
-        (813, 130, Some(833)),
-        (813, 140, Some(851)),
-        (813, 160, Some(851)),
-        (851, 130, None),
-        (851, 140, Some(867)),
-        (851, 150, Some(882)),
-        (851, 160, Some(882)),
+        (135, 110, None),
+        (135, 130, Some(140)),
+        (135, 140, Some(145)),
+        (135, 160, Some(145)),
+        (145, 130, None),
+        (145, 140, Some(150)),
+        (145, 150, Some(155)),
+        (145, 160, Some(155)),
     ] {
         let mut bench = Bench::new(start);
-        bench.step(Heat::SteamUp(Reading::new(target)));
+        bench.step(Heat::SteamUp(at(target)));
         let state = bench.heater.report(&bench.seen);
-        assert_eq!(state.raised, raised.map(Reading::new), "{target} from {start} °C");
+        assert_eq!(state.raised, raised.map(at), "{target} °C from {start} °C");
     }
 }
 

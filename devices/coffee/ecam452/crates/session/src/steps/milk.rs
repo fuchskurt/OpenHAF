@@ -164,7 +164,7 @@ const fn target(accessory: Accessory) -> Reading { if matches!(accessory, Access
 #[cfg(test)]
 mod tests {
     use super::{Times, falling};
-    use ecam_model::{observation::Accessory, thermistor::Reading};
+    use ecam_model::{observation::Accessory, thermistor::Reading, units::Temperature};
 
     #[test]
     fn the_times_add_up_to_the_milk_time() {
@@ -186,10 +186,12 @@ mod tests {
     #[test]
     fn a_raised_target_falls_by_a_count_each_half_second() {
         let raised = Some(Reading::new(861));
-        for (age, target) in [(0, 860), (499, 860), (500, 859), (4_000, 852), (4_500, 851), (99_000, 851)] {
-            assert_eq!(falling(raised, Accessory::HotMilk, age).get(), target, "after {age} ms");
+        for (age, target) in [(0, 860), (499, 860), (500, 859), (4_000, 852), (4_500, 851)] {
+            assert_eq!(falling(raised, Accessory::HotMilk, age), Reading::new(target), "after {age} ms");
         }
-        assert_eq!(falling(None, Accessory::ColdMilk, 0).get(), 813, "not raised");
-        assert_eq!(falling(raised, Accessory::Spout, 99_000).get(), 851, "steam without milk");
+        let [cold, hot] = [135, 145].map(|degrees| Reading::at(Temperature::from_degrees(degrees)));
+        assert_eq!(falling(raised, Accessory::HotMilk, 99_000), hot, "the end");
+        assert_eq!(falling(None, Accessory::ColdMilk, 0), cold, "not raised");
+        assert_eq!(falling(raised, Accessory::Spout, 99_000), hot, "steam without milk");
     }
 }

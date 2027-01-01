@@ -63,8 +63,13 @@ The accessory has these levels at PB14, PB10, PB11 and PA8:
 | 0100, cleaning 0000 | Hot milk |
 | 0101, cleaning 0001 | Cold milk |
 
-The table of the original firmware matches the sensor of that manual, 124.6 kΩ at 20 °C and 6.69 kΩ at 100 °C, with 10 kΩ to ground.
-An open sensor of the boiler reads 0 and looks cold. A shorted one reads 1023.
+The boiler has the same sensor as the ECAM450, whose service manual gives 124.6 kΩ at 20 °C and 6.69 kΩ at 100 °C. It is connected to
+the supply, with 10 kΩ to ground. An open sensor of the boiler reads 0 and looks cold. A shorted one reads 1023. Its resistance R in kΩ
+follows from the temperature T in 1000 K, and `crates/model/build.rs` computes the readings with it:
+
+```text
+ln R = -10.2452 + 5.0607 / T - 0.2291 / T² + 0.0119 / T³
+```
 
 ## Buses
 

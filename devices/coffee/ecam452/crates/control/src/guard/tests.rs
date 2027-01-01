@@ -92,8 +92,9 @@ impl Bench {
 
 #[test]
 fn the_limits_have_their_temperatures() {
-    for (limit, degrees) in [(30, 0), (741, 120), (817, 136), (895, 160)] {
-        assert_eq!(Reading::new(limit).temperature(), Temperature::from_degrees(degrees), "{limit}");
+    let limits: [(u16, i32); 4] = [(30, 0), (741, 12_002), (817, 13_596), (895, 15_991)];
+    for (limit, hundredths) in limits {
+        assert_eq!(Reading::new(limit).temperature(), Temperature::new(hundredths), "{limit}");
     }
 }
 

@@ -21,10 +21,10 @@ const RELIEF: i64 = 2_800;
 const WATER: i64 = 46;
 /// Steps of the converter for each count of 10 bits.
 pub const FINE: u16 = 64;
-/// Reading at 200 °C, where the table of the firmware ends.
-const LAST: u16 = 963;
-/// Temperature of [`LAST`].
-const LAST_TEMPERATURE: i64 = 200_000_000;
+/// Temperature at which the table of the firmware ends.
+const LAST: i64 = 200_000_000;
+/// Highest reading that the boiler gives.
+const HIGHEST: u16 = 1_000;
 /// Temperature from which boiling stirs the closed water, as measured.
 const STIRRED: i64 = 100_000_000;
 /// Time in ms for which water that flowed still moves, longer than the pause
@@ -162,13 +162,13 @@ const fn hundredths(micros: i64) -> Temperature { Temperature::new(micros.wrappi
 
 /// Get the sum of 16 conversions at `micros`.
 fn reading(micros: i64) -> u16 {
-    if micros >= LAST_TEMPERATURE {
-        let above: u16 = micros.saturating_sub(LAST_TEMPERATURE).wrapping_div(1_000_000).saturating_cast();
-        return LAST.saturating_add(above).min(1_000).saturating_mul(FINE);
+    if micros >= LAST {
+        let above: u16 = micros.saturating_sub(LAST).wrapping_div(1_000_000).saturating_cast();
+        return Reading::at(hundredths(LAST)).saturating_add(above).min(Reading::new(HIGHEST)).raw();
     }
     let degrees: u8 = micros.wrapping_div(1_000_000).saturating_cast();
     let [low, high] = [degrees, degrees.saturating_add(1)]
-        .map(|whole| i64::from(Reading::at(Temperature::from_degrees(whole)).get()).saturating_mul(FINE.into()));
+        .map(|whole| i64::from(Reading::at(Temperature::from_degrees(whole)).raw()));
     let share = micros.max(0).wrapping_rem(1_000_000);
     low.saturating_add(high.saturating_sub(low).saturating_mul(share).wrapping_div(1_000_000)).saturating_cast()
 }
