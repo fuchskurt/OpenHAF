@@ -24,11 +24,11 @@ use core::num::NonZeroU16;
 #[cfg(feature = "surface")]
 use ecam_messages::setting::Cup;
 use ecam_messages::{
-    drink::{Drink, Extra, Page as Deck},
+    drink::{Drink, Extra},
     name::Name,
     recipe::{COFFEE, Key as Recipe, MILK, Order, Recipe as Contents, STEP, Shift, Size, Strength, WATER},
     request::{Act, Brew, Request, Stock},
-    setting::{Beans, Choices, Favourites, Language, Level, Place, Roast, Setting, Switches, User},
+    setting::{Beans, Choices, Language, Level, Place, Roast, Setting, Switches, User},
     state::{Function, State, Step},
 };
 use ecam_model::{
@@ -410,12 +410,9 @@ impl Screen {
         }
     }
 
-    /// Begin with the favourites, or with the hot drinks if the user has none.
-    fn begin(&mut self, now: Millis, client: &Client) {
-        let store = client.store();
-        let Some(user) = store.choices().and_then(|choices| store.user(choices.profile)) else { return };
-        let has_favourites = user.favourites != Favourites::default();
-        self.look.filter = if has_favourites { Filter::Favourites } else { Filter::Deck(Deck::Hot) };
+    /// Begin with all drinks.
+    fn begin(&mut self, now: Millis) {
+        self.look.filter = Filter::All;
         self.deck = 0_i32;
         if self.look.page == Page::Drinks {
             self.turn_to(now, 0);
@@ -803,7 +800,7 @@ impl Screen {
             failure: None,
             #[cfg(feature = "surface")]
             film: Film::NONE,
-            filter: Filter::Deck(Deck::Hot),
+            filter: Filter::All,
             is_edited: false,
             is_served: false,
             caps: Caps::Large,
@@ -1158,7 +1155,7 @@ impl Screen {
             #[cfg(feature = "surface")]
             self.measure(now, &state);
             if state.function != Function::Standby && !self.is_begun {
-                self.begin(now, client);
+                self.begin(now);
             }
         }
         if *client.news() != self.news {

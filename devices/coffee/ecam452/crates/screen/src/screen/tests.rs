@@ -638,6 +638,8 @@ fn a_change_goes_on_while_it_is_touched() {
 #[test]
 fn a_swipe_turns_the_page_and_does_nothing_else() {
     let mut bench = Bench::new();
+    bench.screen.touch(bench.now, Event::Key(Key::Hot), &bench.scene, &mut bench.client);
+    bench.run(20);
     for (from, to, expected) in [
         (300, 200, 480_i32),
         (300, 200, 960_i32),
@@ -824,6 +826,8 @@ fn a_refused_request_is_shown_for_a_while() {
 #[test]
 fn a_menu_goes_back_to_the_drinks() {
     let mut bench = Bench::new();
+    bench.screen.touch(bench.now, Event::Key(Key::Hot), &bench.scene, &mut bench.client);
+    bench.run(20);
     bench.menu();
     bench.run(59_000);
     assert_eq!(bench.screen.look.page, Page::Menu, "still there");
@@ -1029,11 +1033,11 @@ fn a_swipe_shows_more_tiles() {
     }
     tell_look(&mut bench);
     bench.run(20);
-    assert_eq!(first(&bench), Some(6), "all three");
+    assert_eq!(first(&bench), Some(3), "all of them");
     bench.check("the second page");
     bench.swipe([5, 150], [200, 150]);
     assert_eq!(first(&bench), Some(0), "also from the edge");
-    for (from, to, expected) in [(300, 100, 6), (300, 100, 12), (300, 100, 12), (100, 300, 6)] {
+    for (from, to, expected) in [(300, 100, 3), (300, 100, 9), (300, 100, 15), (300, 100, 15), (100, 300, 9)] {
         bench.swipe([from, 150], [to, 150]);
         assert_eq!(first(&bench), Some(expected), "from {from} to {to}");
     }
@@ -1232,9 +1236,9 @@ fn ground_coffee_has_to_be_filled_in() {
 }
 
 #[test]
-fn the_favourites_come_first() {
+fn all_drinks_come_first() {
     let mut bench = Bench::new();
-    assert_eq!(bench.screen.look.filter, Key::Hot.filter(), "the hot drinks without a favourite");
+    assert_eq!(bench.screen.look.filter, Filter::All, "after the start");
     let Some(action) = bench.scene.action_at([80, 100]) else { return };
     bench.tap(action);
     bench.tap(Action::Favour);
@@ -1244,9 +1248,9 @@ fn the_favourites_come_first() {
     assert_eq!((bench.screen.look.filter, bench.screen.look.at), (Key::Cold.filter(), 480_i32), "the choice stays");
     for (function, deck) in [
         (Function::Standby, Key::Cold.filter()),
-        (Function::SwitchOn, Filter::Favourites),
-        (Function::Ready, Filter::Favourites),
-        (Function::Drink, Filter::Favourites),
+        (Function::SwitchOn, Filter::All),
+        (Function::Ready, Filter::All),
+        (Function::Drink, Filter::All),
     ] {
         bench.state.function = function;
         bench.run(1_500);
