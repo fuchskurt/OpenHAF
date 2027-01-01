@@ -273,7 +273,7 @@ faster or slower than it by more than a quarter, the page of the beans tells it.
 ## Pages
 
 Each page is in German and in English. The keys beside the display choose which drinks are shown. The light of the chosen key is on, and the page
-has its name and its tint. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in place is
+has its name and its tint, light blue for cold drinks also while one is made. A second press of this key shows all drinks. Then no light is on. A drink whose accessory is not in place is
 dimmed.
 
 | Page            | Way to it                     | Content                                                                       |

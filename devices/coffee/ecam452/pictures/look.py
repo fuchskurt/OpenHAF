@@ -35,4 +35,4 @@ def glow(cx, tint, cy=150.0, k=1.0):
     return e + (np.array(tint) / 255.0 - e) * g
 
 
-TINT = dict(hot=(34, 25, 18), cold=(16, 22, 30), care=(20, 23, 29), togo=(25, 27, 31), gold=(32, 26, 16), night=(13, 16, 21))
+TINT = dict(hot=(34, 25, 18), cold=(10, 40, 66), care=(20, 23, 29), togo=(25, 27, 31), gold=(32, 26, 16), night=(13, 16, 21))

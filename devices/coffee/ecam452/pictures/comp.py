@@ -8,7 +8,7 @@ STEAM = {'hotwater': 1.7, 'tea': 0.8}
 def ground(w, h, t):
     y, x = np.mgrid[0:h, 0:w]
     g = np.exp(-(((x / w - 0.5) / 0.42) ** 2 + ((y / h - 0.5) / 0.42) ** 2))[..., None]
-    c = dict(hot=(34, 25, 18), cold=(16, 22, 30), neutral=(25, 27, 31))[t]
+    c = dict(hot=(34, 25, 18), cold=(10, 40, 66), neutral=(25, 27, 31))[t]
     return (np.array([8, 11, 16]) * (1 - g) + np.array(c) * g) / 255.0
 
 

@@ -39,7 +39,7 @@ impl Tint {
     pub const fn peak(self) -> [u8; 3] {
         match self {
             Self::Care => [20, 23, 29],
-            Self::Cold => [16, 22, 30],
+            Self::Cold => [10, 40, 66],
             Self::Favourites => [32, 26, 16],
             Self::Hot => [34, 25, 18],
             Self::Standby => [13, 16, 21],

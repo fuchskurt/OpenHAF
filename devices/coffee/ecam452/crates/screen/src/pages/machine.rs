@@ -17,7 +17,7 @@ use crate::{action::Page, client::Client, pages::drinks};
 #[cfg(feature = "surface")]
 use crate::{film, hand::room};
 use ecam_messages::{
-    drink::{Drink, Extra},
+    drink::{Drink, Extra, Page as Deck},
     request::{Act, Greeting},
     state::{Function, State, Step},
 };
@@ -127,6 +127,12 @@ fn asked(question: Question, text: Words, state: &State) -> Option<Hand> {
     })
 }
 
+/// Get the colour for what runs: light blue for a cold drink.
+fn accent(state: &State) -> Colour {
+    let drink = state.drink.filter(|_| state.function == Function::Drink);
+    if drink.is_some_and(|own| own.page() == Deck::Cold) { Colour::ICE } else { Colour::AMBER }
+}
+
 /// Draw what the program waits for.
 pub fn question(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let Some(own) = state.question else { return };
@@ -186,7 +192,8 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let has_film = false;
     let area = column(has_film);
     let below = title(state, area, scene);
-    let style = Style::new(Type::State).with(Colour::AMBER);
+    let colour = accent(state);
+    let style = Style::new(Type::State).with(colour);
     let is_done = state.step == Step::More;
     let text = if is_done { Words("Ist fertig", "Is ready") } else { words::step(state.step) };
     scene.paragraph(
@@ -198,7 +205,7 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     amounts(look, state, scene);
     let bar = COLUMN.left(KEY).lines(226, 234);
     if !is_done {
-        scene.bar(bar, u32::from(state.progress).saturating_mul(10), Colour::AMBER);
+        scene.bar(bar, u32::from(state.progress).saturating_mul(10), colour);
     }
     let Some((metal, words, action)) = leave(state) else { return };
     if is_done {
