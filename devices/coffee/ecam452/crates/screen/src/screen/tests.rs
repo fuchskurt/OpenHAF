@@ -196,10 +196,10 @@ impl Bench {
 /// Get a field of a key.
 const fn fields(key: Key) -> u8 {
     match key {
-        Key::Cold => 0x01,
-        Key::Favourites => 0x80,
-        Key::Hot => 0x20,
-        Key::ToGo => 0x44,
+        Key::Cold => 0x04,
+        Key::Favourites => 0x20,
+        Key::Hot => 0x80,
+        Key::ToGo => 0x11,
     }
 }
 
@@ -744,10 +744,10 @@ fn a_key_has_two_fields_and_does_its_work_once() {
     };
     let (hot, cold, to_go) = (Key::Hot.deck(), Key::Cold.deck(), Key::ToGo.deck());
     assert_eq!(touch(0x50), (hot, false), "two keys at once tell nothing");
-    assert_eq!(touch(0x10), (cold, true), "one of them is left");
-    assert_eq!(touch(0x40), (cold, false), "the finger slips to the next one");
+    assert_eq!(touch(0x40), (cold, true), "one of them is left");
+    assert_eq!(touch(0x10), (cold, false), "the finger slips to the next one");
     assert_eq!(touch(0), (cold, false), "released");
-    assert_eq!(touch(0x40), (to_go, true), "and touched again");
+    assert_eq!(touch(0x10), (to_go, true), "and touched again");
     assert_eq!(touch(0), (to_go, false), "released");
-    assert_eq!(touch(0x88), (None, true), "both fields of the favourites");
+    assert_eq!(touch(0x22), (None, true), "both fields of the favourites");
 }

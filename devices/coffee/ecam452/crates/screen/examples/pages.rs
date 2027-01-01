@@ -362,10 +362,10 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
 /// Get a field of a key.
 const fn fields(key: Key) -> u8 {
     match key {
-        Key::Cold => 0x01,
-        Key::Favourites => 0x80,
-        Key::Hot => 0x02,
-        Key::ToGo => 0x04,
+        Key::Cold => 0x04,
+        Key::Favourites => 0x02,
+        Key::Hot => 0x08,
+        Key::ToGo => 0x01,
     }
 }
 
