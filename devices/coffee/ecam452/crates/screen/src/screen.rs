@@ -80,6 +80,8 @@ const TEST: u8 = 40;
 /// Most difference in ml of an espresso that is compared with the good one.
 #[cfg(feature = "surface")]
 const TOLERANCE: u16 = 3;
+/// Time in 0.1 s that the milk may be shorter than ordered.
+const SHORT: u16 = 10;
 
 /// Finger on the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,6 +141,22 @@ pub(crate) enum Tasting {
     Running(Place),
 }
 
+/// Whether all of a drink is in the cup.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Served {
+    /// Yes, and coffee or water was the last of it.
+    Cup,
+    /// Yes, and milk was the last of it.
+    Milk,
+    /// No.
+    No,
+}
+
+impl Served {
+    /// Whether it is ready.
+    pub(crate) const fn is_ready(self) -> bool { !matches!(self, Self::No) }
+}
+
 /// What the pages need beside the state of the machine.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Look {
@@ -165,8 +183,6 @@ pub(crate) struct Look {
     pub filter:    Filter,
     /// Whether the user has changed the recipe.
     pub is_edited: bool,
-    /// Whether the drink is ready, and the machine only finishes.
-    pub is_served: bool,
     /// Whether one large drink is shown, and not six small ones.
     #[cfg(feature = "surface")]
     pub is_single: bool,
@@ -181,6 +197,8 @@ pub(crate) struct Look {
     /// Last time at which the drinks have moved or were touched.
     #[cfg(feature = "surface")]
     pub rested:    Millis,
+    /// Whether the drink is ready, and the machine only finishes.
+    pub served:    Served,
     /// Size of the recipe.
     pub size:      Size,
     /// Coffee in ml and the strength that fits to it, which the user has
@@ -241,6 +259,10 @@ struct Past {
     fittings:  [bool; 2],
     /// Function.
     function:  Function,
+    /// Whether all milk has flowed.
+    has_milk:  bool,
+    /// Whether another part of the drink follows.
+    has_rest:  bool,
     /// Question.
     question:  Option<Question>,
     /// Step.
@@ -251,11 +273,16 @@ impl Past {
     /// Get it from a `state`.
     fn of(state: &State) -> Self {
         let urgent = [Alarm::BoilerSensor, Alarm::Service, Alarm::BrewUnit, Alarm::WaterCircuit];
+        let measures = &state.measures;
+        let flowed = [measures.coffee, measures.milk, measures.water];
+        let [_, most, _] = measures.ordered;
         Self {
             alarm:     urgent.into_iter().find(|&own| state.alarms.contains(own)),
             accessory: state.accessory,
             fittings:  [state.switches.has_container, state.switches.has_tank],
             function:  state.function,
+            has_milk:  most > 0 && measures.milk.saturating_add(SHORT) >= most,
+            has_rest:  measures.ordered.into_iter().zip(flowed).any(|(whole, own)| whole > 0 && own == 0),
             question:  state.question,
             step:      state.step,
         }
@@ -579,10 +606,12 @@ impl Screen {
     /// Follow what the machine does.
     fn follow(&mut self, now: Millis, state: &State) {
         let own = Past::of(state);
-        self.look.is_served = own.function == Function::Drink
-            && match own.step {
-                Step::More => true,
-                Step::Finish | Step::Move => self.look.is_served,
+        let has_milk = self.past.is_some_and(|was| was.step == Step::Milk) && own.has_milk;
+        self.look.served = if own.function == Function::Drink && !own.has_rest {
+            match own.step {
+                Step::More => Served::Cup,
+                Step::Finish | Step::Move if has_milk => Served::Milk,
+                Step::Finish | Step::Move => self.look.served,
                 Step::Brew
                 | Step::Descale
                 | Step::Empty
@@ -594,8 +623,11 @@ impl Screen {
                 | Step::Rinse
                 | Step::Store
                 | Step::Wait
-                | Step::Water => false,
-            };
+                | Step::Water => Served::No,
+            }
+        } else {
+            Served::No
+        };
         let Some(was) = self.past.replace(own) else {
             self.look.begun = now;
             return;
@@ -808,7 +840,6 @@ impl Screen {
             film: Film::NONE,
             filter: Filter::All,
             is_edited: false,
-            is_served: false,
             caps: Caps::Large,
             #[cfg(feature = "surface")]
             is_single: false,
@@ -818,6 +849,7 @@ impl Screen {
             page: Page::Drinks,
             #[cfg(feature = "surface")]
             rested: now,
+            served: Served::No,
             size: Size::Medium,
             taste: None,
             #[cfg(feature = "surface")]
@@ -1291,7 +1323,7 @@ fn tone(was: Past, own: Past) -> Option<Tone> {
     if own.question.is_some() && own.question != was.question {
         return Some(Tone::Question);
     }
-    let is_done = own.step == Step::More && was.step != Step::More;
+    let is_done = own.step == Step::More && was.step != Step::More && !own.has_rest;
     let has_ended = was.function == Function::Drink && own.function != Function::Drink && was.step != Step::More;
     if is_done || has_ended {
         return Some(Tone::Done);

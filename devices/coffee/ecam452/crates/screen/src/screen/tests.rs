@@ -5,7 +5,7 @@ use crate::{
     client::Client,
     face::Face,
     scene::{Area, Scene, Shape},
-    screen::{Look, Screen},
+    screen::{Look, Screen, Served},
     tone::Tone,
     topic::Topic,
     touch::Event,
@@ -358,16 +358,43 @@ fn a_drink_that_is_ready_stays_ready() {
     let mut bench = Bench::new();
     let making = State { drink: Drink::new(1), function: Function::Drink, step: Step::Brew, ..ready() };
     bench.show(making);
-    assert!(!bench.screen.look.is_served && bench.scene.action_at([60, 280]).is_some(), "it can be stopped");
+    assert!(!bench.screen.look.served.is_ready() && bench.scene.action_at([60, 280]).is_some(), "it can be stopped");
     bench.show(State { step: Step::Finish, ..making });
-    assert!(!bench.screen.look.is_served, "the milk can still follow");
+    assert!(!bench.screen.look.served.is_ready(), "the milk can still follow");
     bench.show(State { step: Step::More, ..making });
-    assert!(bench.screen.look.is_served && bench.scene.action_at([60, 280]).is_some(), "it can be closed");
+    assert!(bench.screen.look.served.is_ready() && bench.scene.action_at([60, 280]).is_some(), "it can be closed");
     bench.show(State { step: Step::Finish, ..making });
-    assert!(bench.screen.look.is_served && bench.scene.action_at([60, 280]).is_none(), "nothing can be stopped");
+    assert!(
+        bench.screen.look.served.is_ready() && bench.scene.action_at([60, 280]).is_none(),
+        "nothing can be stopped"
+    );
     bench.show(State { step: Step::More, ..making });
     bench.show(making);
-    assert!(!bench.screen.look.is_served, "more of it flows");
+    assert!(!bench.screen.look.served.is_ready(), "more of it flows");
+}
+
+#[test]
+fn a_drink_is_ready_after_its_last_part() {
+    let mut bench = Bench::new();
+    let _first = bench.screen.take_tone(&bench.client);
+    // Coffee first, then milk.
+    let ordered = [60, 280, 0];
+    let coffee = Measures { coffee: 60, milk: 0, ordered, ..ready().measures };
+    let making = State { drink: Drink::new(11), function: Function::Drink, measures: coffee, ..ready() };
+    bench.show(State { step: Step::More, ..making });
+    assert_eq!(bench.screen.look.served, Served::No, "the milk follows");
+    assert_eq!(bench.screen.take_tone(&bench.client), None, "without a tone");
+    let _plus = bench.place(Action::Act(Act::More));
+    let _stop = bench.place(Action::Act(Act::Stop));
+    bench.show(State { step: Step::Finish, ..making });
+    assert_eq!(bench.screen.look.served, Served::No, "also while the grounds are thrown out");
+    for (milk, served) in [(100, Served::No), (279, Served::Milk)] {
+        let measures = Measures { milk, ..coffee };
+        bench.show(State { measures, step: Step::Milk, ..making });
+        assert_eq!(bench.screen.look.served, Served::No, "it flows");
+        bench.show(State { measures, step: Step::Finish, ..making });
+        assert_eq!(bench.screen.look.served, served, "milk of {milk} tenths");
+    }
 }
 
 #[test]

@@ -196,7 +196,8 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
 | Step 8                                           | Water into a bowl, which 100 ml of the pump job fill after switching on, before switching off and in a rinse, else the progress; and while the milk container is cleaned out of its spout into a vessel |
 | Step 9                                           | Limescale that vanishes up to half of the progress, the end of the solution |
-| Step 13, and the end                             | Full vessel, last drops, then the keys `Fertig` and plus                 |
+| Step 13 after the last part, and the end         | Full vessel, last drops, then the keys `Fertig` and plus                 |
+| Step 13 before water or milk                     | Vessel, last drops, then the keys `Stopp`, which also ends what follows, and plus |
 | Question 2, 6 with the alarm water low           | Water tank out, filled and in                                            |
 | Question 3                                       | Full water tank out, and in without water                                |
 | 6 and 9 without a tank, alarm water circuit      | Water tank in                                                            |
@@ -227,7 +228,7 @@ is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges 
 |                     | 1, 8 | Boiler, then 71 ml, or 100 ml after the first filling | Heating coil, water into a bowl            |
 |                     | 11   | Home                                     | Brew unit, empty                                   |
 | `01` Makes a drink  | 3    | Up after the grinder                     | Loose coffee that is pressed                       |
-|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel. After step 13 the page still tells that the drink is ready, and has no key |
+|                     | 11   | Down after the last water                | Pressed coffee that is thrown out, from the time on at which the unit has left its highest position by 20 edges. Before it, and after milk or water: the vessel. After step 13 of the last part, and after milk as the last part, the page tells that the drink is ready, and has no key |
 | `6D` Rinse          | 3, 11 | Home and up, then home                  | Brew unit, empty                                   |
 |                     | 1, 8 | Boiler, then the water                   | Heating coil or empty bowl, water into it          |
 | `79` Removal        | 3    | Home, up, and down to 143 edges          | Brew unit, empty                                   |
