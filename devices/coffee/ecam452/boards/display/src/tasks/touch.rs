@@ -60,13 +60,16 @@ async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, hand: &Hand
             Some(Heard::Touch(event)) => {
                 heard = Instant::now();
                 let is_active = matches!(event, Event::Finger(_) | Event::Keys(1..));
-                hand.is_active.store(is_active, Ordering::Relaxed);
+                let was_active = hand.is_active.swap(is_active, Ordering::Relaxed);
                 if let Event::Keys(fields) = event {
                     if let Some(key) = keys.take(now(), fields) {
                         hand.touches.send(Event::Key(key)).await;
                     }
                 } else {
                     hand.touches.send(event).await;
+                }
+                if is_active && !was_active {
+                    hand.is_new.store(true, Ordering::Relaxed);
                 }
             },
             None => return,

@@ -13,6 +13,7 @@ use crate::{
     tasks::screen::stage::Stage,
     wires::{Glow, Wires, count, now},
 };
+use core::sync::atomic::Ordering;
 use ecam_screen::{scene::Scene, screen::Screen, touch::Event};
 use embassy_futures::select::{Either3, select3};
 use embassy_time::{Duration, Timer};
@@ -51,13 +52,15 @@ pub async fn run(parts: Parts, wires: &'static Wires) -> ! {
         count(&wires.rounds.screen);
         Timer::after(Stage::PAUSE).await;
         let first = wait(&screen, wires).await;
-        stage.show(&mut screen, first, [&mut *shown, &mut *next], wires).await;
-        (shown, next) = (next, shown);
+        if stage.show(&mut screen, first, [&mut *shown, &mut *next], wires).await {
+            (shown, next) = (next, shown);
+        }
     }
 }
 
 /// Follow the touches, the time and the machine, and make the `next` page.
 fn follow(screen: &mut Screen, first: Option<Event>, [shown, next]: [&mut Scene; 2], wires: &Wires) {
+    wires.hand.is_new.store(false, Ordering::Relaxed);
     let mut client = wires.client.borrow_mut();
     let mut event = first;
     while let Some(own) = event {

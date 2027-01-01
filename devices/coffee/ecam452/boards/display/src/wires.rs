@@ -39,6 +39,9 @@ pub struct Glow {
 pub struct Hand {
     /// Whether somebody touches the display.
     pub is_active: AtomicBool,
+    /// Whether a touch has begun that the screen has not seen. It gives the
+    /// picture up that it draws.
+    pub is_new:    AtomicBool,
     /// Whether the panel works, as soon as that is known.
     pub panel:     Signal<CriticalSectionRawMutex, bool>,
     /// Touches of the display and of the keys.
@@ -48,7 +51,12 @@ pub struct Hand {
 impl Hand {
     /// Create it without a touch.
     pub const fn new() -> Self {
-        Self { is_active: AtomicBool::new(false), panel: Signal::new(), touches: Channel::new() }
+        Self {
+            is_active: AtomicBool::new(false),
+            is_new:    AtomicBool::new(false),
+            panel:     Signal::new(),
+            touches:   Channel::new(),
+        }
     }
 }
 

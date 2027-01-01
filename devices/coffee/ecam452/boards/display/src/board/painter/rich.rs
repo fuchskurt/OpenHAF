@@ -10,6 +10,7 @@ use crate::{
     },
     logic::boxes::{Boxes, points},
 };
+use core::sync::atomic::{AtomicBool, Ordering};
 use cortex_m::peripheral::SCB;
 use ecam_pictures::{
     album::Album,
@@ -91,8 +92,15 @@ impl Painter {
     }
 
     /// Draw the `boxes` of a scene into a picture that the display does not
-    /// show.
-    pub async fn draw(&mut self, half: Half, scene: &Scene, boxes: &Boxes, album: Option<&Album<'_>>) {
+    /// show. Returns whether it is whole, as it is given up when `is_late`.
+    pub async fn draw(
+        &mut self,
+        half: Half,
+        scene: &Scene,
+        boxes: &Boxes,
+        album: Option<&Album<'_>>,
+        is_late: &AtomicBool,
+    ) -> bool {
         for (into, shape) in self.areas.iter_mut().zip(scene.shapes()) {
             *into = shape.bounds(album).map(Window::from);
         }
@@ -105,8 +113,12 @@ impl Painter {
                 self.part(half, Window { from: [x, top], size: [columns, height] }, scene, album).await;
                 // The link goes on between two strips.
                 yield_now().await;
+                if is_late.load(Ordering::Relaxed) {
+                    return false;
+                }
             }
         }
+        true
     }
 
     /// Create with the `memory` of the strip.

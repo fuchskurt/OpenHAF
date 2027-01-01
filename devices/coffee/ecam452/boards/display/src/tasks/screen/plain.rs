@@ -24,19 +24,21 @@ impl Stage {
     pub const PAUSE: Duration = Duration::from_millis(25);
 
     /// Make the next page, and show it if it differs from the one before.
+    /// Returns whether it is the one that is shown.
     pub async fn show(
         &mut self,
         screen: &mut Screen,
         first: Option<Event>,
         [before, next]: [&mut Scene; 2],
         wires: &Wires,
-    ) {
+    ) -> bool {
         follow(screen, first, [before, next], wires);
         if next.shapes() != before.shapes() {
             self.half = self.half.other();
             self.painter.draw(self.half, next.shapes()).await;
             self.panel.show(self.half).await;
         }
+        true
     }
 
     /// Set the display up with the first page.

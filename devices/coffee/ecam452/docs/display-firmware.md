@@ -139,7 +139,8 @@ words, touches and the talk with the power board are in [`crates/screen`](../cra
 | `sound`      | Order of `screen`                               | [Tones](#tones)                                                          |
 | `supervisor` | Time                                            | Feeds the watchdog while `link` and `screen` go on, resets the chip after 60 s without the power board, writes the proof into the mark, reads the temperature of the chip |
 
-- A press of Stop acts at once and replaces all requests that wait. A change is repeated while it is touched, and all others act at the
+- A new touch gives up the picture that is being drawn, after the strip that it has reached. A press of Stop acts at once and replaces all
+  requests that wait. A change is repeated while it is touched, and all others act at the
   end of the touch.
 - A request without an answer for 1 s is given up and shown.
 - A finger without a message for 10 s is lost. It does nothing any more, also if it moves again, until it has left the display.

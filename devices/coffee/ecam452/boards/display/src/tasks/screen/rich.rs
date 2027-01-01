@@ -11,6 +11,7 @@ use crate::{
     tasks::screen::{Parts, follow},
     wires::{Wires, now},
 };
+use core::sync::atomic::AtomicBool;
 use ecam_pictures::{
     canvas::{HEIGHT, WIDTH},
     layer::Window,
@@ -86,13 +87,15 @@ impl Stage {
     }
 
     /// Make the next page, and show it where it differs from the one before.
+    /// Returns whether it is the one that is shown: a new touch, which can be
+    /// Stop, does not wait for the end of a picture.
     pub async fn show(
         &mut self,
         screen: &mut Screen,
         first: Option<Event>,
         [before, next]: [&mut Scene; 2],
         wires: &Wires,
-    ) {
+    ) -> bool {
         // While sectors are written the shelf is taken, and there are no
         // pictures. The screen uses them only while this lock is held.
         let lock = wires.shelf.try_lock().ok();
@@ -112,12 +115,17 @@ impl Stage {
         if boxes.iter().next().is_none() {
             drop(lock);
             Timer::after(STILL).await;
-            return;
+            return true;
         }
         let begin = Instant::now();
         let half = self.half.other();
-        self.painter.draw(half, next, &boxes.with(&self.missing), album).await;
+        let all = boxes.with(&self.missing);
+        let is_whole = self.painter.draw(half, next, &all, album, &wires.hand.is_new).await;
         drop(lock);
+        if !is_whole {
+            self.missing = all;
+            return false;
+        }
         self.judge(is_moving, begin.elapsed(), wires);
         if self.pace.frames() > 1 {
             Timer::at(self.shown.saturating_add(HOLD)).await;
@@ -126,6 +134,7 @@ impl Stage {
         self.shown = Instant::now();
         self.half = half;
         self.missing = boxes;
+        true
     }
 
     /// Set the display up with the first page.
@@ -138,7 +147,7 @@ impl Stage {
             let shelf = wires.shelf.lock().await;
             screen.open(shelf.album());
             screen.draw(now(), &wires.client.borrow(), scene);
-            painter.draw(half, scene, &missing, shelf.album()).await;
+            let _is_whole = painter.draw(half, scene, &missing, shelf.album(), &AtomicBool::new(false)).await;
             shelf.album().is_some()
         };
         let panel = Panel::start(registers, lines, half).await;
