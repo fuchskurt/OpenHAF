@@ -39,7 +39,8 @@ thermoblock.
 | Pin                    | Signal                                                                       |
 | ---------------------- | ---------------------------------------------------------------------------- |
 | PA0                    | Mains voltage, (raw · 285 + 2500) / 1024 V with 10 bits                      |
-| PA1, PB0               | No use, not read                                                             |
+| PA1                    | No use, not read                                                             |
+| PB0                    | Wire to the display board over 100 Ω, not read. Its pin there is not known   |
 | PA2                    | Flow meter, 0.47 ml per pulse at full power                                  |
 | PA3                    | Encoder of the brew unit, counts both edges                                  |
 | PA4                    | Boiler, NTC to the supply: 0 °C is 30, 90 °C is 538, 200 °C is 963           |
