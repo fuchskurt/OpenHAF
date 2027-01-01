@@ -171,7 +171,8 @@ leaves each part whose length has not grown at its place, so that only sectors w
 | Supply, network or a board is lost          | The index is not whole, so the pages stay plain. The next installation goes on with the sectors that differ |
 | A sector is damaged on its way              | Its check value is wrong. It is not written and comes again                                 |
 | A sector does not keep its bytes            | The display reads it back and tries twice. Then the installation ends with a fault          |
-| A part gets damaged later                   | Its check value is wrong. Only this part is drawn plainly, and the next installation finds the sector |
+| A part gets damaged later                   | Its check value is wrong. Only this part is drawn plainly. "Repair Display Pictures" in Home Assistant finds and writes the sector, also with the same version |
 | The surface is damaged or does not work     | The firmware runs instead, see [Start](display-firmware.md#start)                           |
 
-A drink can be made during the installation. All of it is about 6.5 MB in 39000 messages, which take 5 to 8 minutes by calculation.
+A drink can be made during the installation. All of it is about 6.5 MB in 39000 messages, which take 11 minutes
+in the simulation of all three boards.
