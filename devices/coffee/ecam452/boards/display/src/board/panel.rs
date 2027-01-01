@@ -296,13 +296,16 @@ fn set_clock(kind: Kind, rate: Rate) -> Option<()> {
         (Rate::Fast, Kind::Narrow) => (129, 20),
         (Rate::Fast, Kind::Wide) => (150, 22),
     };
-    let until = |is_ready: bool| (0..LOOKS).any(|_| pac::RCC.cr().read().pllrdy(2) == is_ready).then_some(());
+    let until = |is_ready: bool| (0..LOOKS).any(|_| pac::RCC.cr().read().pllrdy(2) == is_ready);
     pac::RCC.cr().modify(|control| control.set_pllon(2, false));
-    until(false)?;
-    pac::RCC.plldivr(2).modify(|dividers| {
-        dividers.set_plln(Plln::from_bits(factor.saturating_sub(1)));
-        dividers.set_pllr(Plldiv::from_bits(divider.saturating_sub(1)));
-    });
+    let has_stopped = until(false);
+    if has_stopped {
+        pac::RCC.plldivr(2).modify(|dividers| {
+            dividers.set_plln(Plln::from_bits(factor.saturating_sub(1)));
+            dividers.set_pllr(Plldiv::from_bits(divider.saturating_sub(1)));
+        });
+    }
+    // The display needs its clock also if the change has failed.
     pac::RCC.cr().modify(|control| control.set_pllon(2, true));
-    until(true)
+    (until(true) && has_stopped).then_some(())
 }

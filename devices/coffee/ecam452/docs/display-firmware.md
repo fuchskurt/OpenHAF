@@ -27,9 +27,10 @@ The firmware is packed with LZMA (lc 0, lp 1, pb 1, no head and no end mark) beh
 1. The loader starts the starter with 64 MHz and a running watchdog, as [always](display-update.md#start).
 2. The starter chooses the supply, as the RAM is written only with a right one. Then it reads the mark of the last start, and takes the program
    from `Trial::begin`.
-3. For the surface it turns the external flash on, checks the index, copies the program to `240C0000` and checks its CRC-32. Without a
-   whole surface, or for the firmware, it unpacks the firmware to this place and checks it.
-4. It writes the new mark, resets the external interface with its pins and the CRC unit, and jumps.
+3. It writes the new mark, so that a start that hangs leads to a simpler one. For the surface it turns the external flash on, checks the
+   index, copies the program to `240C0000` and checks its CRC-32. Without a whole surface, or for the firmware, it unpacks the firmware to
+   this place and checks it.
+4. It resets the external interface with its pins and the CRC unit, and jumps. Without a whole surface it erases the mark.
 5. The program sets the areas of the memory, the caches and its clocks. The surface raises the clock only if the mark says so.
 
 The mark has 8 bytes at `240BFFE0`, which no program, buffer or loader uses. It outlasts each reset. After a loss of the supply, which
@@ -92,7 +93,8 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 - The ST7796S wants at least 66 ns for a clock, which are 15.1 MHz, and 30 ns for each level.
 - Each start has 11 MHz. 60 Hz come only when the setting has come from the power board.
 - **Change by the user:** the display goes to 60 Hz and asks whether the picture is good. Only a touch of this key within 15 s stores the
-  setting. Without it, and after each reset, it has 11 MHz again. So a display that cannot show 60 Hz comes back by itself.
+  setting. Without it, and after each reset, it has 11 MHz again, 1 s after the setting has gone. So a display that cannot show 60 Hz
+  comes back by itself.
 - For a change the LTDC is off, then PLL3. Both waits have a limit of 1 ms, and a failed one leads to 11 MHz.
 
 ## Memory
@@ -155,8 +157,8 @@ masks with a colour, areas.
 1. **What changed:** the layers that differ from those of this half, which was drawn two pictures ago, give up to 8 boxes. Boxes that
    overlap become one.
 2. **Strip:** the processor writes the glow of a box into the strip, from a table of the rows, one of the columns and 256 colours.
-3. **Blending:** the DMA2D blends each picture with more than 2000 points in the box into the strip, if its colours are not multiplied with
-   alpha. It reads the picture from the external flash.
+3. **Blending:** the DMA2D blends each picture with more than 2000 points in the box into the strip, if its colours are not multiplied
+   with alpha. It reads the picture from the external flash.
 4. **Everything else:** the processor draws what the DMA2D cannot: light that is added, surfaces, rings and steam, which are scaled, and the
    parts with a depth, which are compared point by point. It also draws characters and small pictures, for which a transfer takes longer.
 5. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of

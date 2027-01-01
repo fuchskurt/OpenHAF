@@ -134,7 +134,8 @@ impl Flash {
             order(part, None)?;
         }
         // It needs 30 µs then, and answers nothing until it is ready.
-        let has_type = (0..TRIES).any(|_| receive_word(ASK_TYPE).is_some_and(|word| word.starts_with(&TYPE)));
+        let mut answers = (0..TRIES).map_while(|_| receive_word(ASK_TYPE));
+        let has_type = answers.any(|word| word.starts_with(&TYPE));
         if !has_type {
             return None;
         }

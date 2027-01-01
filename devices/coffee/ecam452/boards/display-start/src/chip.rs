@@ -97,11 +97,12 @@ fn main() -> ! {
     let program = unsafe { words(PLACE, LENGTH) };
     let mut checker = Checker::new();
     let trial = Trial::begin(mark::read());
-    let has_surface = trial.program() != Program::Plain && copy(room, program, &mut checker).is_some();
+    // A copy that hangs ends by the watchdog, and the next start is simpler.
+    mark::write(trial);
+    let is_plain = trial.program() == Program::Plain;
+    let has_surface = !is_plain && copy(room, program, &mut checker).is_some();
     release();
-    if has_surface || trial.program() == Program::Plain {
-        mark::write(trial);
-    } else {
+    if !has_surface && !is_plain {
         // Without a whole surface the next start looks for one again.
         mark::erase();
     }

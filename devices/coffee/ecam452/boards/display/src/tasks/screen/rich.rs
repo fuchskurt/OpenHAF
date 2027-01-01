@@ -25,6 +25,9 @@ const ALL: Window = Window { from: [0; 2], size: [WIDTH, HEIGHT] };
 /// then comes with the second picture of the display.
 const HOLD: Duration = Duration::from_millis(25);
 
+/// Time after which the display gets slower.
+const SETTLING: Duration = Duration::from_secs(1);
+
 /// Time until the next look at a page that has not changed.
 const STILL: Duration = Duration::from_millis(10);
 
@@ -47,11 +50,26 @@ pub struct Stage {
     rate:      Rate,
     /// Time of the last picture.
     shown:     Instant,
+    /// Last time at which the display had the rate that was wanted.
+    wanted:    Instant,
 }
 
 impl Stage {
     /// Least time between two pages. The display itself sets the pace.
     pub const PAUSE: Duration = Duration::from_millis(1);
+
+    /// Give the display the `wanted` rate. It gets slower only after a moment,
+    /// as the setting comes back from the power board after the touch.
+    fn follow_rate(&mut self, wanted: Rate) {
+        if wanted == self.rate {
+            self.wanted = Instant::now();
+        } else if wanted == Rate::Fast || self.wanted.elapsed() >= SETTLING {
+            self.rate = wanted;
+            self.panel.change(wanted);
+        } else {
+            // The setting can still come.
+        }
+    }
 
     /// Take the `time` of a picture. Only a film has a pace.
     fn judge(&mut self, is_moving: bool, time: Duration, wires: &Wires) {
@@ -89,11 +107,7 @@ impl Stage {
             let client = wires.client.borrow();
             (screen.is_moving(now(), &client), screen.is_quick(&client))
         };
-        let wanted = if is_quick { Rate::Fast } else { Rate::Slow };
-        if wanted != self.rate {
-            self.rate = wanted;
-            self.panel.change(wanted);
-        }
+        self.follow_rate(if is_quick { Rate::Fast } else { Rate::Slow });
         if boxes.iter().next().is_none() {
             drop(lock);
             Timer::after(STILL).await;
@@ -136,6 +150,7 @@ impl Stage {
             panel,
             rate: Rate::Slow,
             shown: Instant::now(),
+            wanted: Instant::now(),
         }
     }
 }
