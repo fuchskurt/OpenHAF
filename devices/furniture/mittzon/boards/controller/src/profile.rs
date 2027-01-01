@@ -3,7 +3,7 @@
 //!
 //! Lengths are in micrometres, speeds in micrometres per second, currents in
 //! milliamperes and voltages in microvolts at the chip or in millivolts of the
-//! supply. A test compares them with the numbers of the original firmware.
+//! supply. A test compares them with the readings of the converter.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -234,7 +234,7 @@ mod tests {
     use deskshift_model::units::{Duty, Gauge, Level, Speed, Steps, Temperature};
 
     #[test]
-    fn the_limits_are_those_of_the_original_firmware() {
+    fn the_limits_have_their_readings() {
         let byte = Level::from_byte;
         let guard = PROFILE.guard;
         assert_eq!((guard.current, guard.combined), (byte(215), Level::new(6_192)), "guard");
@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn ways_speeds_and_duties_are_those_of_the_original_firmware() {
+    fn ways_speeds_and_duties_have_their_steps() {
         let guard = PROFILE.guard;
         assert_eq!((PROFILE.back_off, PROFILE.scale.steps), (936, 156_i32), "way back");
         assert_eq!((guard.blind, guard.fast, guard.still), (54, 91, 1), "frames and steps in 100 ms");

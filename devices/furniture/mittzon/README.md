@@ -14,6 +14,9 @@ Firmware for the controller of the IKEA MITTZON, a standing desk with two motors
 > A desk crushes what is between it and a fixed object. The protections are no replacement for a person who watches the desk move.
 > Read [Flashing](docs/flashing.md) and its first tests before the motors are connected.
 
+This project is not affiliated with IKEA or Jiecang, whose names and trademarks only tell which desk is meant. It comes without any
+warranty, and can end that of the maker.
+
 ## Hardware
 
 Jiecang `JCB36NE2A4-230`, and no other type: STM32G070CB with the [pins](docs/hardware.md) of the original firmware. The handset is not supported: only the remote control moves the

@@ -14,8 +14,8 @@ protections.
 - **Loader:** it drives both enable lines low before anything else, never starts the bootloader in the ROM of the chip, never writes its own pages, and starts a
   firmware only with a right checksum. It stays below 4 KiB, without interrupts, and waits for one byte after the other. `docs/update.md` has its messages.
 - **Values:** pins, limits and values of the desk come from its original firmware, its type label, its datasheets or a measurement, never from estimates. They
-  are in `boards/controller/src/profile.rs`, in physical units: mA, mV, µm, percent and °C. A test compares them with the raw numbers of the
-  original firmware. The shared crates have none of their own.
+  are in `boards/controller/src/profile.rs`, in physical units: mA, mV, µm, percent and °C. A test compares them with the
+  readings of the converter. The shared crates have none of their own.
 - **Original firmware:** it is a source of facts, not of code. [docs/differences.md](docs/differences.md) lists its faults, which must not return, and
   everything that is different. Add each new difference.
 - **Protocol:** a change of a message changes `docs/protocol.md`, the component for ESPHome, which is not in this repository, and, unless old remote controls still work, `VERSION`.
