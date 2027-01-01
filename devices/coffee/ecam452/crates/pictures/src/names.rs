@@ -304,7 +304,7 @@ pub const FONTS: [&str; 10] = [
 ];
 
 /// Keys and controls of metal.
-pub const KEYS: [&str; 14] = [
+pub const KEYS: [&str; 15] = [
     "stop",
     "start",
     "done",
@@ -319,10 +319,11 @@ pub const KEYS: [&str; 14] = [
     "tile",
     "tile-active",
     "ring",
+    "ring-order",
 ];
 
-/// Small symbols as masks. From `light` on they are those of the tiles.
-pub const SIGNS: [&str; 28] = [
+/// Small symbols as masks. From `light` to `other` they are those of the tiles.
+pub const SIGNS: [&str; 32] = [
     "back",
     "menu",
     "overview",
@@ -351,6 +352,10 @@ pub const SIGNS: [&str; 28] = [
     "person",
     "motion",
     "other",
+    "check",
+    "pencil",
+    "shift",
+    "erase",
 ];
 
 /// Discs of metal with a line of light.
