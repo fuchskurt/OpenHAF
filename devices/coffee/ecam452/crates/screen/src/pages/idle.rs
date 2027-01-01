@@ -17,6 +17,12 @@ const LIGHT: [u32; 2] = [6_000, 1_300];
 const STEP: u16 = 14;
 /// Brightness of its steps around the middle.
 const STEPS: [u8; 7] = [226, 234, 245, 255, 245, 234, 226];
+/// Size of the picture of a drop.
+const DEW: [u16; 2] = [17, 56];
+/// Row of it with the middle of the drop.
+const BELOW: i32 = 46;
+/// Height of a drop above its middle.
+const HEAD: i32 = 8;
 /// Beads of water at a cold glass.
 const BEADS: i32 = 13;
 /// Time in ms in which the movement begins and ends.
@@ -45,7 +51,7 @@ struct Drop {
     across: u8,
     /// Time in ms until it comes first.
     begin:  u32,
-    /// Distance from the upper edge of the drink.
+    /// Place below the highest one, 160 for the lowest one.
     high:   u8,
     /// Time in ms of its way, with that in which it grows and hangs.
     period: u32,
@@ -59,23 +65,28 @@ struct Glass {
     lowest: u8,
     /// Right edge in the picture.
     right:  u8,
-    /// Upper edge of the drink in the picture.
+    /// Highest place of a drop in the picture, below the front of the surface.
     top:    u8,
 }
 
 /// Get the glass of a cold `drink`.
 const fn glass(drink: Drink) -> Option<Glass> {
     let (top, left, right) = match drink.number() {
-        19 | 21 | 25 | 31 | 32 => (34, 50, 150),
-        20 | 26 => (102, 46, 154),
-        22 => (64, 47, 153),
-        23 => (64, 34, 140),
-        24 => (26, 54, 147),
-        27 => (50, 54, 145),
-        28 => (64, 50, 149),
-        29 => return Some(Glass { left: 60, lowest: 142, right: 140, top: 66 }),
-        30 => (104, 48, 124),
-        40.. => (62, 55, 145),
+        19 => (92, 50, 150),
+        20 => (142, 46, 154),
+        21 => (78, 50, 150),
+        22 => (96, 47, 153),
+        23 => (118, 34, 140),
+        24 => (66, 54, 147),
+        25 => (86, 50, 150),
+        26 => (158, 46, 154),
+        27 => (96, 54, 145),
+        28 => (130, 50, 149),
+        29 => return Some(Glass { left: 60, lowest: 144, right: 140, top: 112 }),
+        30 => (136, 48, 124),
+        31 => (84, 50, 150),
+        32 => (76, 50, 150),
+        40.. => (112, 55, 145),
         _ => return None,
     };
     Some(Glass { left, lowest: LOWEST, right, top })
@@ -129,7 +140,9 @@ pub fn draw(drink: Drink, time: u32, scene: &mut Scene) {
         steam([middle, top].map(i32::from), time, share, scene);
     }
     if let Some(own) = cold {
-        for number in 0_i32..BEADS {
+        // A small wall has less of them.
+        let count = i32::from(own.lowest.saturating_sub(own.top)).wrapping_div(9).min(BEADS);
+        for number in 0_i32..count {
             bead(number, &own, alpha, scene);
         }
         for drop in &DROPS {
@@ -202,8 +215,9 @@ fn run(drop: &Drop, glass: &Glass, time: u32, strength: u8, scene: &mut Scene) {
     let first = soft(moved.min(380).saturating_mul(1_000).wrapping_div(380)).saturating_mul(38).wrapping_div(100);
     let rest = moved.saturating_sub(520).saturating_mul(1_000).wrapping_div(480);
     let fallen = first.saturating_add(soft(rest).saturating_mul(62).wrapping_div(100)).saturating_cast::<i32>();
-    let top = i32::from(glass.top).saturating_add(drop.high.into());
-    let y = top.saturating_add(i32::from(glass.lowest).saturating_sub(top).saturating_mul(fallen).wrapping_div(1_000));
+    let [upper, lowest] = [glass.top, glass.lowest].map(i32::from);
+    let top = upper.saturating_add(lowest.saturating_sub(upper).saturating_mul(drop.high.into()).wrapping_div(160));
+    let y = top.saturating_add(lowest.saturating_sub(top).saturating_mul(fallen).wrapping_div(1_000));
     let [left, right] = [glass.left, glass.right].map(i32::from);
     let wide = right.saturating_sub(left);
     let begin = left.saturating_add(wide.saturating_mul(drop.across.into()).wrapping_div(255));
@@ -220,10 +234,23 @@ fn run(drop: &Drop, glass: &Glass, time: u32, strength: u8, scene: &mut Scene) {
     } else {
         2
     };
-    // The drop is below the middle of its picture, as its trail is above it.
-    let place = [LEFT.saturating_add(x), TOP.saturating_add(y).saturating_sub(18)];
+    // Its trail is above it, and begins where the drop has hung.
     let part = const { Part::named(Family::Film, "dew") };
-    scene.sprite(part, frame, Paint::Own(u8::MAX), alpha, place);
+    let Some(own_part) = part.filter(|&own_part| scene.has_part(Some(own_part))) else { return };
+    let hidden = top.saturating_sub(y).saturating_add(BELOW).saturating_sub(HEAD).clamp(0_i32, BELOW).saturating_cast();
+    let [width, height] = DEW;
+    let place = [
+        LEFT.saturating_add(x).saturating_sub(i32::from(width).wrapping_shr(1)),
+        TOP.saturating_add(y).saturating_sub(BELOW).saturating_add(i32::from(hidden)),
+    ];
+    scene.picture(Layer {
+        alpha,
+        frame,
+        paint: Paint::Own(u8::MAX),
+        part: own_part,
+        place: place.map(i32::saturating_cast),
+        window: Some(Window { from: [0, hidden], size: [width, height.saturating_sub(hidden)] }),
+    });
 }
 
 /// Get a way of 1000 that begins and ends slowly.

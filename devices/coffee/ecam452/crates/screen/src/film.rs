@@ -28,6 +28,8 @@ macro_rules! part {
 /// Heat in 0.1 °C for which the boiler needs 5 s. A shorter heat-up has no
 /// film.
 const MISSING: u16 = 160;
+/// Temperature in 0.1 °C of a boiler without any heat.
+const ROOM: u32 = 200;
 /// Time in ms until the front of a stream lands.
 const LANDING: u32 = 360;
 
@@ -42,6 +44,18 @@ const AHEAD: u32 = 1_500;
 
 /// Parts of an amount.
 const FINE: u32 = 1_000;
+
+/// Water of a rinse that fills the bowl, in parts.
+const FILLED: u32 = FINE.strict_mul(BASIN);
+
+/// Time in ms in which a level catches up with what has landed.
+const SERVO: u32 = 700;
+
+/// The same at the end of a stream.
+const SETTLE: u32 = 160;
+
+/// Parts of a speed.
+const SWIFT: u32 = 64;
 
 /// Full share of a level.
 const FULL: u32 = 1_024;
@@ -372,19 +386,32 @@ struct Flow {
     at:    Millis,
     /// Last amount in 1/1000 of its unit.
     heard: u32,
-    /// Speed in 1/1000 of the unit for each ms.
+    /// Last time at which the level has moved.
+    last:  Millis,
+    /// Speed in 1/64000 of the unit for each ms.
     rate:  u32,
     /// Amount that has landed, also in 1/1000.
     shown: u32,
     /// Begin of the stream.
     since: Option<Millis>,
+    /// Last increase of the amount, also in 1/1000.
+    step:  u32,
     /// End of the stream.
     until: Option<Millis>,
 }
 
 impl Flow {
     /// Nothing has flowed.
-    const NONE: Self = Self { at: Millis::START, heard: 0, rate: 0, shown: 0, since: None, until: None };
+    const NONE: Self = Self {
+        at:    Millis::START,
+        heard: 0,
+        last:  Millis::START,
+        rate:  0,
+        shown: 0,
+        since: None,
+        step:  0,
+        until: None,
+    };
 
     /// Get how strongly it hits the surface, 255 for a stream.
     fn impact(&self, now: Millis) -> u8 {
@@ -394,6 +421,21 @@ impl Flow {
             .until
             .map_or(255, |until| 650_u32.saturating_sub(now.since(until)).saturating_mul(255).wrapping_div(500));
         rise.min(fall).min(255).saturating_cast()
+    }
+
+    /// Get the level after a `time` in ms in which it goes on by `usual`. It
+    /// catches up with what has `landed` or waits for it, and never jumps.
+    fn moved(&self, landed: u32, usual: u32, time: u32) -> u32 {
+        let missing = landed.saturating_sub(self.shown);
+        if self.until.is_some() {
+            // nonzero: a constant.
+            let part = missing.saturating_mul(time).wrapping_div(SETTLE).max(time.min(missing));
+            return self.shown.saturating_add(part);
+        }
+        // nonzero: constants.
+        let more = missing.saturating_mul(time).wrapping_div(SERVO);
+        let over = self.shown.saturating_sub(landed).saturating_mul(time).wrapping_div(SERVO);
+        self.shown.saturating_add(usual).saturating_add(more).saturating_sub(over).max(self.shown)
     }
 
     /// Take the `amount` that has left the outlet.
@@ -413,17 +455,25 @@ impl Flow {
             // Nothing has changed.
         }
         if whole != self.heard {
-            let rate = whole.saturating_sub(self.heard).checked_div(now.since(self.at)).unwrap_or_default();
-            self.rate = if self.rate == 0 { rate } else { self.rate.saturating_add(rate).wrapping_shr(1) };
+            self.step = whole.saturating_sub(self.heard);
+            let time = now.since(self.at);
+            let rate = self.step.saturating_mul(SWIFT).checked_div(time).unwrap_or_default();
+            // Whole units come at uneven times.
+            let mean = self.rate.saturating_mul(3).saturating_add(rate).wrapping_shr(2);
+            self.rate = if self.rate == 0 { rate } else { mean };
             self.heard = whole;
             self.at = now;
         }
-        let ahead = if is_on { self.rate.saturating_mul(now.since(self.at).min(AHEAD)) } else { 0 };
+        let way = |time: u32| self.rate.saturating_mul(time).wrapping_div(SWIFT);
+        // There is never more than the next news will tell.
+        let ahead = if is_on { way(now.since(self.at).min(AHEAD)).min(self.step) } else { 0 };
         let late = self
             .until
             .map_or(LANDING, |until| LANDING.saturating_mul(TAIL.saturating_sub(now.since(until))).wrapping_div(TAIL));
-        let landed = self.heard.saturating_add(ahead).saturating_sub(self.rate.saturating_mul(late));
-        self.shown = self.shown.max(landed);
+        let landed = self.heard.saturating_add(ahead).saturating_sub(way(late));
+        let time = now.since(self.last).min(SETTLE);
+        self.last = now;
+        self.shown = self.moved(landed, way(time), time);
     }
 }
 
@@ -438,29 +488,72 @@ enum Heating {
     None,
 }
 
+/// Share that follows what the machine tells without steps.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Glide {
+    /// Last time at which it has moved.
+    at:    Millis,
+    /// Share of 1000 in parts, `None` before the first one.
+    value: Option<i32>,
+}
+
+impl Glide {
+    /// Time in ms in which most of a step is over.
+    const LAG: u32 = 350;
+    /// Without a share.
+    const NONE: Self = Self { at: Millis::START, value: None };
+    /// Parts of a share.
+    const PARTS: u32 = 64;
+
+    /// Follow a share of 1000.
+    fn follow(&mut self, now: Millis, share: Option<u32>) {
+        let time = now.since(self.at).min(Self::LAG);
+        self.at = now;
+        self.value = share.map(|own| {
+            let aim = own.min(1_000).saturating_mul(Self::PARTS).saturating_cast::<i32>();
+            let value = self.value.unwrap_or(aim);
+            let step = aim.saturating_sub(value).saturating_mul(time.saturating_cast());
+            value.saturating_add(step.checked_div(Self::LAG.saturating_cast()).unwrap_or_default())
+        });
+    }
+
+    /// Get the share of `most`.
+    fn of(self, most: u32) -> u32 {
+        let own = self.value.unwrap_or_default().unsigned_abs();
+        // nonzero: constants.
+        own.saturating_mul(most).wrapping_div(Self::PARTS).wrapping_div(1_000)
+    }
+}
+
 /// What has flowed of the running program.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Film {
     /// Coffee in ml.
-    coffee:  Flow,
+    coffee:   Flow,
     /// Present heat-up.
-    heating: Heating,
+    heating:  Heating,
     /// Milk in 0.1 s.
-    milk:    Flow,
+    milk:     Flow,
+    /// Progress of a program for the care.
+    progress: Glide,
     /// Brew unit.
-    unit:    Unit,
+    unit:     Unit,
+    /// Share of the heat that the boiler needs.
+    warmth:   Glide,
     /// Water in ml, or the progress of a program for the care.
-    water:   Flow,
+    water:    Flow,
 }
 
 impl Film {
     /// Nothing has flowed.
     pub const NONE: Self = Self {
-        coffee:  Flow::NONE,
-        heating: Heating::None,
-        milk:    Flow::NONE,
-        unit:    Unit::NONE,
-        water:   Flow::NONE,
+        coffee:   Flow::NONE,
+        heating:  Heating::None,
+        milk:     Flow::NONE,
+        progress: Glide::NONE,
+        unit:     Unit::NONE,
+        warmth:   Glide::NONE,
+        water:    Flow::NONE,
     };
 
     /// Get coffee in ml, milk in 0.1 s and water in ml.
@@ -473,10 +566,29 @@ impl Film {
     /// Whether a drink or a rinse only waits for the last few degrees.
     pub fn is_nearly_warm(&self) -> bool { self.heating == Heating::Brief }
 
+    /// Get the share of 1000 of what flows now, or of the program, without the
+    /// steps of whole units. `None` if the machine tells another one.
+    pub fn share(&self, state: &State, [coffee, milk, water]: [u32; 3]) -> Option<u32> {
+        // A unit has 1000 parts.
+        let part = |flow: &Flow, most: u32| flow.shown.checked_div(most);
+        match (state.function, state.step) {
+            (Function::Drink, Step::Brew) => part(&self.coffee, coffee),
+            (Function::Drink, Step::Milk) => part(&self.milk, milk),
+            (Function::Drink, Step::Water) => part(&self.water, water),
+            (_, Step::Heat) | (Function::Drink, _) => None,
+            _ => self.progress.value.map(|_| self.progress.of(1_000)),
+        }
+    }
+
     /// Follow the machine.
     pub fn update(&mut self, now: Millis, state: &State) {
         let measures = &state.measures;
         self.unit.update(now, state);
+        let target = u32::from(measures.target).saturating_sub(ROOM);
+        let warmth = u32::from(measures.boiler).saturating_sub(ROOM).saturating_mul(1_000).checked_div(target);
+        self.warmth.follow(now, warmth.filter(|_| state.step == Step::Heat));
+        let is_care = state.function != Function::Drink && state.progress > 0;
+        self.progress.follow(now, is_care.then(|| u32::from(state.progress).saturating_mul(10)));
         self.heating = match self.heating {
             _ if !has_coil(state.function) || state.step != Step::Heat => Heating::None,
             Heating::None if measures.target == 0 => Heating::None,
@@ -492,7 +604,14 @@ impl Film {
             let is_rinsing = state.step == Step::Rinse;
             // The first amount of a rinse is not that of the last pump job.
             let water = if is_rinsing || !is_short(state.function) { self.water } else { Flow::NONE };
-            *self = Self { heating: self.heating, unit: self.unit, water, ..Self::NONE };
+            *self = Self {
+                heating: self.heating,
+                progress: self.progress,
+                unit: self.unit,
+                warmth: self.warmth,
+                water,
+                ..Self::NONE
+            };
             let amount = if is_short(state.function) { measures.pumped } else { state.progress.into() };
             self.water.update(now, if is_rinsing { amount } else { 0 }, is_rinsing);
         }
@@ -689,7 +808,7 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
         (Function::Drink | Function::Rinse | Function::SwitchOff, Step::Heat)
             if film.heating == Heating::Long
                 && (state.function != Function::Drink || is_empty(state))
-                && heat(state, now, scene) =>
+                && heat(film, now, scene) =>
         {
             true
         },
@@ -708,7 +827,7 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
         (_, Step::Rinse) => {
             let share = if is_short(state.function) {
                 // nonzero: constants.
-                film.water.shown.wrapping_div(FINE).min(BASIN).saturating_mul(FULL).wrapping_div(BASIN)
+                film.water.shown.min(FILLED).saturating_mul(FULL).wrapping_div(FILLED)
             } else {
                 u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100)
             };
@@ -716,10 +835,10 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
         },
         (Function::Descaling, Step::Descale | Step::Wait) => {
             // The solution is used up at half of the program.
-            scale(state.progress.saturating_mul(2), now, scene)
+            scale(film.progress.of(510).min(255).saturating_cast(), now, scene)
         },
         (Function::Rinse | Function::SwitchOn, Step::Finish) | (Function::SwitchOff, _) => film.unit.draw(now, scene),
-        (Function::SwitchOn, _) | (_, Step::Heat) => heat(state, now, scene),
+        (Function::SwitchOn, _) | (_, Step::Heat) => heat(film, now, scene),
         _ => false,
     }
 }
@@ -973,13 +1092,12 @@ fn is_empty(state: &State) -> bool {
 }
 
 /// Draw the heating coil, which glows with the measured temperature.
-fn heat(state: &State, now: Millis, scene: &mut Scene) -> bool {
+fn heat(film: &Film, now: Millis, scene: &mut Scene) -> bool {
     let parts = [part!("coil_cold"), part!("coil_warm"), part!("coil_hot")];
     if !parts.iter().all(|&part| scene.has_part(part)) {
         return false;
     }
-    let (own, target) = (u32::from(state.measures.boiler), u32::from(state.measures.target));
-    let share = own.saturating_sub(200).saturating_mul(510).checked_div(target.saturating_sub(200)).unwrap_or(0);
+    let share = film.warmth.of(510);
     // The glow swells and fades every 2.4 s.
     let swell = now.get().wrapping_rem(2_400).saturating_cast::<u32>().abs_diff(1_200).wrapping_div(25);
     let heat = share.min(510).saturating_mul(252_u32.saturating_sub(swell)).wrapping_div(252);
@@ -990,12 +1108,11 @@ fn heat(state: &State, now: Millis, scene: &mut Scene) -> bool {
     true
 }
 
-/// Draw the limescale that vanishes with the progress of the program.
-fn scale(progress: u8, now: Millis, scene: &mut Scene) -> bool {
+/// Draw the limescale that has vanished up to a `limit` of 255.
+fn scale(limit: u8, now: Millis, scene: &mut Scene) -> bool {
     if !scene.still(part!("coil_cold"), 0, Paint::Own(u8::MAX), u8::MAX) {
         return false;
     }
-    let limit = u16::from(progress.min(100)).saturating_mul(255).wrapping_div(100).saturating_cast();
     if let Some((part, order)) = part!("coil_lime").zip(part!("loesung")) {
         let veil = Some(Veil { limit, part: order, side: Side::Above });
         // All of it is below this edge.
@@ -1101,12 +1218,12 @@ mod tests {
         };
         // The last pump job was another one.
         film.update(Millis::new(1_000), &state(Step::Move, 76));
-        assert_eq!(film.water, Flow::NONE, "nothing flows");
-        for second in 0..8_u16 {
-            let now = Millis::new(u64::from(second).strict_mul(1_000).strict_add(2_000));
-            film.update(now, &state(Step::Rinse, second.strict_mul(3)));
+        assert_eq!((film.water.shown, film.water.since), (0, None), "nothing flows");
+        for picture in 0..150_u16 {
+            let (second, time) = (picture.strict_div(20), u64::from(picture).strict_mul(50));
+            film.update(Millis::new(time.strict_add(2_000)), &state(Step::Rinse, second.strict_mul(3)));
             let (_, _, water) = film.flowed();
-            assert!(water <= u32::from(second).strict_mul(3), "{water} ml after {second} s");
+            assert!(water <= u32::from(second).strict_mul(3).strict_add(3), "{water} ml after {second} s");
         }
         let (_, _, water) = film.flowed();
         assert!(water >= 18, "the bowl has {water} ml");
@@ -1116,6 +1233,31 @@ mod tests {
     fn another_drink_begins_anew() {
         let Some((_, mut own)) = flow().last() else { return };
         own.update(Millis::new(30_000), 0, false);
-        assert_eq!(own, Flow { at: own.at, ..Flow::NONE }, "nothing has flowed");
+        assert_eq!((own.shown, own.since), (0, None), "nothing has flowed");
+    }
+
+    #[test]
+    fn a_level_rises_without_steps() {
+        // A percent every 290 to 410 ms, told within 100 ms, drawn with 60
+        // pictures a second.
+        let mut own = Flow::NONE;
+        let (mut before, mut most, mut least) = (0, 0, u32::MAX);
+        for picture in 0..1_200_u32 {
+            let time = picture.strict_mul(1_000).strict_div(60);
+            let known = time.strict_div(100).strict_mul(100);
+            let percent = (0_u16..).zip((0..60_u32).scan(0_u32, |at, number| {
+                *at = at.strict_add(290).strict_add(number.strict_mul(53).strict_rem(120));
+                Some(*at)
+            }));
+            let told: u16 = percent.take_while(|&(_, at)| at <= known).count().saturating_cast();
+            own.update(Millis::new(u64::from(time).strict_add(5_000)), told, true);
+            let way = own.shown.strict_sub(before);
+            before = own.shown;
+            if (2_500..18_000).contains(&time) {
+                (most, least) = (most.max(way), least.min(way));
+            }
+        }
+        // The mean is 47 for a picture.
+        assert!(most < 95 && least > 15, "between {least} and {most} for each picture");
     }
 }

@@ -296,7 +296,7 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     if part.is_some() {
         scene.text(COLUMN.lines(196, 220), small, all.as_str());
     }
-    part
+    part.map(|own| look.share(state).map_or(own, |fine| fine.min(1_000)))
 }
 
 /// Draw that the power board does not answer.

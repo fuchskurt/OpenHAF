@@ -246,6 +246,15 @@ impl Look {
             Extra::Water => [coffee, 0, extra],
         }
     }
+
+    /// Get the share of 1000 for a bar without the steps of whole units.
+    #[cfg(feature = "surface")]
+    pub(crate) fn share(&self, state: &State) -> Option<u32> { self.film.share(state, Self::recipe(state)) }
+
+    /// The plain pages have whole units.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::unused_self, reason = "the surface has measured it")]
+    pub(crate) const fn share(&self, _state: &State) -> Option<u32> { None }
 }
 
 /// What the machine did at the last look.
