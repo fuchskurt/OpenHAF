@@ -153,6 +153,47 @@ const TANK: Reel = Reel {
     view:   WHOLE,
 };
 
+/// Insert the water tank.
+const TANK_IN: Reel = Reel {
+    pieces: &[
+        piece(parts!("m_machine"), REST),
+        piece(parts!("m_unit"), REST),
+        piece(parts!("m_flap"), REST),
+        piece(parts!("m_tankfull"), &[
+            (0, [0, -240, 0], 0, 0),
+            (500, [0, -240, 0], SEEN, 0),
+            (1_000, [0, -240, 0], SEEN, 0),
+            (2_200, [0; 3], SEEN, 0),
+        ]),
+    ],
+    rain:   None,
+    jets:   &[],
+    time:   4_600,
+    view:   WHOLE,
+};
+
+/// Take the full water tank out and insert it empty.
+const TANK_OUT: Reel = Reel {
+    pieces: &[
+        piece(parts!("m_machine"), REST),
+        piece(parts!("m_unit"), REST),
+        piece(parts!("m_flap"), REST),
+        piece(parts!("m_tankfull"), &[
+            (700, [0; 3], SEEN, 0),
+            (1_900, [0, -240, 0], SEEN, 0),
+            (2_600, [0, -240, 0], 0, 0),
+        ]),
+        piece(parts!("m_tank"), &[
+            (3_000, [0, -240, 0], 0, 0),
+            (3_700, [0, -240, 0], SEEN, 0),
+            (4_200, [0, -240, 0], SEEN, 0),
+            (5_400, [0; 3], SEEN, 0),
+        ]),
+    ],
+    time: 7_500,
+    ..TANK_IN
+};
+
 /// Fill descaler and water into the tank.
 const DESCALER: Reel = Reel {
     pieces: &[
@@ -512,6 +553,8 @@ pub fn draw(hand: Hand, time: u32, scene: &mut Scene) -> bool {
         Hand::Powder => &POWDER,
         Hand::SpoutIn => &SPOUT_IN,
         Hand::Tank => &TANK,
+        Hand::TankIn => &TANK_IN,
+        Hand::TankOut => &TANK_OUT,
     };
     let is_there = |piece: &Piece| piece.parts.into_iter().all(|part| part.is_some_and(|own| scene.has(own)));
     if !reel.pieces.iter().all(is_there) {
@@ -633,7 +676,7 @@ fn pour(jet: &Jet, at: u32, scene: &mut Scene) {
 
 /// Draw beans that fall into the hopper for a `whole` time.
 fn rain(at: u32, whole: u32, view: View, scene: &mut Scene) {
-    const FALL: u32 = 420;
+    const FALL: u32 = 390;
     let beans = [parts!("h_bean0"), parts!("h_bean1"), parts!("h_bean2")];
     for number in 0..9_u32 {
         let phase = at.saturating_add(number.saturating_mul(47));
@@ -647,7 +690,7 @@ fn rain(at: u32, whole: u32, view: View, scene: &mut Scene) {
             seed.saturating_mul(factor).wrapping_rem(1_000).saturating_mul(room).wrapping_div(1_000)
         };
         let x = spread(618, 32).saturating_add(20).saturating_cast::<i32>();
-        let y = spread(382, 100).saturating_cast::<i32>().saturating_sub(250);
+        let y = spread(382, 100).saturating_cast::<i32>().saturating_sub(195);
         let drop = time.saturating_mul(time).wrapping_div(1_000).saturating_mul(1_265).wrapping_div(1_000);
         let z = 180_i32.saturating_sub(drop.saturating_cast());
         let [right, down, _] = shift([x, y, z], view);

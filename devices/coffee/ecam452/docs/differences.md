@@ -164,7 +164,7 @@ values.
   firmware. The module can start a drink if remote control is on, and pass updates to the display board. The setting for WLAN only
   sets PC13 and the alarm of a missing module, and there is no reset of it alone. The port stays open, so that updates always work.
 - The display board has a [loader and a firmware](display-update.md) of its own. The
-  [firmware](display-firmware.md) has pages of its own in German, with symbols instead of pictures. In the standby it turns its light off
+  [firmware](display-firmware.md) has pages of its own in German and English, with its own pictures, which the radio module brings. In the standby it turns its light off
   after 30 s. Remote control is one of its settings.
 - Two executors: the guard and the loads run even if a program hangs.
 - Guard, permits and the age of each demand are separate from the programs. [safety.md](safety.md) has the limits.

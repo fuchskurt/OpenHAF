@@ -279,7 +279,7 @@ fn paint(scene: &Scene, album: Option<&Album<'_>>) -> Vec<u8> {
         }
         let points: Vec<u16> = strip.points().collect();
         let places = (left..left.saturating_add(STRIP)).rev().map(usize::from);
-        for (x, column) in places.zip(points.chunks(height)) {
+        for (x, column) in places.zip(points.chunks(height.max(1))) {
             if let Some(into) = columns.get_mut(x) {
                 *into = column.iter().flat_map(|&point| Colour::from_bits(point).parts()).collect();
             }
@@ -453,6 +453,7 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
         }
     }
     draw_films(&mut player, ready)?;
+    draw_hands(&mut player, ready)?;
     draw_alarms(&mut player, ready)?;
     draw_programs(&mut player, ready)?;
     draw_updates(&mut player, ready)?;
@@ -502,6 +503,46 @@ fn draw_films(player: &mut Player, ready: State) -> Done {
         player.show(&format!("film-{name}-5"), State { step: Step::More, ..state })?;
         player.show("", ready)?;
     }
+    Ok(())
+}
+
+/// Show the hand movements at several times.
+fn draw_hands(player: &mut Player, ready: State) -> Done {
+    let waiting = alarms(&[Alarm::Waiting]);
+    let open = Switches { has_tank: true, ..Switches::default() };
+    let making = State { drink: Drink::new(8), function: Function::Drink, step: Step::Wait, ..ready };
+    let care = State { function: Function::Descaling, step: Step::Wait, ..ready };
+    for (name, question, state) in [
+        ("tank", Question::FillTank, care),
+        ("tank-out", Question::EmptyTank, care),
+        ("tank-in", Question::Refit, State { switches: Switches::default(), ..making }),
+        ("beans", Question::Coffee, State { alarms: waiting, ..making }),
+        ("powder", Question::Coffee, making),
+        ("brew-unit", Question::Confirm, State { function: Function::Removal, ..care }),
+        ("milk-in", Question::Refit, making),
+        ("spout-in", Question::Refit, care),
+        ("grounds", Question::Refresh, State { switches: open, ..making }),
+        ("clean-milk", Question::Confirm, State { function: Function::Cleaning, ..care }),
+        ("cup", Question::PlaceCup, making),
+    ] {
+        player.show("", ready)?;
+        player.state = State { question: Some(question), ..state };
+        for (number, time) in (1_u8..).zip([1_500, 2_000, 2_000, 2_500, 2_500]) {
+            player.run(time);
+            player.save(&format!("hand-{name}-{number}"))?;
+        }
+    }
+    player.show("", ready)?;
+    for (name, x, y) in [("descaler", 400, 100), ("filter", 80, 240), ("circuit", 240, 240)] {
+        for touch in [Touch::Key(Key::Hot), Touch::Tap(450, 20), Touch::Tap(80, 100), Touch::Tap(x, y)] {
+            player.touch(touch);
+        }
+        for (number, time) in (1_u8..).zip([700, 2_000, 2_000, 2_500, 2_500]) {
+            player.run(time);
+            player.save(&format!("hand-{name}-{number}"))?;
+        }
+    }
+    player.touch(Touch::Key(Key::Hot));
     Ok(())
 }
 

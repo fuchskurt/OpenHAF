@@ -46,10 +46,10 @@ pub fn draw(now: Millis, client: &Client, scene: &mut Scene) {
             let side = line.without(width.saturating_add(18)).left(290);
             scene.text(side, Style::new(Type::Side).with(Colour::FAINT), date(own, scene).as_str());
         }
-        for (number, spot) in (0..).zip((0..COUNT).filter_map(Place::new)) {
+        for (number, spot) in (0_u16..).zip((0..COUNT).filter_map(Place::new)) {
             let Some(tile) = client.tile(spot) else { continue };
             // nonzero: a constant.
-            let row = Area::ALL.narrowed(14).lines(52, 290).row(number >> 1_u32, 3, GAP);
+            let row = Area::ALL.narrowed(14).lines(52, 290).row(number.wrapping_shr(1), 3, GAP);
             draw_tile(row.column(number & 1, 2, GAP), spot, tile, scene);
         }
     } else if let Some(own) = clock {

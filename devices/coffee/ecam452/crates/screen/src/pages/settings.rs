@@ -107,9 +107,9 @@ pub fn quick(look: &Look, now: Millis, scene: &mut Scene) {
 #[cfg(feature = "surface")]
 pub fn sounds(scene: &mut Scene) {
     title(Topic::Tones.name(), scene);
-    for (number, tone) in (0..).zip(Tone::ALL) {
+    for (number, tone) in (0_u16..).zip(Tone::ALL) {
         // nonzero: a constant.
-        let row = BODY.row(number >> 1_u32, 5, 0);
+        let row = BODY.row(number.wrapping_shr(1), 5, 0);
         let own = row.column(number & 1, 2, 16);
         let colour = scene.touch(own, Action::Play(tone), Colour::TEXT);
         scene.text(own, Style::new(Type::State).with(colour), tone.words().tell(scene.language()));

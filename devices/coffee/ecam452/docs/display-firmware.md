@@ -163,7 +163,7 @@ The cache is cleaned between 2 and 3, and the strip is invalidated between 3 and
 
 The level of a drink follows the bytes 33 to 38 of the [state](protocol.md#state), not the time: the share of coffee, milk and water
 that has flowed of the recipe gives the height from the table of the vessel. Between two states it goes on with the last speed, and never
-beyond the recipe. Stream and level begin and end together: the level starts when the front of the stream lands, and ends with its tail.
+beyond the recipe. The recipe is the one that was started at the display, else the medium one. Stream and level begin and end together: the level starts when the front of the stream lands, and ends with its tail.
 
 | Step or question                                 | Film                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -174,7 +174,9 @@ beyond the recipe. Stream and level begin and end together: the level starts whe
 | Step 8                                           | Water into a bowl                                                        |
 | Step 9                                           | Limescale that vanishes with the progress of the program                 |
 | Step 13, and the end                             | Full vessel, last drops, then the keys `Fertig` and plus                 |
-| Questions 2 and 3, 6 with the alarm water low, 9 without a tank | Water tank out, filled and in                             |
+| Question 2, 6 with the alarm water low           | Water tank out, filled and in                                            |
+| Question 3                                       | Full water tank out, and in without water                                |
+| 6 and 9 without a tank, alarm water circuit      | Water tank in                                                            |
 | Question 6 with the alarm grounds container full, 9 without one | Tray and grounds container                                |
 | Question 7, alarm 20 and others                  | Beans, and ground coffee                                                 |
 | Question 8 and the function 79                   | Brew unit                                                                |
@@ -183,11 +185,11 @@ beyond the recipe. Stream and level begin and end together: the level starts whe
 | Before the functions 6E, 6F, 71 and 74           | Clean the milk container, descaler, water filter, empty the circuit      |
 
 Coffee or milk comes first as in the [table of the drinks](protocol.md#drinks). The film of a pot fills the vessel in as many parts as there
-are brewings.
+are brewings. A drink whose vessel has no film shows its finished picture, which lights up from below with the same share.
 
 ## Fonts and symbols
 
-The firmware has the font DejaVu Sans with 20 and 27 points and the symbols of the lines, with 4 bits of coverage for each point, the format A4
+The program itself has the font DejaVu Sans with 20 and 27 points and the symbols of the lines, with 4 bits of coverage for each point, the format A4
 of the DMA2D. The build packs runs of empty and full points, and they are unpacked at the start. The surface has the font Inter in the sizes
 of `crates/pictures/src/names.rs`, digits only above 30 points. Both have ASCII, Ä Ö Ü ä ö ü ß é ° – … · × and −. Other characters of Home
 Assistant are shown as `?`.
@@ -214,6 +216,8 @@ the light off, so the display is dark during its own update.
 The buzzer is at the channel 1 of TIM2. Two tables in the RAM, moved by the DMA with the clock of a second timer, give the period and the
 width of the pulse each ms, so that a tone begins and ends softly without the processor. The volume is the largest width of the pulse:
 50 % of the period for normal, 8 % for soft. An alarm has the normal one also with soft tones. Without tones nothing sounds.
+
+`crates/screen/src/tone.rs` has the notes.
 
 | Event                               | Tones in Hz, each with its time in ms                 |
 | ----------------------------------- | ----------------------------------------------------- |
@@ -282,6 +286,12 @@ dimmed.
   the display stays dark for about a minute.
 - The pages of the running program and of its question come by themselves and hide all others. After a drink its page of drinks comes back.
   The drinks stay at the part where they were left.
+- **Moving a page:** the page follows the finger from 6 points on, goes on with its speed, and comes to rest at a drink, at a part, or anywhere in
+  a list. Behind its end it follows a third of the way and springs back. A touch of a page that moves only stops it. Drinks move to the side,
+  settings, information and notes up and down. A page that the user opens comes from the right in 0.2 s. The firmware without pictures goes on
+  by whole parts.
+- **Sliders:** a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
+  same two halves.
 - After 60 s without a touch a menu goes back to the drinks.
 - Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the key to keep it changes the
   EEPROM. The changes stay on the page until the power board has them.
@@ -291,8 +301,8 @@ dimmed.
 
 ## Words
 
-The line at the bottom of the drinks and of the standby shows each alarm for 3 s. A touch of it shows all of them with the second text. They
-are in `crates/screen/src/words.rs` in this order, the most important one first. The tables have the German words:
+The tables have the German words, and the code has the English ones beside them. The line at the bottom of the drinks and of the standby shows each alarm for 3 s. A touch of it shows all of them with the second text. They
+are in `crates/screen/src/words.rs` in this order, the most important one first:
 
 | Alarm                            | Line                      | What the user has to do                                  |
 | -------------------------------- | ------------------------- | -------------------------------------------------------- |

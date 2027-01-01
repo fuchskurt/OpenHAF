@@ -32,4 +32,8 @@ pub enum Hand {
     SpoutIn,
     /// Fill the water tank.
     Tank,
+    /// Insert the water tank.
+    TankIn,
+    /// Take the full water tank out and insert it empty.
+    TankOut,
 }

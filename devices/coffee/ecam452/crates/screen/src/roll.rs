@@ -153,7 +153,7 @@ impl Roll {
         } else {
             let (begin, end) = (nearest(grip.place), nearest(free));
             let moved = self.at.saturating_sub(grip.place);
-            let is_short = begin == end && grip.moves && moved.abs() >= TURN.saturating_mul(FINE);
+            let is_short = begin == end && grip.moves && moved.saturating_abs() >= TURN.saturating_mul(FINE);
             if is_short && moved.signum().saturating_mul(self.speed.signum()) >= 0_i32 {
                 begin.saturating_add(step.saturating_mul(moved.signum()))
             } else {
@@ -177,7 +177,7 @@ impl Roll {
         let whole = if reach.step == 0 { COAST } else { SNAP };
         let rest = i64::from(self.at.saturating_sub(self.goal)).saturating_mul(whole.into());
         let left: i32 = rest.checked_div(whole.saturating_add(time).into()).unwrap_or_default().saturating_cast();
-        self.at = if left.abs() < FINE { self.goal } else { self.goal.saturating_add(left) };
+        self.at = if left.saturating_abs() < FINE { self.goal } else { self.goal.saturating_add(left) };
     }
 }
 

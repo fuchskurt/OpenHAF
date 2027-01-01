@@ -20,7 +20,7 @@ Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Emb
 Power board of the ECAM452.67.G, De'Longhi spare part `AS00010614`, with an STM32G070CB. The [pins](docs/hardware.md) come from the original firmware.
 
 Its [display board](docs/display.md) with an STM32H7B0VB has a [loader](docs/display-update.md) and a [firmware](docs/display-firmware.md) with
-German pages for drinks, recipes, care and settings. Without this installation the display board keeps its original firmware.
+German and English pages for drinks, recipes, care and settings. Without this installation the display board keeps its original firmware.
 
 ## Building
 

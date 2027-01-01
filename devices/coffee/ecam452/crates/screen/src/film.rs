@@ -653,7 +653,8 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
 fn make(drink: Drink, film: &Film, shares: [u32; 3], warm: [u32; 2], now: Millis, scene: &mut Scene) -> bool {
     let [coffee, milk, water] = shares;
     let Some(Show { first, inside, second, vessel }) = show(drink) else { return false };
-    let Some(own) = Shaped::new(vessel, scene).filter(|_| scene.has_part(vessel.empty)) else { return false };
+    let is_there = scene.has_part(vessel.empty) && vessel.surfaces.iter().all(|&part| scene.has_part(part));
+    let Some(own) = Shaped::new(vessel, scene).filter(|_| is_there) else { return false };
     let (flow, share) = match drink.extra() {
         Extra::Milk => (&film.milk, milk),
         Extra::None | Extra::Water => (&film.water, water),
@@ -923,4 +924,53 @@ fn light_up(drink: Drink, [coffee, milk, water]: [u32; 3], scene: &mut Scene) ->
         });
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FINE, Flow};
+    use ecam_model::time::Millis;
+
+    /// Let 40 ml flow in 10 s, which the power board tells once a second, and
+    /// get what has landed every 100 ms.
+    fn flow() -> impl Iterator<Item = (u32, Flow)> {
+        let mut own = Flow::NONE;
+        (0..130_u32).map(move |step| {
+            let time = step.strict_mul(100);
+            let told = time.strict_div(1_000).min(10).strict_mul(4);
+            own.update(Millis::new(u64::from(time).strict_add(5_000)), told.saturating_cast(), time < 10_000);
+            (time, own)
+        })
+    }
+
+    #[test]
+    fn the_level_follows_what_has_landed() {
+        let mut last = 0;
+        for (time, own) in flow() {
+            assert!(own.shown >= last, "it never falls, at {time}");
+            assert!(own.shown <= FINE.strict_mul(40), "never more than the recipe, at {time}: {}", own.shown);
+            if (2_500..10_000).contains(&time) {
+                // 4 ml flow in a second, and land 0.36 s later.
+                let expected = time.strict_sub(360).strict_mul(4);
+                assert!(own.shown.abs_diff(expected) < 1_500, "at {time}: {} and not {expected}", own.shown);
+            }
+            last = own.shown;
+        }
+        assert_eq!(last, FINE.strict_mul(40), "all of it in the end");
+    }
+
+    #[test]
+    fn stream_and_impact_begin_and_end_together() {
+        for (time, own) in flow() {
+            let has_impact = own.impact(Millis::new(u64::from(time).strict_add(5_000))) > 0;
+            assert_eq!(has_impact, (400..10_650).contains(&time), "at {time}");
+        }
+    }
+
+    #[test]
+    fn another_drink_begins_anew() {
+        let Some((_, mut own)) = flow().last() else { return };
+        own.update(Millis::new(30_000), 0, false);
+        assert_eq!(own, Flow { at: own.at, ..Flow::NONE }, "nothing has flowed");
+    }
 }

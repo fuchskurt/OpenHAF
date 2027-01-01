@@ -150,8 +150,6 @@ impl Bench {
             bench.take(&Setting::Beans(place, Beans::default()));
         }
         bench.run(700);
-        #[cfg(feature = "surface")]
-        bench.tap(Action::View);
         bench.run(210);
         bench
     }
@@ -958,4 +956,17 @@ fn without_an_answer_60_pictures_go_away() {
     bench.run(1_000);
     assert!(!bench.screen.is_quick(&bench.client) && bench.heard.is_empty(), "back to the usual ones");
     assert_eq!(bench.screen.look.page, Page::Topic(Topic::Rate), "and to its page");
+}
+
+#[test]
+fn the_language_stays_without_a_link() {
+    let mut bench = Bench::new();
+    bench.speak(Language::English);
+    bench.run(20);
+    bench.now = bench.now.after(20_000);
+    bench.screen.update(bench.now, &mut bench.client);
+    bench.client = Client::new([1, 2, 3]);
+    bench.screen.update(bench.now, &mut bench.client);
+    bench.screen.draw(bench.now, &bench.client, &mut bench.scene);
+    assert_eq!(bench.scene.language(), Language::English, "also before the values have come again");
 }

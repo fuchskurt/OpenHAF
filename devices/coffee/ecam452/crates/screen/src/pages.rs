@@ -36,6 +36,8 @@ const GAP: u16 = 8;
 const BODY: Area = Area::ALL.narrowed(18).lines(52, 312);
 /// Keys at the bottom.
 const KEYS: Area = Area::ALL.narrowed(18).lines(250, 310);
+/// Key above another one, beside a film.
+const ABOVE: Area = Area { height: 60, width: KEY, x: 18, y: 186 };
 /// Words beside a picture.
 const COLUMN: Area = Area::ALL.without(18).left(200);
 /// Width of a key beside a picture.
@@ -51,7 +53,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     }
     let peer = client.peer();
     if let (true, Peer::Foreign(greeting)) = (client.is_linked(now), peer) {
-        machine::foreign(greeting, scene);
+        machine::foreign(greeting, client.version(), scene);
         return;
     }
     let Some(state) = client.state().filter(|_| client.is_linked(now)) else {
@@ -126,8 +128,12 @@ fn title(words: Words, scene: &mut Scene) { head(words.tell(scene.language()), s
 /// Draw a message in front of a page.
 fn notice(text: &str, scene: &mut Scene) {
     let area = Area::new([24, 112], [432, 96]);
-    scene.panel(area, Colour::AMBER);
-    scene.panel(area.narrowed(2).lines(2, 94), Colour::TILE);
+    #[cfg(feature = "surface")]
+    scene.metal(area, Metal::TileOn, false);
+    #[cfg(not(feature = "surface"))]
+    for (own, colour) in [(area, Colour::AMBER), (area.narrowed(2).lines(2, 94), Colour::TILE)] {
+        scene.panel(own, colour);
+    }
     scene.sign(area.left(64), Sign::Warning, Colour::AMBER);
     scene.paragraph(area.without(64).left(352).lines(6, 90), Style::new(Type::State), Flow::Middle, text);
 }

@@ -1,7 +1,7 @@
 //! Programs for the care, and the alarms.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use super::{KEYS, head, key, list, machine, menu, place, title};
+use super::{ABOVE, KEYS, head, key, list, machine, menu, place, title};
 use crate::{
     action::{Action, Page},
     client::Client,
@@ -94,7 +94,9 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
         60
     };
     let text = if is_ready { words::before(function) } else { words::TURN_ON };
-    let area = machine::column(has_film).lines(top, 240);
+    let has_filter = client.store().switches().is_some_and(|own| own.has_filter);
+    let is_stacked = has_film && function == Function::Filter && has_filter;
+    let area = machine::column(has_film).lines(top, if is_stacked { ABOVE.y } else { 240 });
     scene.paragraph(area, Style::new(Type::State).with(Colour::AMBER), Flow::Top, text.tell(scene.language()));
     if !is_ready {
         return;
@@ -105,9 +107,14 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
         (Metal::Main, Words("Start", "Start"))
     };
     key(KEYS.left(if function == Function::Restore { 226 } else { 162 }), metal, start, Action::Run(function), scene);
-    let has_filter = client.store().switches().is_some_and(|own| own.has_filter);
     if function == Function::Filter && has_filter {
-        key(KEYS.right(208), Metal::Side, Words("Filter entfernt", "Filter removed"), Action::Unfit, scene);
+        key(
+            if is_stacked { ABOVE } else { KEYS.right(208) },
+            Metal::Side,
+            Words("Filter entfernt", "Filter removed"),
+            Action::Unfit,
+            scene,
+        );
     }
 }
 

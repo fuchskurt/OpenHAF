@@ -35,7 +35,11 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Long coffee, rinse  | The pump works half of the time                       | 80 % of the time, 120 ml flow 14 to 24 s sooner                |
 | Steam after coffee  | Begins with a boiler that is too cool                 | As hot as without a coffee before                              |
 | **Operation**       |                                                       |                                                                |
-| Display in standby  | —                                                     | Light off after 30 s, the first touch only turns it on         |
+| Display             | Pictures of the maker                                 | Films of each drink with the measured level                    |
+| Drink keys          | Each key has its drinks                               | The same, and a second press shows all 50                      |
+| Beans               | —                                                     | Four beans with roast, test espresso and advice for the dial   |
+| Help with the care  | —                                                     | A film of each hand movement                                   |
+| Display in standby  | —                                                     | Time and up to six tiles of Home Assistant, dark after 30 s to 30 min |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
 | Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |
@@ -64,14 +68,15 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - Switching off ends a descaling, like the power key. The next start goes on with it.
 - WLAN that is off in the settings is only told to the ESP32. Updates work all the same.
 - Remote control is a setting of the display.
-- The display has only German texts.
+- The display has German and English texts.
+- The pictures come over the network. Until they are there the display has plain pages with all functions.
 - The mains need 200 V to 265 V for the boiler.
 
 ## Missing
 
 - **The original firmware of the display does not work any more.** The display board needs a new firmware, too.
   Without it the screen shows nothing of the machine, and no drink starts, not even by the radio module.
-- The recipes, profiles and pictures of the original display are gone with its firmware. The new one has symbols instead.
+- The recipes, profiles and pictures of the original display are gone with its firmware. The new one has its own.
 - The radio module of the maker, its app and its cloud do not work.
 - The machine does not learn the amount of a drink while it flows. The recipe has the amounts.
 - There is no menu of the service and no test of single loads.

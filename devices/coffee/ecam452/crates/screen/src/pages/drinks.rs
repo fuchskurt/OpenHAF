@@ -137,7 +137,7 @@ fn tile(area: Area, drink: Drink, fits: bool, is_star: bool, scene: &mut Scene) 
             place: [own.x, area.y].map(u16::saturating_cast),
             window: None,
         });
-        let name = area.lines(103, 125).narrowed(if is_star { 20 } else { 0 });
+        let name = area.lines(103, 125).narrowed(if is_star { 10 } else { 0 });
         let length = scene.text(name, style.with(ink), text);
         // nonzero: a constant.
         let middle = name.x.saturating_add(name.width.saturating_sub(length).wrapping_div(2));
@@ -154,6 +154,9 @@ fn tile(area: Area, drink: Drink, fits: bool, is_star: bool, scene: &mut Scene) 
 #[cfg(feature = "surface")]
 fn view(look: &Look, scene: &mut Scene) {
     let area = Area { height: 52, width: 56, x: 364, y: 0 };
+    if scene.album().is_none() {
+        return;
+    }
     let usual = scene.touch(area, Action::View, Colour::FAINT);
     let part = if look.is_single {
         const { Part::named(Family::Sign, "overview") }
@@ -189,7 +192,7 @@ fn single(look: &Look, count: u16, client: &Client, state: &State, scene: &mut S
     for is_near in [false, true] {
         for (number, drink) in shown() {
             let distance = number.saturating_mul(way).saturating_sub(look.at);
-            if (distance.abs() < way.wrapping_shr(1)) == is_near {
+            if (distance.saturating_abs() < way.wrapping_shr(1)) == is_near {
                 vessel(drink, distance, drink.fits(state.accessory), scene);
             }
         }
@@ -203,7 +206,7 @@ fn single(look: &Look, count: u16, client: &Client, state: &State, scene: &mut S
         scene.touch(Area { x, ..area }, Action::Go(Page::Recipe(own)), Colour::TEXT);
     }
     // The words belong to the drink that is nearly in the middle.
-    if distance.abs() > 50_i32 {
+    if distance.saturating_abs() > 50_i32 {
         return;
     }
     let language = scene.language();

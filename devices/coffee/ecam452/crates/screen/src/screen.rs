@@ -30,7 +30,7 @@ use ecam_messages::{
     name::Name,
     recipe::{COFFEE, Key as Recipe, MILK, Order, STEP, Shift, Size, Strength, Tea, WATER},
     request::{Act, Brew, Request, Stock},
-    setting::{Beans, Choices, Favourites, Level, Place, Roast, Setting, Switches, User},
+    setting::{Beans, Choices, Favourites, Language, Level, Place, Roast, Setting, Switches, User},
     state::{Function, State, Step},
 };
 use ecam_model::{
@@ -255,6 +255,8 @@ pub struct Screen {
     fresh:    Millis,
     /// Whether the first drinks after the start or a standby were chosen.
     is_begun: bool,
+    /// Last known language, also without a link.
+    language: Language,
     /// Last touch.
     last:     Option<Tap>,
     /// Light.
@@ -478,7 +480,7 @@ impl Screen {
             album: self.album,
             #[cfg(feature = "surface")]
             glow: pages::glow(&self.look, client),
-            language: choices(client).comfort.language,
+            language: self.language,
             pressed: self.finger.and_then(|finger| finger.action),
             #[cfg(feature = "surface")]
             share,
@@ -737,7 +739,7 @@ impl Screen {
             is_edited: false,
             caps: Caps::Large,
             #[cfg(feature = "surface")]
-            is_single: true,
+            is_single: false,
             linked: now,
             name: Line::new(),
             order: None,
@@ -758,6 +760,7 @@ impl Screen {
             finger: None,
             fresh: now,
             is_begun: false,
+            language: Language::German,
             last: None,
             light: Light::new(now),
             look,
@@ -772,7 +775,13 @@ impl Screen {
     /// Use the parts of the flash, or none while they are changed.
     #[cfg(feature = "surface")]
     #[inline]
-    pub const fn open(&mut self, album: Option<&'static Album<'static>>) { self.album = album; }
+    pub const fn open(&mut self, album: Option<&'static Album<'static>>) {
+        if album.is_some() != self.album.is_some() {
+            self.look.is_single = album.is_some();
+            self.deck = 0_i32;
+        }
+        self.album = album;
+    }
 
     /// Choose something for a setting. 60 pictures for a second come for a
     /// while, until the user has seen them.
@@ -981,6 +990,9 @@ impl Screen {
     #[inline]
     pub fn update(&mut self, now: Millis, client: &mut Client) {
         self.light.follow(now, client);
+        if let Some(own) = client.store().choices() {
+            self.language = own.comfort.language;
+        }
         if client.is_linked(now) {
             self.look.linked = now;
         }

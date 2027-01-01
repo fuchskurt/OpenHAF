@@ -1,7 +1,7 @@
 //! Pages of the machine, which come by themselves.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use super::{COLUMN, KEY, KEYS, key, round};
+use super::{ABOVE, COLUMN, KEY, KEYS, key, round};
 use crate::{
     action::Action,
     font::Type,
@@ -62,10 +62,10 @@ pub fn deaf(scene: &mut Scene) {
 }
 
 /// Draw that the power board has another version of the messages.
-pub fn foreign(greeting: Greeting, scene: &mut Scene) {
+pub fn foreign(greeting: Greeting, version: [u8; 3], scene: &mut Scene) {
     message(Words("Firmware aktualisieren", "Update the firmware"), scene);
     let name = Words("   Leistungsplatine ", "   Power board ").tell(scene.language());
-    let own = Line::new().text("Display ").text(env!("CARGO_PKG_VERSION"));
+    let own = Line::new().text("Display ").version(version);
     let versions = own.text(name).version(greeting.firmware);
     let style = Style::new(Type::Side).at(Align::Middle).with(Colour::FAINT);
     scene.text(Area::ALL.narrowed(18).lines(240, 270), style, versions.as_str());
@@ -92,7 +92,7 @@ fn message(text: Words, scene: &mut Scene) {
 /// Get the hand movement for what the program asks.
 fn asked(question: Question, text: Words, state: &State) -> Option<Hand> {
     Some(match question {
-        _ if state.alarms.contains(Alarm::WaterCircuit) => Hand::Tank,
+        _ if state.alarms.contains(Alarm::WaterCircuit) => Hand::TankIn,
         Question::BrewUnit => Hand::BrewUnit,
         Question::Coffee if state.alarms.contains(Alarm::Waiting) => Hand::Beans,
         Question::Coffee => Hand::Powder,
@@ -114,10 +114,11 @@ fn asked(question: Question, text: Words, state: &State) -> Option<Hand> {
             | Function::SwitchOn => return None,
         },
         Question::Done => return None,
-        Question::EmptyTank | Question::FillTank => Hand::Tank,
+        Question::EmptyTank => Hand::TankOut,
+        Question::FillTank => Hand::Tank,
         Question::PlaceCup => Hand::Cup,
         Question::TakeCup => Hand::CupAway,
-        Question::Refit | Question::Refresh if !state.switches.has_tank => Hand::Tank,
+        Question::Refit | Question::Refresh if !state.switches.has_tank => Hand::TankIn,
         Question::Refit | Question::Refresh if !state.switches.has_container => Hand::Grounds,
         Question::Refit if text == words::SPOUT => Hand::SpoutIn,
         Question::Refit => Hand::MilkIn,
@@ -133,13 +134,21 @@ pub fn question(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let has_film = hands(asked(own, text, state), look, now, scene);
     let area = column(has_film);
     let below = title(state, area, scene);
-    let rest = area.lines(below, 240);
+    let leave_key = leave(state).filter(|_| own != Question::Done);
+    let is_stacked = has_film && answer.is_some() && leave_key.is_some();
+    let rest = area.lines(below, if is_stacked { ABOVE.y } else { 240 });
     scene.paragraph(rest, Style::new(Type::State).with(Colour::AMBER), Flow::Top, text.tell(scene.language()));
     if let Some(name) = answer {
         key(KEYS.left(KEY), Metal::Main, name, Action::Act(Act::Confirm), scene);
     }
-    if let Some((metal, words, action)) = leave(state).filter(|_| own != Question::Done) {
-        let place = if answer.is_some() { KEYS.right(KEY) } else { KEYS.left(KEY) };
+    if let Some((metal, words, action)) = leave_key {
+        let place = if is_stacked {
+            ABOVE
+        } else if answer.is_some() {
+            KEYS.right(KEY)
+        } else {
+            KEYS.left(KEY)
+        };
         key(place, metal, words, action, scene);
     }
 }

@@ -899,9 +899,9 @@ mod tests {
         let mut scene = Box::new(Scene::new());
         scene.begin(FRAME);
         let area = Area::new([0, 0], [150, 100]);
-        for (text, lines) in [("kurz", 1), ("drei Zeilen mit vielen Worten", 3), ("Donaudampfschifffahrt", 1)] {
+        for (text, lines) in [("kurz", 1_u16), ("drei Zeilen mit vielen Worten", 3), ("Donaudampfschifffahrt", 1)] {
             let below = scene.paragraph(area, Style::new(Type::Title), Flow::Top, text);
-            assert!(below <= 100 && below >= lines * 20, "{text}: {below}");
+            assert!(below <= 100 && below >= lines.strict_mul(20), "{text}: {below}");
         }
     }
 
