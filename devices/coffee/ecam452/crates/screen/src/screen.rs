@@ -363,7 +363,8 @@ impl Screen {
             #[cfg(feature = "surface")]
             Action::Press(spot) => {
                 client.push(now, spot);
-                self.go(now, Page::Drinks);
+                let is_home = self.look.page == Page::Home || self.before == Page::Home;
+                self.go(now, if is_home { Page::Home } else { Page::Drinks });
             },
             Action::Renew => client.renew(),
             Action::Revert(key) => {
@@ -671,6 +672,11 @@ impl Screen {
                 return (is_ready && self.album.is_some()).then_some(Action::View);
             },
             Edge::Bottom => Page::Drinks,
+            #[cfg(feature = "surface")]
+            Edge::Left | Edge::Right if page == Page::Drinks => {
+                let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+                return (is_ready && client.has_clock()).then_some(Action::Go(Page::Home));
+            },
             Edge::Left | Edge::Right => self.parent(client),
             Edge::Top => Page::Panel,
         };
@@ -861,6 +867,10 @@ impl Screen {
         if matches!(page, Page::Ask(_)) && self.before == Page::Information {
             return Page::Information;
         }
+        #[cfg(feature = "surface")]
+        if matches!(page, Page::Switch(_)) && self.before == Page::Home {
+            return Page::Home;
+        }
         let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
         if is_new { Page::Beans } else { page.parent() }
     }
@@ -916,6 +926,11 @@ impl Screen {
         if !matches!(self.look.tasting, Tasting::None) {
             return WORK;
         }
+        // The time stays until somebody wants something else.
+        #[cfg(feature = "surface")]
+        if matches!(self.look.page, Page::Home) {
+            return u32::MAX;
+        }
         let is_program = matches!(self.look.page, Page::Ask(own) if !matches!(own, Function::Restore));
         if is_program || matches!(self.look.page, Page::Chore(_)) { WORK } else { HOME }
     }
@@ -923,6 +938,10 @@ impl Screen {
     /// Show the standby from its first tiles on.
     const fn rewind(&mut self, now: Millis) {
         self.deck = 0_i32;
+        #[cfg(feature = "surface")]
+        if matches!(self.look.page, Page::Home) {
+            self.look.page = Page::Drinks;
+        }
         if matches!(self.look.page, Page::Drinks) {
             self.turn_to(now, 0);
         }
@@ -1171,6 +1190,8 @@ impl Screen {
         if matches!(self.look.tasting, Tasting::Running(_)) && !is_making(client) && now >= self.touched.after(BEGIN) {
             self.look.tasting = Tasting::None;
         }
+        #[cfg(feature = "surface")]
+        client.show_home(self.look.page == Page::Home);
         if now >= self.touched.after(self.rest()) && self.look.page != Page::Drinks {
             self.go(now, Page::Drinks);
         }

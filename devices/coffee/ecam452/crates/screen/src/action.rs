@@ -85,6 +85,9 @@ pub(crate) enum Page {
     Discard(Place),
     /// Drinks of a key.
     Drinks,
+    /// Time and tiles of the standby, while the machine is on.
+    #[cfg(feature = "surface")]
+    Home,
     /// Versions and counters.
     Information,
     /// Keyboard for a name.
@@ -124,7 +127,7 @@ impl Page {
             #[cfg(feature = "surface")]
             Self::Sounds => Self::Topic(Topic::Tones),
             #[cfg(feature = "surface")]
-            Self::Switch(_) => Self::Drinks,
+            Self::Home | Self::Switch(_) => Self::Drinks,
             #[cfg(feature = "surface")]
             Self::Test(place) => Self::Blend(place),
             Self::Ask(Function::Restore) | Self::Changes | Self::Topic(_) => Self::Settings,

@@ -124,9 +124,9 @@ fn draw_square(area: Area, spot: Place, tile: &Tile, scene: &mut Scene) {
     scene.stamp(area.lines(8, 42), symbol(tile.symbol), ink);
     let text = area.narrowed(5);
     let style = |kind| Style::new(kind).at(Align::Middle);
-    scene.text(text.lines(44, 72), style(Type::Key).with(side), value(tile, scene).as_str());
+    scene.paragraph(text.lines(40, 76), style(Type::Key).with(side), Flow::Middle, value(tile, scene).as_str());
     let name = style(Type::Tile).with(Colour::FAINT);
-    scene.paragraph(text.lines(74, 124), name, Flow::Middle, tile.name.as_str());
+    scene.paragraph(text.lines(77, 125), name, Flow::Middle, tile.name.as_str());
 }
 
 /// Draw a tile.

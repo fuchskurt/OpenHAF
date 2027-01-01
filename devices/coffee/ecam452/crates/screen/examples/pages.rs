@@ -829,7 +829,7 @@ fn send_tiles(player: &mut Player, language: Language) {
     // What the radio module sends for these entities.
     let german = [
         (0, 1, 1, 0, "Wohnzimmer", "on", ""),
-        (1, 0, 0, 15, "Außen", "4,2", "°C"),
+        (1, 0, 0, 15, "Sonne, Wolken", "4,2", "°C"),
         (2, 0, 0, 6, "Waschmaschine", "23", "min"),
         (3, 2, 0, 1, "Steckdose Werkstatt", "off", ""),
         (4, 0, 3, 2, "Fenster Bad", "offen", ""),
@@ -846,7 +846,7 @@ fn send_tiles(player: &mut Player, language: Language) {
     ];
     let english = [
         (0, 1, 1, 0, "Living room", "on", ""),
-        (1, 0, 0, 15, "Outside", "4.2", "°C"),
+        (1, 0, 0, 15, "Sun, clouds", "4.2", "°C"),
         (2, 0, 0, 6, "Washing machine", "23", "min"),
         (3, 2, 0, 1, "Workshop socket", "off", ""),
         (4, 0, 3, 2, "Bathroom window", "open", ""),

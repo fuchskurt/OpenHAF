@@ -1509,3 +1509,35 @@ fn a_warm_machine_shows_no_heat_up() {
         assert_eq!(bench.screen.look.is_nearly_warm(), is_brief, "a rinse from {boiler} to {target}");
     }
 }
+
+#[test]
+#[cfg(feature = "surface")]
+fn the_time_is_shown_while_the_machine_is_on() {
+    use ecam_talk::tile::Place as Spot;
+
+    let mut bench = Bench::new();
+    bench.swipe([4, 160], [200, 160]);
+    assert_eq!(bench.screen.look.page, Page::Drinks, "nothing without Home Assistant");
+    for place in [0, 3] {
+        tell_tile(&mut bench, place);
+    }
+    tell_look(&mut bench);
+    for from in [4, 476] {
+        bench.swipe([from, 160], [240, 160]);
+        assert_eq!(bench.screen.look.page, Page::Home, "from {from}");
+        bench.check("the time of a machine that is on");
+        bench.swipe([from, 160], [240, 160]);
+        assert_eq!(bench.screen.look.page, Page::Drinks, "and back from {from}");
+    }
+    bench.swipe([4, 160], [200, 160]);
+    let Some(spot) = Spot::new(0) else { return };
+    bench.tap(Action::Press(spot));
+    assert_eq!(bench.screen.look.page, Page::Home, "a tile leaves it there");
+    tell_look(&mut bench);
+    bench.swipe([300, 160], [100, 160]);
+    assert_eq!((bench.screen.look.page, bench.screen.look.at), (Page::Home, 480_i32), "the other tiles");
+    bench.run(70_000);
+    assert_eq!(bench.screen.look.page, Page::Home, "it stays");
+    bench.show(State { function: Function::Standby, ..ready() });
+    assert_eq!((bench.screen.look.page, bench.screen.look.at), (Page::Drinks, 0_i32), "the standby itself");
+}

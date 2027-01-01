@@ -346,7 +346,8 @@ large one is what to insert.
 - **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
   within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
   the quick settings with brightness, tones, profile, menu and the key to switch off. On the page of the drinks the one from below changes
-  between one large drink and six small ones. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
+  between one large drink and six small ones. The one from the left or right shows the time and the tiles of the
+  standby there, once Home Assistant has told the time. They stay until the next such gesture or key. A line of light in the middle of the edge shows each of them. A touch of the upper or lower line
   does the same, and one of the title goes back. While a program runs or asks there are none, and a
   slider at the edge comes before them.
 - **Gestures in the standby:** they are the same, and from below the standby comes. A touch of the upper 52 points opens the quick settings,

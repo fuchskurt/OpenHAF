@@ -115,6 +115,8 @@ pub fn glow(look: &Look, client: &Client) -> Glow {
         (240, if look.page == Page::Drinks { Tint::Standby } else { Tint::Care })
     } else if function != Some(Function::Ready) {
         (345, Tint::Care)
+    } else if look.page == Page::Home {
+        (240, Tint::Standby)
     } else if let Page::Amounts(drink) | Page::Recipe(drink) | Page::Teas(drink) = look.page {
         (112, tint(Filter::Deck(drink.page())))
     } else {
@@ -190,6 +192,10 @@ pub fn is_shown(look: &Look, client: &Client) -> bool {
 /// Get the room of the page, in which a finger moves it.
 pub fn reach(look: &Look, now: Millis, client: &Client) -> Reach {
     let is_off = client.state().is_none_or(|state| state.function == Function::Standby);
+    #[cfg(feature = "surface")]
+    if look.page == Page::Home {
+        return home::reach(now, client);
+    }
     if look.page == Page::Drinks && is_off {
         room(now, client)
     } else if look.page == Page::Drinks {
@@ -259,6 +265,8 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         Page::Chore(chore) => care::chore(look, now, chore, client, scene),
         Page::Discard(place) => beans::discard(place, client, scene),
         Page::Drinks => drinks::draw(look, now, client, scene),
+        #[cfg(feature = "surface")]
+        Page::Home => home::draw(look, now, client, scene),
         Page::Information => information::draw(look, now, client, scene),
         Page::Letters(_) => letters::draw(look, scene),
         Page::Menu => menu::draw(client, scene),
