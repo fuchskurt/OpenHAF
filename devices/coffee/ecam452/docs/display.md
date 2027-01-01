@@ -34,7 +34,7 @@ With 3.3 V the processor, the external flash, the touch panel, the LEDs, the buz
 | PA8, PC9 | Touch: SCL and SDA |
 | PE1 | Touch: low while a message waits |
 | PA5 | Buzzer, TIM2 channel 1, 4 kHz |
-| PE4, PE5, PE6, PC13 | LEDs, on with a high level |
+| PE4, PE5, PE6, PC13 | LEDs of the touch keys to go, cold, hot and favourites, on with a high level |
 | PC12, PB12 | UART5: TX and RX of the service port |
 | PE3 | Speed of the service port, low for 115200 baud, else 921600 |
 | PA13, PA14 | SWDIO, SWCLK |
@@ -43,6 +43,7 @@ With 3.3 V the processor, the external flash, the touch panel, the LEDs, the buz
 
 - An address has two bytes, the low one first. A message is read only while PE1 is low, and reading it takes it away.
 - Object T100 reports the fingers in landscape: x from 0 to 479, y from 0 to 319, and 0, 0 at the top left.
+- Object T15 is set up for an array of 2 x 4 keys beside the area of T100.
 - The configuration is in the touch controller and has the check value 4C25EF. Never write to it without a copy. Bit 3 of the state of T6
   tells that it is damaged.
 
