@@ -8,7 +8,7 @@ use ecam_model::{
 };
 
 /// Length of the content.
-pub const LENGTH: usize = 43;
+pub const LENGTH: usize = 44;
 /// Number of its first bytes that tell a change at once. The measurements
 /// follow them.
 pub const TOLD: usize = 14;
@@ -140,7 +140,7 @@ pub struct State {
     pub display:   Display,
     /// Drink that runs.
     pub drink:     Option<Drink>,
-    /// Code of the fault, else of the last one, 0 for none.
+    /// Code of the present fault, 0 for none.
     pub fault:     u8,
     /// What the machine does.
     pub function:  Function,
@@ -152,6 +152,9 @@ pub struct State {
     pub progress:  u8,
     /// What the program waits for.
     pub question:  Option<Question>,
+    /// How often somebody at the display has told that the hopper is full,
+    /// wrapping.
+    pub refills:   u8,
     /// Step of the program.
     pub step:      Step,
     /// Switches.
@@ -175,6 +178,7 @@ impl State {
             measures,
             progress,
             question: asked,
+            refills,
             step,
             switches: fittings,
         } = *self;
@@ -214,7 +218,7 @@ impl State {
             measures.milk,
             measures.water,
         ];
-        let tail = words.into_iter().chain(measures.losses).flat_map(u16::to_le_bytes);
+        let tail = words.into_iter().chain(measures.losses).flat_map(u16::to_le_bytes).chain([refills]);
         let mut bytes = [0; LENGTH];
         bytes.iter_mut().zip(head.into_iter().chain(tail)).for_each(|(into, from)| *into = from);
         bytes
@@ -229,9 +233,9 @@ impl State {
         let &[function, drink, step, progress, question, accessory, fittings, fault, a0, a1, a2, a3, loads, display] =
             told;
         let (&[heater, frequency, flow, thickness, expected], tail) = rest.split_first_chunk()?;
-        let (words, _) = tail.as_chunks::<2>().0.split_first_chunk::<12>()?;
+        let (words, &[refills, ..]) = tail.split_first_chunk::<24>()? else { return None };
         let [boiler, target, voltage, position, pumped, left, until_off, coffee, milk, water, damaged, lost] =
-            words.map(u16::from_le_bytes);
+            words.as_chunks::<2>().0.as_array::<12>()?.map(u16::from_le_bytes);
         Some(Self {
             accessory: accessory_of(accessory)?,
             alarms: Alarms::from_bytes([a0, a1, a2, a3]),
@@ -268,6 +272,7 @@ impl State {
                 None => None,
                 Some(place) => Some(*QUESTIONS.get(usize::from(place))?),
             },
+            refills,
             step: Step::from_code(step)?,
             switches: switches_of(fittings),
         })
@@ -350,6 +355,7 @@ mod tests {
             },
             progress: 40,
             question: Some(Question::Refit),
+            refills: 7,
             step: Step::Milk,
             switches: Switches { has_tank: true, is_water_low: true, ..Switches::default() },
         }
@@ -360,7 +366,7 @@ mod tests {
         let bytes = busy().bytes();
         assert_eq!(bytes.get(..TOLD), Some(&[1, 22, 6, 40, 9, 6, 5, 0x17, 4, 0, 0, 0x20, 0xA4, 2][..]), "the changes");
         assert_eq!(bytes.get(14..21), Some(&[63, 50, 17, 44, 47, 0xAA, 5][..]), "bytes, then words");
-        assert_eq!(bytes.get(39..), Some(&[3, 0, 2, 1][..]), "losses");
+        assert_eq!(bytes.get(39..), Some(&[3, 0, 2, 1, 7][..]), "losses and refills");
         assert_eq!(State::from_bytes(&bytes), Some(busy()), "both ways");
     }
 

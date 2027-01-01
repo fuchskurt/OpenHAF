@@ -78,14 +78,15 @@ values.
 - **Grinding time:** the thickness of the last two grindings corrects every dose, by at most 12 % each time. The original corrects only a dose
   that is the same as the last one, and always rounds down. The first grinding below four fifths of its thickness teaches nothing.
 - **Water filter:** it counts as new after its whole rinse. In the original one that was stopped is enough.
-- **Filter alarm:** only a machine with a water filter shows it.
+- **Filter alarm:** only a machine with a water filter shows it. The user can tell at the display that the filter was taken out.
 - **Milk cleaning:** without enough water it does not count, and the reminder stays.
   All of its water passes the milk container, also from a hot boiler. The original cools the boiler through the brew unit first.
 - **Questions about the cup:** the machine turns itself off if nobody answers them. The original keeps the boiler hot for good.
 - **Rinse before switching off:** a boiler below 40 °C heats up to 50 °C first, for at most 60 s. The original rinses with any
   temperature.
 - **Display board or its cable fails:** after 0.5 s nothing starts, after 2.5 s the program ends, and after 10 s the machine is in standby.
-  The original goes on with the program.
+  The same holds for a display board with other messages and for one whose touch panel does not answer. The original goes on with the
+  program.
 - **Faults of the boiler:** they stay until the plug is pulled. Only the 5 ml of cold water during milk still flow, as in the original.
 - **Descaling with little solution:** it rinses the circuit, but below 456 ml it does not count, and the reminder stays. After a
   power cut it always counts.
@@ -124,7 +125,8 @@ values.
   any more.
 - **Statistics:** a drink with temperatures of its own or to go counts as the drink itself. The counters for sizes, strengths, learned amounts
   and ground coffee do not change any more. Energy, coffee, time and starts have [counters](protocol.md#counters-and-shares) instead.
-- **Beans:** the display reports few beans while the radio module counts less than its limit. The original only reports a drink without
+- **Beans:** the display reports few beans while the radio module counts less than its limit, until somebody tells there that the hopper is
+  full. The original only reports a drink without
   coffee.
 - **Power key and switching off:** the command to switch off does the same as the key. In the original it ends no beverage, and a descaling or
   an emptying begins anew.

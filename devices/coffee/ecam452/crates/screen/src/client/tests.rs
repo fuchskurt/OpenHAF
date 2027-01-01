@@ -36,6 +36,7 @@ const fn at(millis: u64) -> Millis { Millis::new(millis) }
 /// Create a client whose Hello was answered at 100 ms.
 fn greeted() -> Client {
     let mut client = Client::new([1, 0, 0]);
+    client.find_panel();
     let hello = client.next(at(90));
     assert_eq!(hello.kind(), 1, "the first block has a Hello");
     let greeting = Greeting { firmware: [1, 2, 3], reset: 0, version: VERSION };
@@ -50,6 +51,7 @@ fn key() -> Option<Key> { Some(Key { drink: Drink::new(8)?, profile: Profile::de
 #[test]
 fn a_hello_is_repeated_until_its_answer() {
     let mut client = Client::new([1, 0, 0]);
+    client.find_panel();
     let kinds = [0, 10, 90, 100, 110, 200].map(|now| client.next(at(now)).kind());
     assert_eq!(kinds, [1, 0, 0, 1, 0, 1], "not in each block");
     assert!(!client.receive(at(210), &message(0x40, 0, &state().bytes())), "no state before the answer");
@@ -59,6 +61,7 @@ fn a_hello_is_repeated_until_its_answer() {
 #[test]
 fn another_version_gets_nothing_else() {
     let mut client = Client::new([1, 0, 0]);
+    client.find_panel();
     let hello = client.next(at(0));
     assert!(client.receive(at(10), &message(0x81, hello.tag(), &[2, 0, 1, 0, 4, 9])), "an answer");
     assert!(matches!(client.peer(), Peer::Foreign(own) if own.version == 2), "another version");
@@ -100,7 +103,7 @@ fn a_request_has_the_same_tag_until_its_answer() {
     assert_eq!((second.kind(), second.tag()), (4, first.tag().wrapping_add(1)), "the next one");
     assert_eq!(client.take_failure(), None, "nothing failed");
     assert!(client.receive(at(160), &message(0x84, second.tag(), &[6])), "refused");
-    assert_eq!(client.take_failure(), Some(Failure::Refused(Outcome::Unready, None)), "told");
+    assert_eq!(client.take_failure(), Some(Failure::Refused(Outcome::Unready, Request::Act(Act::Confirm))), "told");
     assert_eq!(client.take_failure(), None, "once");
 }
 
@@ -161,7 +164,11 @@ fn a_refused_drink_is_named() {
     client.ask(Request::Brew(Brew::Usual(key)));
     let sent = client.next(at(110));
     assert!(client.receive(at(120), &message(0x88, sent.tag(), &[7])), "the answer");
-    assert_eq!(client.take_failure(), Some(Failure::Refused(Outcome::Accessory, Some(key.drink))), "with its drink");
+    assert_eq!(
+        client.take_failure(),
+        Some(Failure::Refused(Outcome::Accessory, Request::Brew(Brew::Usual(key)))),
+        "with its drink"
+    );
 }
 
 /// Exchange blocks with the link of the power board for a while, and get what
@@ -200,6 +207,7 @@ fn talk(client: &mut Client, link: &mut Link, parameters: &mut Parameters, times
 fn it_talks_with_the_link_of_the_power_board() {
     let (mut link, mut parameters) = (Link::default(), Parameters::default());
     let mut client = Client::new([1, 0, 0]);
+    client.find_panel();
     let Some(key) = key() else { return };
     assert_eq!(talk(&mut client, &mut link, &mut parameters, 0..=1_000), [], "nothing was asked");
     assert!(client.state().is_some_and(|own| own.function == Function::Ready), "the state");
@@ -219,10 +227,23 @@ fn it_talks_with_the_link_of_the_power_board() {
     assert!(client.store().get(8_005).is_some(), "all values after a pause");
     for now in [5_000, 7_000] {
         client = Client::new([1, 0, 0]);
+        client.find_panel();
         let _restart = talk(&mut client, &mut link, &mut parameters, now..=now.strict_add(1_000));
         assert!(client.store().get(8_005).is_some(), "all values after a restart at {now} ms");
     }
     link = Link::default();
     let _reset = talk(&mut client, &mut link, &mut parameters, 8_010..=9_000);
     assert!(client.store().get(8_005).is_some() && client.state().is_some(), "after a reset of the power board");
+}
+
+#[test]
+fn nothing_is_asked_without_a_touch_panel() {
+    let mut client = Client::new([1, 0, 0]);
+    assert_eq!(client.next(at(0)), Message::NONE, "it is sought");
+    client.miss_panel();
+    assert_eq!(client.next(at(100)), Message::NONE, "it is broken");
+    let _nothing = client.receive(at(110), &message(0x07, 9, &[0xF5, 1]));
+    assert_eq!(client.next(at(120)).kind(), 0x87, "an update always works");
+    client.find_panel();
+    assert_eq!(client.next(at(200)).kind(), 1, "a Hello");
 }

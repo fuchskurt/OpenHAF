@@ -62,25 +62,36 @@ struct Flight {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Client {
     /// Last request.
-    asked:  Option<Asked>,
+    asked:   Option<Asked>,
     /// Message that waits for its acknowledgement.
-    flight: Option<Flight>,
+    flight:  Option<Flight>,
+    /// Whether it has acknowledged values since its Hello, which only a client
+    /// with the same messages does.
+    follows: bool,
     /// Groups that it has to get, `None` before its Hello.
-    owed:   Option<Groups>,
+    owed:    Option<Groups>,
     /// Tag of the last message with values.
-    tag:    u8,
+    tag:     u8,
 }
 
 impl Client {
     /// Handle the acknowledgement of the message with this `tag`.
-    pub fn acknowledge(&mut self, tag: u8) { self.flight = self.flight.filter(|_| self.tag != tag); }
+    pub fn acknowledge(&mut self, tag: u8) {
+        if self.flight.take_if(|_| self.tag == tag).is_some() {
+            self.follows = true;
+        }
+    }
 
     /// Get the answer that the client waits for.
     pub fn answer(&self) -> Option<Packet> { self.asked.filter(|asked| asked.is_waiting).map(|asked| asked.packet()) }
 
+    /// Whether the client knows these messages.
+    pub const fn follows(&self) -> bool { self.follows }
+
     /// Forget the Hello of a client that is silent.
     pub const fn forget(&mut self) {
         self.flight = None;
+        self.follows = false;
         self.owed = None;
     }
 
@@ -88,6 +99,7 @@ impl Client {
     pub const fn greet(&mut self) {
         self.asked = None;
         self.flight = None;
+        self.follows = false;
         self.owed = Some(Groups::ALL);
     }
 

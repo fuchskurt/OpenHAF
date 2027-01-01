@@ -7,6 +7,7 @@ use crate::{
     scene::{Area, Scene, Shape},
     screen::{Screen, Tone},
     touch::Event,
+    words,
 };
 use alloc::{boxed::Box, format, vec::Vec};
 use core::iter;
@@ -14,10 +15,10 @@ use ecam_display::exchange::Message;
 use ecam_messages::{
     drink::Drink,
     name::Name,
-    recipe::{Key as Recipe, Order, Profile, Size},
-    request::{ANSWER, Act, Brew, Greeting, Outcome, Request, STATE, VALUES, VERSION},
-    setting::{Beans, Brightness, Choices, Favourites, Level, Radio, Setting, Switches, User},
-    state::{Function, Measures, State, Step},
+    recipe::{Key as Recipe, Order, Profile, Size, Strength},
+    request::{ANSWER, Act, Brew, Greeting, Outcome, Request, STATE, Stock, VALUES, VERSION},
+    setting::{Beans, Brightness, Choices, Favourites, Level, Place, RECIPES, Radio, Setting, Switches, User},
+    state::{Function, Measures, State, Step, Switches as Fittings},
     values::Values,
 };
 use ecam_model::{
@@ -31,6 +32,8 @@ struct Bench {
     client:  Client,
     /// Requests that were sent.
     heard:   Vec<Request>,
+    /// Changed recipe.
+    kept:    Option<Order>,
     /// Time.
     now:     Millis,
     /// Outcome of each request.
@@ -52,7 +55,8 @@ impl Bench {
         let content = match request {
             Request::Hello => Greeting { version: VERSION, ..Greeting::default() }.bytes().to_vec(),
             Request::Recipe(key) => {
-                let order = Order { key, recipe: key.drink.given(key.size) };
+                let usual = Order { key, recipe: key.drink.given(key.size) };
+                let order = self.kept.filter(|own| own.key == key).unwrap_or(usual);
                 iter::once(Outcome::Done.code()).chain(order.bytes()).collect()
             },
             Request::Act(_)
@@ -65,6 +69,12 @@ impl Bench {
                 self.heard.push(request);
                 if let Request::Set(setting) = request {
                     self.take(&setting);
+                }
+                if let Request::Keep(Brew::Own(order)) = request
+                    && self.outcome == Outcome::Done
+                {
+                    self.kept = Some(order);
+                    self.send(RECIPES, &[u32::from_le_bytes(order.bytes())]);
                 }
                 Vec::from([self.outcome.code()])
             },
@@ -95,10 +105,12 @@ impl Bench {
     /// Create a machine with all settings.
     fn new() -> Self {
         let now = Millis::new(1_000);
-        let (client, screen) = (Client::new([1, 2, 3]), Screen::new(now));
+        let (mut client, screen) = (Client::new([1, 2, 3]), Screen::new(now));
+        client.find_panel();
         let mut bench = Self {
             client,
             heard: Vec::new(),
+            kept: None,
             now,
             outcome: Outcome::Done,
             scene: Box::default(),
@@ -114,7 +126,7 @@ impl Bench {
             Setting::Temperature(Level::default()),
             Setting::AutoOff(Level::default()),
             Setting::Radio(Radio::On),
-            Setting::Switches(Switches { has_tones: true, is_saving: false }),
+            Setting::Switches(Switches { has_filter: true, has_tones: true, is_saving: false }),
         ] {
             bench.take(&setting);
         }
@@ -122,7 +134,7 @@ impl Bench {
             let place = Level::new(number).unwrap_or_default();
             bench.take(&Setting::Beans(place, Beans::default()));
         }
-        bench.run(100);
+        bench.run(700);
         bench
     }
 
@@ -130,6 +142,14 @@ impl Bench {
     fn place(&self, action: Action) -> [u16; 2] {
         let places = (0..320).step_by(4).flat_map(|y| (0..480).step_by(4).map(move |x| [x, y]));
         places.into_iter().find(|&place| self.scene.action_at(place) == Some(action)).unwrap_or([0, 319])
+    }
+
+    /// Touch a place.
+    fn press(&mut self, place: [u16; 2]) {
+        for event in [Event::Finger(place), Event::Gone] {
+            self.screen.touch(self.now, event, &self.scene, &mut self.client);
+        }
+        self.run(60);
     }
 
     /// Let the time pass with blocks of the power board.
@@ -144,22 +164,31 @@ impl Bench {
         self.screen.draw(self.now, &self.client, &mut self.scene);
     }
 
+    /// Send values.
+    fn send(&mut self, first: u16, values: &[u32]) {
+        let mut content = Values::new();
+        assert!(content.add(first, values.iter().copied()), "room");
+        let _has_changed = self.client.receive(self.now, &message(VALUES, 1, content.as_slice()));
+    }
+
+    /// Show what the machine does, after the time in which the page is new.
+    fn show(&mut self, state: State) {
+        self.state = state;
+        self.run(750);
+    }
+
     /// Send the values of a setting.
     fn take(&mut self, setting: &Setting) {
         let (first, values, count) = setting.values();
-        let mut content = Values::new();
-        assert!(content.add(first, values.into_iter().take(count).collect::<Vec<_>>().into_iter()), "room");
-        let _has_changed = self.client.receive(self.now, &message(VALUES, 1, content.as_slice()));
+        self.send(first, values.get(..count).unwrap_or_default());
     }
 
     /// Touch what does this.
     fn tap(&mut self, action: Action) {
         let place = self.place(action);
         assert_eq!(self.scene.action_at(place), Some(action), "it is on the page");
-        for event in [Event::Finger(place), Event::Gone] {
-            self.screen.touch(self.now, event, &self.scene, &mut self.client);
-        }
-        self.run(60);
+        self.press(place);
+        self.run(700);
     }
 }
 
@@ -284,7 +313,7 @@ fn each_alarm_is_told() {
         let is_known = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 19, 20, 26, 29].contains(&number);
         assert_eq!(is_told, is_known, "alarm {number}");
         bench.screen.go(Page::Alarms);
-        for fault in [0, 1, 2, 7, 0x15, 0x17, 0x29, 0x2A, 0xFF] {
+        for fault in [0, 1, 2, 7, 0x15, 0x17, 0x29, 0x2A, 0x40, 0x41, 0xFF] {
             bench.state.fault = fault;
             bench.run(10);
             bench.check(&format!("alarm {number} in words"));
@@ -308,8 +337,15 @@ fn a_drink_starts_as_it_is_or_with_changes() {
     let changed = Order::from_bytes([8, 1 | 4_u8.wrapping_shl(2), 70, 40]);
     assert_eq!(bench.heard, changed.map(|own| Request::Brew(Brew::Own(own))).as_slice(), "the changed recipe");
     bench.heard.clear();
+    bench.outcome = Outcome::Full;
+    bench.tap(Action::Keep);
+    assert!(bench.screen.look.is_edited && bench.screen.look.order == changed, "a refused one stays on the page");
+    bench.heard.clear();
+    bench.run(5_000);
+    bench.outcome = Outcome::Done;
     bench.tap(Action::Keep);
     assert_eq!(bench.heard, changed.map(|own| Request::Keep(Brew::Own(own))).as_slice(), "and kept");
+    assert!(!bench.screen.look.is_edited && bench.screen.look.order == changed, "as the power board has it");
 }
 
 #[test]
@@ -365,7 +401,9 @@ fn the_display_goes_dark_in_the_standby() {
     }
     bench.run(100);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 100, "the first touch wakes it");
-    assert_eq!(bench.heard, [], "and does nothing else");
+    bench.press(place);
+    assert_eq!(bench.heard, [], "and does nothing else, also with a double one");
+    bench.run(700);
     bench.tap(Action::Run(Function::SwitchOn));
     assert_eq!(bench.heard, [Request::Run(Function::SwitchOn)], "the next one does");
     bench.run(31_000);
@@ -473,4 +511,209 @@ fn alarms_take_turns() {
     let first = bench.scene.shapes().to_vec();
     bench.run(3_000);
     assert_ne!(first, bench.scene.shapes(), "the other one");
+}
+
+#[test]
+fn a_lost_finger_does_nothing_any_more() {
+    let mut bench = Bench::new();
+    let Some(drink) = Drink::new(1) else { return };
+    bench.screen.go(Page::Recipe(drink));
+    bench.run(750);
+    let place = bench.place(Action::Start);
+    for (event, name) in [
+        (Event::Finger(place), "it is down"),
+        (Event::Lost, "nothing was heard for long"),
+        (Event::Finger(place), "it moves"),
+        (Event::Gone, "the same finger leaves"),
+    ] {
+        bench.screen.touch(bench.now, event, &bench.scene, &mut bench.client);
+        bench.run(60);
+        assert_eq!(bench.heard, [], "{name}");
+    }
+    bench.run(700);
+    bench.tap(Action::Start);
+    assert_eq!(bench.heard.len(), 1, "a new touch does");
+}
+
+#[test]
+fn a_double_tap_does_one_thing() {
+    let mut bench = Bench::new();
+    let Some((drink, key)) = Drink::new(1).zip(recipe(1)) else { return };
+    let brewing = State { drink: Some(drink), function: Function::Drink, step: Step::Grind, ..ready() };
+    bench.screen.go(Page::Recipe(drink));
+    bench.run(750);
+    let place = bench.place(Action::Start);
+    bench.press(place);
+    bench.state = brewing;
+    bench.run(60);
+    assert_eq!(bench.scene.action_at(place), Some(Action::Act(Act::Stop)), "Stop is there now");
+    bench.press(place);
+    assert_eq!(bench.heard, [Request::Brew(Brew::Usual(key))], "the second tap is not meant for it");
+    bench.press([60, place[1]]);
+    assert_eq!(bench.heard.last(), Some(&Request::Act(Act::Stop)), "one at another place is");
+    bench.heard.clear();
+    bench.run(700);
+    bench.press(place);
+    assert_eq!(bench.heard, [Request::Act(Act::Stop)], "and a later one");
+    bench.heard.clear();
+    bench.run(700);
+    // The page changes below a finger that wants to stop.
+    bench.state.step = Step::More;
+    bench.run(20);
+    bench.press([60, place[1]]);
+    assert_eq!(bench.heard, [], "more is not meant");
+    bench.press([400, place[1]]);
+    assert_eq!(bench.heard, [Request::Act(Act::Stop)], "the end always is");
+}
+
+#[test]
+fn a_second_tap_on_a_tile_starts_nothing() {
+    let mut bench = Bench::new();
+    let place = [400, 290];
+    assert!(matches!(bench.scene.action_at([400, 270]), Some(Action::Go(Page::Recipe(_)))), "a drink is there");
+    bench.press([400, 270]);
+    assert_eq!(bench.scene.action_at(place), Some(Action::Start), "and then its start");
+    bench.press(place);
+    assert_eq!(bench.heard, [], "the same finger");
+    bench.run(700);
+    bench.press(place);
+    assert_eq!(bench.heard.len(), 1, "a later one");
+}
+
+#[test]
+fn a_machine_that_is_off_has_to_be_turned_on_first() {
+    let mut bench = Bench::new();
+    bench.show(State { function: Function::Standby, ..ready() });
+    for function in [Function::Descaling, Function::Filter, Function::Restore] {
+        bench.screen.go(Page::Ask(function));
+        bench.run(20);
+        let offers = |action| bench.scene.offers(action);
+        assert!(!offers(Action::Run(function)) && offers(Action::Run(Function::SwitchOn)), "{function:?}");
+    }
+}
+
+#[test]
+fn a_filter_can_be_taken_out() {
+    let mut bench = Bench::new();
+    bench.screen.go(Page::Ask(Function::Filter));
+    bench.run(750);
+    bench.tap(Action::Unfit);
+    let rest = Switches { has_filter: false, has_tones: true, is_saving: false };
+    assert_eq!(bench.heard, [Request::Set(Setting::Switches(rest))], "the other switches stay");
+    bench.screen.go(Page::Ask(Function::Filter));
+    bench.run(20);
+    assert!(!bench.scene.offers(Action::Unfit), "there is none now");
+}
+
+#[test]
+fn alarms_have_a_key_for_what_the_user_can_tell() {
+    let mut bench = Bench::new();
+    let confirm = Action::Act(Act::Confirm);
+    for (alarm, fault, action) in [
+        (Alarm::BrewUnit, 0x0B, Some(confirm)),
+        (Alarm::WaterCircuit, 0x15, Some(confirm)),
+        (Alarm::Service, 0x40, Some(confirm)),
+        (Alarm::Service, 0x41, None),
+        (Alarm::BeansEmpty, 0, Some(Action::Filled)),
+        (Alarm::Descale, 0, None),
+    ] {
+        let mut alarms = Alarms::default();
+        alarms.set(alarm, true);
+        bench.screen.go(Page::Alarms);
+        bench.show(State { alarms, fault, ..ready() });
+        for own in [confirm, Action::Filled] {
+            assert_eq!(bench.scene.offers(own), action == Some(own), "{alarm:?} {fault:#X}: {own:?}");
+        }
+    }
+    bench.screen.go(Page::Alarms);
+    let mut alarms = Alarms::default();
+    alarms.set(Alarm::BeansEmpty, true);
+    bench.show(State { alarms, ..ready() });
+    bench.tap(Action::Filled);
+    assert_eq!(bench.heard, [Request::Beans(Stock::Enough)], "the power board tells it to the radio module");
+}
+
+#[test]
+fn a_question_names_what_is_missing() {
+    let all = |function, known: &[Alarm], (has_tank, has_container, is_water_low)| {
+        let mut alarms = Alarms::default();
+        for &alarm in known {
+            alarms.set(alarm, true);
+        }
+        let switches = Fittings { has_container, has_tank, is_water_low, ..Fittings::default() };
+        State { alarms, drink: Drink::new(8), function, switches, ..ready() }
+    };
+    let there = (true, true, false);
+    for (question, state, text, is_confirmed) in [
+        (Question::Coffee, all(Function::Drink, &[Alarm::Waiting], there), "Bohnen", true),
+        (Question::Coffee, all(Function::Drink, &[], there), "Kaffeepulver", true),
+        (Question::FillTank, all(Function::Drink, &[], (true, true, true)), "geht es weiter", false),
+        (Question::FillTank, all(Function::Descaling, &[], there), "aussp\u{fc}len", true),
+        (Question::Refit, all(Function::Descaling, &[], there), "Wasserauslauf", false),
+        (Question::Refit, all(Function::Drink, &[], there), "Milchbeh\u{e4}lter", false),
+        (Question::Refit, all(Function::Drink, &[], (false, true, false)), "Wassertank", false),
+        (Question::Refresh, all(Function::SwitchOn, &[], (true, false, false)), "Satzbeh\u{e4}lter einsetzen", false),
+        (Question::Refresh, all(Function::SwitchOn, &[], (true, true, true)), "Wassertank f\u{fc}llen", false),
+        (Question::Refresh, all(Function::SwitchOn, &[Alarm::GroundsFull], there), "leeren", false),
+    ] {
+        let (found, answer) = words::question(question, &state);
+        assert!(found.contains(text), "{question:?} in {:?}: {found}", state.function);
+        assert_eq!(answer.is_some(), is_confirmed, "{found}");
+    }
+    let mut bench = Bench::new();
+    bench.show(State { question: Some(Question::Refresh), ..all(Function::SwitchOn, &[], (true, true, true)) });
+    assert!(bench.scene.offers(Action::Run(Function::SwitchOff)), "nobody has to wait");
+}
+
+#[test]
+fn new_beans_get_a_name_first_and_are_used() {
+    let mut bench = Bench::new();
+    let place = Place::default();
+    bench.screen.go(Page::Beans);
+    bench.run(20);
+    let open = Action::Go(Page::Letters(Owner::Beans(place)));
+    bench.tap(open);
+    bench.tap(Action::Back);
+    assert_eq!((bench.screen.look.page, bench.heard.len()), (Page::Beans, 0), "nothing without a name");
+    bench.tap(open);
+    bench.tap(Action::Type(Letter::Add('A')));
+    bench.tap(Action::Name);
+    let active = |own: &Bench| own.client.store().choices()?.beans;
+    assert_eq!((bench.screen.look.page, active(&bench)), (Page::Blend(place), Some(place)), "they are active");
+    bench.tap(Action::Delete(place));
+    assert_eq!(bench.heard.last(), Some(&Request::Set(Setting::Beans(place, Beans::default()))), "the place is free");
+    assert_eq!(bench.screen.look.page, Page::Beans, "back to the choice");
+}
+
+#[test]
+fn the_drinks_stay_where_they_were_left() {
+    let mut bench = Bench::new();
+    bench.tap(Action::Next);
+    bench.tap(Action::Next);
+    let Some(action) = bench.scene.action_at([80, 100]) else { return };
+    bench.tap(action);
+    bench.tap(Action::Back);
+    assert_eq!((bench.screen.look.page, bench.screen.look.sheet), (Page::Drinks, 2), "the same part");
+    bench.screen.touch(bench.now, Event::Key(Some(Key::Cold)), &bench.scene, &mut bench.client);
+    assert_eq!(bench.screen.look.sheet, 0, "a key begins anew");
+}
+
+#[test]
+fn ground_coffee_has_to_be_filled_in() {
+    let mut bench = Bench::new();
+    let Some(drink) = Drink::new(1) else { return };
+    bench.screen.go(Page::Recipe(drink));
+    bench.run(750);
+    let before = bench.scene.shapes().len();
+    for _ in 0..4_u8 {
+        bench.tap(Action::Change(Value::Strength, Way::Less));
+    }
+    assert!(bench.scene.shapes().len() > before.strict_add(10), "the start tells it");
+    bench.check("ground coffee");
+    bench.tap(Action::Start);
+    let strengths = bench
+        .heard
+        .iter()
+        .map(|request| if let &Request::Brew(Brew::Own(order)) = request { Some(order.recipe.strength) } else { None });
+    assert_eq!(strengths.collect::<Vec<_>>(), [Some(Strength::NoBeans)], "without beans");
 }

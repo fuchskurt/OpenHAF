@@ -892,6 +892,7 @@ impl Session {
             chamber: self.memory.chamber.get(),
             coffee,
             defers_storage: storage::defers_storage(self),
+            fault: moment.fault.or(self.trouble),
             milk,
             until_off: if is_counting { self.panel.until_off(now) } else { 0 },
             water,

@@ -13,7 +13,7 @@ use crate::{
 };
 use ecam_messages::{
     drink::{Drink, Extra},
-    recipe::{STEP, Size},
+    recipe::{STEP, Size, Strength},
 };
 
 /// Draw the recipe of a `drink`.
@@ -35,7 +35,9 @@ pub fn draw(look: &Look, drink: Drink, client: &Client, scene: &mut Scene) {
     }
     let Some(order) = look.order else { return };
     let recipe = order.recipe;
-    let coffee = Line::new().number(recipe.coffee.into()).text(" ml");
+    let cups = drink.cups(look.size);
+    let times = if cups > 1 { Line::new().number(cups.into()).text(" × ") } else { Line::new() };
+    let coffee = times.number(recipe.coffee.into()).text(" ml");
     let steps = u32::from(recipe.extra).saturating_mul(STEP.into());
     let (extra, name) = match drink.extra() {
         Extra::Milk => (Line::new().tenths(steps).text(" s"), "Milch"),
@@ -60,5 +62,7 @@ pub fn draw(look: &Look, drink: Drink, client: &Client, scene: &mut Scene) {
     let back = scene.touch(left, action, Colour::TILE);
     scene.panel(left, back);
     scene.text(left, style, keep);
-    button(buttons.without(158), Button { action: Action::Start, colour: Colour::GO, text: "Start" }, scene);
+    let is_ground = drink.has_coffee() && recipe.strength == Strength::NoBeans;
+    let start = if is_ground { "Pulver einfüllen und starten" } else { "Start" };
+    button(buttons.without(158), Button { action: Action::Start, colour: Colour::GO, text: start }, scene);
 }

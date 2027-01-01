@@ -24,6 +24,13 @@ const HALF_CLOCK: Duration = Duration::from_micros(5);
 /// Time limit of a transfer.
 const LIMIT: Duration = Duration::from_millis(20);
 
+/// Transfers in a row that fail until the controller counts as silent. A
+/// sleeping one does not answer to the first.
+const TRIES: u8 = 5;
+
+/// Pause after a message that tells nothing, and after a failed transfer.
+const PAUSE: Duration = Duration::from_millis(5);
+
 /// Parts of the chip for the touch panel.
 pub struct Parts {
     /// Controller of the bus.
@@ -37,54 +44,70 @@ pub struct Parts {
 }
 
 /// Touch panel whose objects are known.
-pub struct Panel {
+pub struct Panel<'parts> {
     /// Bus.
-    bus:      I2c<'static, Async, Master>,
+    bus:      I2c<'parts, Async, Master>,
     /// Low while a message waits.
-    message:  ExtiInput<'static, Async>,
+    message:  &'parts mut ExtiInput<'static, Async>,
     /// Address of the messages.
     messages: u16,
     /// Objects.
     objects:  Objects,
 }
 
-impl Panel {
-    /// Wait for a message. `None` for one of another object, and for a failed
-    /// transfer.
-    pub async fn next(&mut self) -> Option<Event> {
-        self.message.wait_for_low().await;
-        let mut message = [0; MESSAGE];
-        fetch(&mut self.bus, self.messages, &mut message).await?;
-        self.objects.read(message)
+impl<'parts> Panel<'parts> {
+    /// Whether the controller answers.
+    pub async fn answers(&mut self) -> bool {
+        for _ in 0..TRIES {
+            if fetch(&mut self.bus, 0, &mut [0; HEAD]).await.is_some() {
+                return true;
+            }
+            Timer::after(PAUSE).await;
+        }
+        false
     }
 
-    /// Look for the controller again and again until it tells its objects.
-    pub async fn start(mut parts: Parts) -> Self {
-        free(&mut parts).await;
+    /// Free the bus and look for the controller, which then tells its objects.
+    pub async fn find(parts: &'parts mut Parts) -> Option<Self> {
+        free(parts).await;
         let mut config = Config::default();
         config.scl_pullup = true;
         config.sda_pullup = true;
         config.timeout = LIMIT;
-        let Parts { bus: controller, message, scl, sda } = parts;
-        let mut bus = I2c::new_no_dma(controller, scl, sda, Irqs, config);
-        loop {
-            if let Some((objects, messages)) = find(&mut bus).await {
-                return Self { bus, message, messages, objects };
+        let Parts { ref mut bus, ref mut message, ref mut scl, ref mut sda } = *parts;
+        let mut master = I2c::new_no_dma(bus.reborrow(), scl.reborrow(), sda.reborrow(), Irqs, config);
+        let (objects, messages) = find(&mut master).await?;
+        Some(Self { bus: master, message, messages, objects })
+    }
+
+    /// Wait for a touch. `None` after several failed transfers.
+    pub async fn next(&mut self) -> Option<Event> {
+        let mut tries = TRIES;
+        while tries > 0 {
+            self.message.wait_for_low().await;
+            let mut message = [0; MESSAGE];
+            if fetch(&mut self.bus, self.messages, &mut message).await.is_none() {
+                tries = tries.saturating_sub(1);
+            } else if let Some(event) = self.objects.read(message) {
+                return Some(event);
+            } else {
+                tries = TRIES;
             }
-            Timer::after_secs(1).await;
+            Timer::after(PAUSE).await;
         }
+        None
     }
 }
 
 /// Read `bytes` from an address of the controller, which wants a stop between
 /// both directions.
-async fn fetch(bus: &mut I2c<'static, Async, Master>, address: u16, bytes: &mut [u8]) -> Option<()> {
+async fn fetch(bus: &mut I2c<'_, Async, Master>, address: u16, bytes: &mut [u8]) -> Option<()> {
     bus.write(CONTROLLER, &address.to_le_bytes()).await.ok()?;
     bus.read(CONTROLLER, bytes).await.ok()
 }
 
 /// Read the table of the controller, `None` without one.
-async fn find(bus: &mut I2c<'static, Async, Master>) -> Option<(Objects, u16)> {
+async fn find(bus: &mut I2c<'_, Async, Master>) -> Option<(Objects, u16)> {
     let mut head = [0; HEAD];
     fetch(bus, 0, &mut head).await?;
     let [.., count] = head;

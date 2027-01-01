@@ -4,7 +4,6 @@
 use crate::store::Store;
 use ecam_display::{exchange::Message, firmware::Resident};
 use ecam_messages::{
-    drink::Drink,
     recipe::{Key, Order},
     request::{ANSWER, Act, Greeting, HELLO, Outcome, Request, STATE, VALUES, VERSION},
     state::State,
@@ -28,10 +27,21 @@ const ROOM: usize = 4;
 /// How a request of the user has ended without success.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Failure {
-    /// The power board has refused it. The drink is that of the request.
-    Refused(Outcome, Option<Drink>),
+    /// The power board has refused it.
+    Refused(Outcome, Request),
     /// The power board did not answer.
     Silent,
+}
+
+/// Touch panel, without which nobody can stop or answer anything.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Panel {
+    /// It does not answer.
+    Broken,
+    /// It works.
+    Found,
+    /// It has not answered yet.
+    Sought,
 }
 
 /// Version of the power board.
@@ -71,6 +81,8 @@ pub struct Client {
     hello:        u8,
     /// Recipe that the power board has to send.
     needed:       Option<Key>,
+    /// Touch panel.
+    panel:        Panel,
     /// Version of the power board.
     peer:         Peer,
     /// Recipe that the power board has.
@@ -92,7 +104,7 @@ pub struct Client {
 impl Client {
     /// Ask for something. Without room it is given up.
     pub(crate) fn ask(&mut self, request: Request) {
-        if request == Request::Act(Act::Stop) {
+        if matches!(request, Request::Act(Act::Stop)) {
             self.waiting = [None; ROOM];
         }
         let tag = self.next_tag();
@@ -107,6 +119,11 @@ impl Client {
         let [_, second, third, fourth] = self.waiting;
         self.waiting = [second, third, fourth, None];
     }
+
+    /// Tell that the touch panel works. Before that there is no Hello, and the
+    /// power board starts nothing.
+    #[inline]
+    pub const fn find_panel(&mut self) { self.panel = Panel::Found; }
 
     /// Say Hello again, and forget what the power board has sent.
     fn greet(&mut self) {
@@ -132,6 +149,10 @@ impl Client {
     #[must_use = "the chip has to be reset"]
     pub fn is_restarting(&self, now: Millis) -> bool { self.resident.is_restarting(now) }
 
+    /// Tell that the touch panel does not answer.
+    #[inline]
+    pub const fn miss_panel(&mut self) { self.panel = Panel::Broken; }
+
     /// Create the client of a firmware with this `version`.
     #[inline]
     #[must_use = "the client is only made"]
@@ -143,6 +164,7 @@ impl Client {
             greeted:      None,
             hello:        1,
             needed:       None,
+            panel:        Panel::Sought,
             peer:         Peer::Unknown,
             recipe:       None,
             resident:     Resident::new(version),
@@ -166,6 +188,7 @@ impl Client {
         match self.peer {
             Peer::Foreign(_) => Message::NONE,
             Peer::Known(_) => self.next_request(now),
+            Peer::Unknown if self.panel != Panel::Found => Message::NONE,
             Peer::Unknown if self.greeted.is_some_and(|at| now < at.after(AGAIN)) => Message::NONE,
             Peer::Unknown => {
                 self.greeted = Some(now);
@@ -199,6 +222,9 @@ impl Client {
         self.tag = self.tag.checked_add(1).unwrap_or(1);
         self.tag
     }
+
+    /// Get the touch panel.
+    pub(crate) const fn panel(&self) -> Panel { self.panel }
 
     /// Get the version of the power board.
     pub(crate) const fn peer(&self) -> Peer { self.peer }
@@ -259,8 +285,7 @@ impl Client {
             self.recipe = content.as_array().and_then(|&bytes| Order::from_bytes(bytes));
             self.needed = self.needed.filter(|&other| other != key);
         } else if outcome != Outcome::Done {
-            let drink = if let Request::Brew(brew) = first.request { Some(brew.drink()) } else { None };
-            self.failure = Some(Failure::Refused(outcome, drink));
+            self.failure = Some(Failure::Refused(outcome, first.request));
         } else {
             // What has changed comes by itself.
         }

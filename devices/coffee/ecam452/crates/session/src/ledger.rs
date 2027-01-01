@@ -276,6 +276,8 @@ mod tests {
         assert!(drain(&mut ledger).contains(&Record::Add(parameter::SCALE, 4)), "soft water");
         ledger.count(Tariff::Scale, 1);
         assert!(drain(&mut ledger).contains(&Record::Add(parameter::SCALE, 10)), "hard water");
+        ledger.configure(&Settings { filter: 0, has_filter: false, ..Settings::default() });
+        assert!(!ledger.is_filter_used(), "the user has taken it out");
     }
 
     #[test]

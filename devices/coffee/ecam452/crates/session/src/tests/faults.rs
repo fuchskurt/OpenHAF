@@ -537,6 +537,7 @@ fn a_permanent_fault_allows_nothing() {
     machine.fail(Fault::HeaterStuck);
     machine.step(None);
     assert!(machine.view.alarms.contains(Alarm::Service), "service");
+    assert_eq!(machine.view.fault, Some(Fault::HeaterStuck), "the state names the fault");
     assert!(machine.view.alarms.contains(Alarm::BoilerSensor), "the boiler");
     for _ in 0_u8..2 {
         machine.send(Command::Confirm);

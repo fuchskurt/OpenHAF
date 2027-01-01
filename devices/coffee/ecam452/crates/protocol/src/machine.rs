@@ -23,6 +23,11 @@ const FIRMWARE: [u8; 3] = [
     number(env!("CARGO_PKG_VERSION_PATCH")),
 ];
 
+/// Code of a load that was on for too long.
+const LOAD_TIME: u8 = 0x40;
+/// Code of a tank that is full and empty.
+const TANK_SWITCHES: u8 = 0x41;
+
 /// Raw values of the board for the other boards.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[expect(clippy::exhaustive_structs, reason = "the firmware builds it")]
@@ -46,6 +51,8 @@ pub(crate) struct Context {
     pub is_module_lost: bool,
     /// Damaged blocks of the display board and packets of the radio module.
     pub losses:         [u16; 2],
+    /// How often the user has told that the hopper is full.
+    pub refills:        u8,
     /// Beans that the radio module has counted.
     pub stock:          Stock,
 }
@@ -67,7 +74,7 @@ pub struct Machine<'state> {
 }
 
 impl Machine<'_> {
-    /// Get the code of `fault`, 0 if it has none.
+    /// Get the code of `fault`.
     fn code_of(&self, fault: Fault) -> u8 {
         match fault {
             Fault::BoilerSensor => 0x29,
@@ -79,7 +86,7 @@ impl Machine<'_> {
             Fault::BrewTimeout => 0x08,
             Fault::BrewTries => 0x0C,
             Fault::HeaterStuck | Fault::HeaterTime | Fault::NoRise | Fault::OverTemperature => 0x2A,
-            Fault::LoadTime => 0,
+            Fault::LoadTime => LOAD_TIME,
             Fault::NoFlow => {
                 if self.is_retrying() {
                     0x16
@@ -91,8 +98,12 @@ impl Machine<'_> {
         }
     }
 
-    /// Get the code of the fault, `None` if it has none.
-    fn fault(&self) -> Option<u8> { self.report.fault.map(|fault| self.code_of(fault)).filter(|&code| code != 0) }
+    /// Get the code of the present fault.
+    fn fault(&self) -> Option<u8> {
+        let inputs = &self.observation.inputs;
+        let is_torn = !inputs.pb12 && inputs.is_water_low && self.view.alarms.contains(Alarm::Service);
+        self.view.fault.map(|fault| self.code_of(fault)).or_else(|| is_torn.then_some(TANK_SWITCHES))
+    }
 
     /// Get the answer to a Hello.
     pub(crate) const fn greeting(&self) -> Greeting {
@@ -100,6 +111,11 @@ impl Machine<'_> {
         // The highest cause is the lowest bit. The last bit of the byte is
         // none.
         Greeting { firmware: FIRMWARE, reset: cause.reverse_bits() & 0x7F, version: VERSION }
+    }
+
+    /// Whether the ready machine has a fault that the user can acknowledge.
+    pub(crate) fn has_open_fault(&self) -> bool {
+        self.view.function == Function::Ready && self.report.fault.is_some_and(|fault| !fault.is_permanent())
     }
 
     /// Whether the pump finds out whether water flows again.
@@ -164,7 +180,7 @@ impl Machine<'_> {
 
     /// Get the state for the other boards.
     pub(crate) fn state(&self, context: Context, parameters: &Parameters) -> State {
-        let Context { display, is_module_lost, losses, stock } = context;
+        let Context { display, is_module_lost, losses, refills, stock } = context;
         let view = self.view;
         let inputs = &self.observation.inputs;
         let mut alarms = view.alarms;
@@ -177,12 +193,13 @@ impl Machine<'_> {
             alarms,
             display,
             drink: Drink::new(view.drink),
-            fault: self.fault().unwrap_or_else(|| parameters.get(Id::FAULT).saturating_cast()),
+            fault: self.fault().unwrap_or_default(),
             function: view.function,
             loads: self.loads(),
             measures: self.measures(losses, parameters),
             progress: view.progress.min(100),
             question: view.question,
+            refills,
             step: view.step,
             switches: Switches {
                 has_container: inputs.container,

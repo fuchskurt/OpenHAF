@@ -27,8 +27,8 @@ use ecam_model::{
 };
 use ecam_settings::{id::Id, parameters::Parameters};
 
-/// Time in milliseconds without a valid block of its firmware after which the
-/// display board is silent.
+/// Time in milliseconds without a valid block of a firmware that knows these
+/// messages after which the display board is silent.
 pub const SILENCE: u32 = 500;
 /// Time in milliseconds after a start in which the state of the machine may
 /// not show it yet.
@@ -68,7 +68,7 @@ impl Origin {
     fn may(self, request: &Request, parameters: &Parameters) -> bool {
         let radio = Radio::from_value(parameters.get(Id::RADIO));
         match (self, *request) {
-            (Self::Display, Request::Restart) => false,
+            (Self::Display, Request::Beans(Stock::Low) | Request::Restart) => false,
             (
                 Self::Module(_),
                 Request::Act(_) | Request::Brew(_) | Request::Run(_) | Request::Set(Setting::Radio(Radio::Remote)),
@@ -142,7 +142,8 @@ pub struct Link {
     heard:          Option<(Program, Millis)>,
     /// Whether the last block reported an active user.
     is_user_active: bool,
-    /// Time of the last valid block of the firmware of the display board.
+    /// Time of the last valid block of a firmware of the display board that
+    /// knows these messages.
     last:           Option<Millis>,
     /// Last start of a program.
     launched:       Option<Millis>,
@@ -152,6 +153,8 @@ pub struct Link {
     module:         Client,
     /// Request of the radio module that waits for the display board.
     passage:        Option<Passage>,
+    /// How often the user has told at the display that the hopper is full.
+    refills:        u8,
     /// What the last message for the display board was.
     sent:           Sent,
     /// Beans that the radio module has counted.
@@ -280,10 +283,6 @@ impl Link {
         match received {
             Received::Block(sender, message) => {
                 self.heard = Some((sender.program, now));
-                if sender.program == Program::Firmware {
-                    self.last = Some(now);
-                    self.is_user_active = sender.user == User::Active;
-                }
                 self.watch(now, machine, parameters);
                 let kind = message.kind();
                 if kind != 0 && kind & ANSWER == 0 && sender.program == Program::Firmware {
@@ -296,6 +295,10 @@ impl Link {
                 if kind == VALUES | ANSWER {
                     self.display.acknowledge(message.tag());
                 }
+                if sender.program == Program::Firmware && self.display.follows() {
+                    self.last = Some(now);
+                    self.is_user_active = sender.user == User::Active;
+                }
                 delivery = self.passage.as_ref().and_then(|passage| passage.answer(message));
                 if delivery.is_some() {
                     self.passage = None;
@@ -307,7 +310,7 @@ impl Link {
                     let [blocks, packets] = self.losses;
                     self.losses = [blocks.wrapping_add(1), packets];
                 }
-                if self.silence(now) >= SILENCE {
+                if self.program(now).is_none() {
                     self.display.settle();
                 }
             },
@@ -382,6 +385,11 @@ impl Link {
         None
     }
 
+    /// Get the program of the display board that answers, `None` without one.
+    fn program(&self, now: Millis) -> Option<Program> {
+        self.heard.filter(|&(_, at)| now.since(at) < SILENCE).map(|(program, _)| program)
+    }
+
     /// Check whether the machine takes a program now.
     fn ready(&self, now: Millis, machine: &Machine<'_>) -> Result<(), Outcome> {
         let is_starting = self.launched.is_some_and(|since| now.since(since) < STARTING);
@@ -389,7 +397,13 @@ impl Link {
             && machine.report.fault.is_none()
             && self.silence(now) < SILENCE
             && !is_starting;
-        if is_ready { Ok(()) } else { Err(Outcome::Unready) }
+        if is_ready {
+            Ok(())
+        } else if machine.has_open_fault() && self.silence(now) < SILENCE {
+            Err(Outcome::Fault)
+        } else {
+            Err(Outcome::Unready)
+        }
     }
 
     /// Handle a `packet` of the radio module. `storage` tells whether the
@@ -454,6 +468,9 @@ impl Link {
             Request::Run(function) => self.run(now, function, machine),
             Request::Beans(stock) => {
                 self.stock = stock;
+                if origin == Origin::Display {
+                    self.refills = self.refills.wrapping_add(1);
+                }
                 return Outcome::Done;
             },
             Request::Keep(brew) => {
@@ -489,30 +506,29 @@ impl Link {
             },
             Err(outcome) => {
                 // The first try acknowledges a fault of the ready machine.
-                let is_faulty = machine.view.function == Function::Ready && machine.report.fault.is_some();
-                response.command = is_faulty.then_some(Command::Confirm);
+                response.command = (outcome == Outcome::Fault).then_some(Command::Confirm);
                 outcome
             },
         }
     }
 
-    /// Get the milliseconds since the last valid block of the firmware of the
-    /// display board, or since the start.
+    /// Get the milliseconds since the last valid block of a firmware of the
+    /// display board that knows these messages, or since the start.
     #[inline]
     #[must_use = "the time is only read"]
     pub fn silence(&self, now: Millis) -> u32 { now.since(self.last.unwrap_or_default()) }
 
     /// Get the message with the state for a `client`.
     fn state(&self, now: Millis, client: Client, machine: &Machine<'_>, parameters: &Parameters) -> Packet {
-        let heard = self.heard.filter(|&(_, at)| now.since(at) < SILENCE);
         let context = machine::Context {
-            display:        match heard {
+            display:        match self.program(now) {
                 None => Display::Absent,
-                Some((Program::Firmware, _)) => Display::Firmware,
-                Some((Program::Loader, _)) => Display::Loader,
+                Some(Program::Firmware) => Display::Firmware,
+                Some(Program::Loader) => Display::Loader,
             },
             is_module_lost: self.supervisor.is_failing(),
             losses:         self.losses,
+            refills:        self.refills,
             stock:          self.stock,
         };
         let mut packet = Packet::new(STATE, client.is_greeted().into());
@@ -545,7 +561,7 @@ impl Link {
         let news = parameters.take_news();
         self.display.tell(news);
         self.module.tell(news);
-        if self.silence(now) >= SILENCE {
+        if self.program(now) != Some(Program::Firmware) {
             self.display.forget();
         }
         self.supervise(now, parameters);

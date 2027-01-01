@@ -1,6 +1,6 @@
 //! State of the machine as the display board and the radio module see it.
 
-use crate::units::Millilitres;
+use crate::{fault::Fault, units::Millilitres};
 
 /// Alarm of the state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -307,6 +307,8 @@ pub struct View {
     pub defers_storage: bool,
     /// Number of the drink that runs, else 0.
     pub drink:          u8,
+    /// Fault that is present, or that the user has not acknowledged.
+    pub fault:          Option<Fault>,
     /// What the machine does.
     pub function:       Function,
     /// Milk time in tenths of a second.

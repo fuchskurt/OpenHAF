@@ -5,7 +5,7 @@ use crate::{client::Failure, symbol::Picture};
 use ecam_messages::{
     drink::{Drink, Extra, Page as Deck},
     recipe::{Shift, Size, Strength},
-    request::Outcome,
+    request::{Outcome, Request},
     setting::{AutoOff, Hardness, Radio, Temperature},
     state::{Function, State, Step},
 };
@@ -16,6 +16,18 @@ use ecam_model::{
 
 /// Drinks for several cups.
 const POTS: [u8; 2] = [7, 30];
+/// What the cleaning of the milk container needs.
+const CLEANING: &str = "Milchbehälter einsetzen und Regler auf Clean drehen";
+/// What most programs for the care need.
+pub const SPOUT: &str = "Wasserauslauf einsetzen";
+/// What a machine without its tank needs.
+const TANK_OUT: &str = "Wassertank einsetzen";
+/// What a machine without its grounds container needs.
+const CONTAINER_OUT: &str = "Satzbehälter einsetzen";
+/// Code of a tank that is full and empty.
+pub const TANK: u8 = 0x41;
+/// What the user has to do then.
+pub const TORN: &str = "Wassertank herausnehmen und wieder einsetzen";
 /// First iced drink to go.
 const FIRST_ICED: u8 = 40;
 
@@ -36,15 +48,17 @@ const ALARMS: [(Alarm, &str, &str); 17] = [
     (Alarm::TooMuchCoffee, "Zu viel Kaffeepulver", "Weniger Kaffeepulver nehmen"),
     (Alarm::MilkDirty, "Milchbehälter reinigen", "Regler auf Clean drehen und die Reinigung starten"),
     (Alarm::Descale, "Entkalken fällig", "Im Menü unter Pflege das Entkalken starten"),
-    (Alarm::Filter, "Wasserfilter wechseln", "Neuen Filter einsetzen und unter Pflege starten"),
+    (Alarm::Filter, "Wasserfilter wechseln", "Unter Pflege den neuen Filter starten oder den alten abmelden"),
     (Alarm::Storage, "Speicher gestört", "Änderungen werden nicht gespeichert"),
-    (Alarm::Module, "Funkmodul antwortet nicht", "Maschine kurz vom Netz trennen oder das Modul ausschalten"),
+    (Alarm::Module, "Funkmodul antwortet nicht", "Netzstecker kurz ziehen oder Fernsteuerung auf kein Modul stellen"),
 ];
 
 /// Get each alarm that the user has to know with a short text and what to do,
 /// the most important one first.
 pub fn alarms(alarms: Alarms) -> impl Iterator<Item = (Alarm, &'static str, &'static str)> + Clone {
-    ALARMS.into_iter().filter(move |&(alarm, ..)| alarms.contains(alarm))
+    // The boiler says more than the call for service that comes with it.
+    let is_hidden = move |alarm| alarm == Alarm::Service && alarms.contains(Alarm::BoilerSensor);
+    ALARMS.into_iter().filter(move |&(alarm, ..)| alarms.contains(alarm) && !is_hidden(alarm))
 }
 
 /// Get the time until the machine turns itself off.
@@ -94,18 +108,21 @@ pub const fn deck(deck: Option<Deck>) -> &'static str {
 
 /// Get why a request has failed.
 pub fn failure(failure: Failure) -> &'static str {
-    let (outcome, drink) = match failure {
-        Failure::Refused(outcome, drink) => (outcome, drink),
+    let (outcome, request) = match failure {
+        Failure::Refused(outcome, request) => (outcome, request),
         Failure::Silent => return "Die Maschine hat nicht geantwortet",
     };
+    let drink = if let Request::Brew(brew) = request { Some(brew.drink()) } else { None };
     match outcome {
+        Outcome::Accessory if matches!(request, Request::Run(_)) => CLEANING,
         Outcome::Accessory => match drink.and_then(Drink::needs) {
             Some(Accessory::ColdMilk) => "Milchbehälter für kalten Milchschaum einsetzen",
             Some(Accessory::HotMilk) => "Milchbehälter für heiße Milch einsetzen",
-            Some(Accessory::Spout) => "Wasserauslauf einsetzen",
+            Some(Accessory::Spout) => SPOUT,
             _ => "Passendes Zubehör einsetzen",
         },
-        Outcome::Full => "Kein Platz für ein weiteres geändertes Rezept",
+        Outcome::Fault => "Der Fehler ist bestätigt. Jetzt noch einmal versuchen",
+        Outcome::Full => "Kein Platz für ein weiteres Rezept. Zuerst bei einem anderen Getränk Original wählen",
         Outcome::Grounds => "Satzbehälter leeren und 10 s draußen lassen",
         Outcome::Unready => "Die Maschine ist noch nicht bereit",
         Outcome::Water => "Wassertank füllen",
@@ -126,6 +143,8 @@ pub const fn fault(code: u8) -> &'static str {
         0x17 => "Tank leer",
         0x29 => "Heizungssensor",
         0x2A => "Heizung",
+        0x40 => "Etwas lief zu lange",
+        TANK => "Schalter des Wassertanks",
         _ => "unbekannt",
     }
 }
@@ -181,11 +200,12 @@ pub fn picture(drink: Drink) -> Picture {
 }
 
 /// Get what the program waits for, and the text of the key that confirms it.
-pub const fn question(question: Question, state: &State) -> (&'static str, Option<&'static str>) {
+pub fn question(question: Question, state: &State) -> (&'static str, Option<&'static str>) {
     let next = Some("Weiter");
     match question {
         Question::BrewUnit => ("Wassertank herausnehmen, die Brühgruppe dahinter prüfen und den Tank einsetzen", None),
-        Question::Coffee => ("Bohnen nachfüllen", next),
+        Question::Coffee if state.alarms.contains(Alarm::Waiting) => ("Bohnen nachfüllen", next),
+        Question::Coffee => ("Kaffeepulver einfüllen", next),
         Question::Confirm => {
             let text = match state.function {
                 _ if state.alarms.contains(Alarm::WaterCircuit) => "Wassertank prüfen und fest einsetzen",
@@ -211,12 +231,31 @@ pub const fn question(question: Question, state: &State) -> (&'static str, Optio
         },
         Question::Done => ("Fertig", Some("OK")),
         Question::EmptyTank => ("Wassertank leeren und wieder einsetzen", next),
-        Question::FillTank => ("Wassertank ausspülen und mit frischem Wasser füllen", next),
+        Question::FillTank => match state.function {
+            Function::Descaling | Function::Filling => ("Wassertank ausspülen und mit frischem Wasser füllen", next),
+            Function::Filter => ("Wassertank füllen", next),
+            Function::Blocked
+            | Function::Cleaning
+            | Function::Drink
+            | Function::Emptying
+            | Function::Missing
+            | Function::NoWater
+            | Function::Ready
+            | Function::Removal
+            | Function::Restore
+            | Function::Rinse
+            | Function::Standby
+            | Function::Start
+            | Function::SwitchOff
+            | Function::SwitchOn => ("Wassertank füllen, dann geht es weiter", None),
+        },
         Question::PlaceCup => ("Leere Tasse unterstellen", next),
-        Question::Refit if !state.switches.has_tank => ("Wassertank einsetzen", None),
-        Question::Refit if !state.switches.has_container => ("Satzbehälter einsetzen", None),
-        Question::Refit => ("Zubehör wieder einsetzen", None),
-        Question::Refresh => ("Wassertank füllen und Satzbehälter leeren", None),
+        Question::Refit | Question::Refresh if !state.switches.has_tank => (TANK_OUT, None),
+        Question::Refit | Question::Refresh if !state.switches.has_container => (CONTAINER_OUT, None),
+        Question::Refit => (refit(state), None),
+        Question::Refresh if !state.alarms.contains(Alarm::GroundsFull) => ("Wassertank füllen", None),
+        Question::Refresh if state.switches.is_water_low => ("Wassertank füllen und Satzbehälter leeren", None),
+        Question::Refresh => ("Satzbehälter leeren und 10 s draußen lassen", None),
         Question::TakeCup => ("Tasse wegnehmen", next),
     }
 }
@@ -224,9 +263,20 @@ pub const fn question(question: Question, state: &State) -> (&'static str, Optio
 /// Get the words for the permission of the radio module.
 pub const fn radio(radio: Radio) -> &'static str {
     match radio {
-        Radio::Off => "WLAN aus",
+        Radio::Off => "kein Modul",
         Radio::On => "nein",
         Radio::Remote => "ja",
+    }
+}
+
+/// Get what the user has to put to the outlet.
+fn refit(state: &State) -> &'static str {
+    match (state.function, state.drink.and_then(Drink::needs)) {
+        (Function::Cleaning, _) => CLEANING,
+        (Function::Descaling | Function::Emptying | Function::Filling | Function::Filter | Function::NoWater, _)
+        | (Function::Drink, Some(Accessory::Spout)) => SPOUT,
+        (Function::Drink, Some(_)) => "Milchbehälter wieder einsetzen",
+        _ => "Zubehör wieder einsetzen",
     }
 }
 
@@ -276,7 +326,7 @@ pub const fn strength(strength: Strength) -> &'static str {
     match strength {
         Strength::Double => "doppelt",
         Strength::Mild => "mild",
-        Strength::NoBeans => "Kaffeepulver",
+        Strength::NoBeans => "Pulver",
         Strength::Normal => "normal",
         Strength::Strong => "stark",
         Strength::VeryMild => "sehr mild",

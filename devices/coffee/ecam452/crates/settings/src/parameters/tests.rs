@@ -263,7 +263,7 @@ fn a_setting_changes_its_values() {
     let mut parameters = Parameters::default();
     set(&mut parameters, Id::FLAGS, 0x8D);
     _ = parameters.take_news();
-    parameters.change(Setting::Switches(Switches { has_tones: false, is_saving: true }));
+    parameters.change(Setting::Switches(Switches { has_filter: true, has_tones: false, is_saving: true }));
     assert_eq!(parameters.get(Id::FLAGS), 0x99, "the other bits stay");
     parameters.change(Setting::Hardness(Level::new(1).unwrap_or_default()));
     parameters.change(Setting::Radio(Radio::Remote));
@@ -277,6 +277,9 @@ fn a_setting_changes_its_values() {
     let values = parameters.group(54).map(|(first, values)| (first, values.collect::<Vec<_>>()));
     assert_eq!(values, Some((9_066, Vec::from([0x0061_6441, 0, 0, 0, 0, 0]))), "its name");
     assert!(parameters.group(59).is_none(), "no such group");
+    set(&mut parameters, Id::FILTER, 5);
+    parameters.change(Setting::Switches(Switches { has_filter: false, has_tones: false, is_saving: true }));
+    assert_eq!((parameters.get(Id::FLAGS), parameters.get(Id::FILTER)), (0x19, 0), "the filter was taken out");
 }
 
 #[test]
@@ -292,6 +295,12 @@ fn active_beans_count_with_a_name() {
     assert_eq!((parameters.beans(), parameters.settings().coffee_temperature), (beans, 2), "the temperature, too");
     parameters.change(Setting::Choices(Choices::default()));
     assert_eq!(parameters.settings().coffee_temperature, 1, "without beans that of the settings");
+    parameters.change(Setting::Choices(Choices { beans: Some(place), ..Choices::default() }));
+    parameters.change(Setting::Beans(Place::default(), Beans::default()));
+    let active = |own: &Parameters| Choices::from_value(own.get(Id::CHOICES))?.beans;
+    assert_eq!(active(&parameters), Some(place), "another place");
+    parameters.change(Setting::Beans(place, Beans::default()));
+    assert_eq!(active(&parameters), None, "deleted beans are not active");
 }
 
 #[test]

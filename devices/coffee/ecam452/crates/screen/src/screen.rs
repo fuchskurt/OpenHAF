@@ -13,9 +13,9 @@ use ecam_messages::{
     drink::{Extra, Page as Deck},
     name::Name,
     recipe::{COFFEE, Key as Recipe, MILK, Order, Shift, Size, Strength, Tea, WATER},
-    request::{Act, Brew, Request},
-    setting::{Beans, Brightness, Choices, Level, Radio, Setting, Switches, User},
-    state::{Function, State},
+    request::{Act, Brew, Request, Stock},
+    setting::{Beans, Brightness, Choices, Level, Place, Radio, Setting, Switches, User},
+    state::{Function, State, Step},
 };
 use ecam_model::{time::Millis, view::Question};
 
@@ -27,6 +27,10 @@ const NOTICE: u32 = 5_000;
 const HOLD: u32 = 500;
 /// Time in ms between two repeated changes.
 const REPEAT: u32 = 120;
+/// Time in ms in which a touch can still be meant for the page before.
+const CALM: u32 = 700;
+/// Most distance in points between two touches of the same place.
+const NEAR: u16 = 40;
 /// Least way in points of a finger that turns a page.
 const SWIPE: u16 = 60;
 /// Steps of the coffee in ml.
@@ -56,8 +60,20 @@ struct Finger {
     last:   [u16; 2],
     /// Time of the next repeated change.
     repeat: Millis,
-    /// Whether it has only turned the light on or closed a notice.
+    /// Whether it does nothing, because it has only turned the light on or
+    /// closed a notice, or was lost.
     wakes:  bool,
+}
+
+/// Touch that a second one can repeat by mistake.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Tap {
+    /// What it did, `None` if it did nothing.
+    action: Option<Action>,
+    /// Time.
+    at:     Millis,
+    /// Place.
+    place:  [u16; 2],
 }
 
 /// What the pages need beside the state of the machine.
@@ -90,20 +106,29 @@ pub(crate) struct Look {
 /// What the display shows.
 #[derive(Debug)]
 pub struct Screen {
+    /// Part of the drinks that is shown.
+    deck:     u16,
     /// Finger, `None` without one.
     finger:   Option<Finger>,
+    /// End of the time in which a page that came by itself is new.
+    fresh:    Millis,
+    /// Whether the user could have more at the last look.
+    had_more: bool,
+    /// Last touch.
+    last:     Option<Tap>,
     /// Light.
     light:    Light,
     /// What the pages need.
     look:     Look,
     /// What the program asked at the last look.
     question: Option<Question>,
+
     /// Tone to make.
-    tone:     Option<Tone>,
+    tone:    Option<Tone>,
     /// Last touch.
-    touched:  Millis,
+    touched: Millis,
     /// Function at the last look.
-    was:      Option<Function>,
+    was:     Option<Function>,
 }
 
 impl Screen {
@@ -111,9 +136,13 @@ impl Screen {
     fn apply(&mut self, action: Action, client: &mut Client) {
         match action {
             Action::Act(act) => client.ask(Request::Act(act)),
-            Action::Back => self.go(self.look.page.parent()),
+            Action::Back => self.leave(client),
             Action::Change(value, way) => self.change(value, way, client),
             Action::Choose(beans) => Self::choose(client, |choices| Choices { beans, ..choices }),
+            Action::Delete(place) => {
+                client.ask(Request::Set(Setting::Beans(place, Beans::default())));
+                self.go(Page::Beans);
+            },
             Action::Favour => {
                 if let Page::Recipe(drink) = self.look.page
                     && let profile = choices(client).profile
@@ -123,14 +152,15 @@ impl Screen {
                     client.ask(Request::Set(Setting::User(profile, User { favourites, ..user })));
                 }
             },
+            Action::Filled => client.ask(Request::Beans(Stock::Enough)),
             Action::Go(page) => {
                 self.go(page);
                 self.prepare(client);
             },
+            // The changes stay until the power board has them.
             Action::Keep => {
                 if let Some(order) = self.look.order {
                     client.ask(Request::Keep(Brew::Own(order)));
-                    self.look.is_edited = false;
                 }
             },
             Action::Name => self.keep_name(client),
@@ -158,6 +188,12 @@ impl Screen {
                 }
             },
             Action::Type(letter) => self.write(letter),
+            Action::Unfit => {
+                if let Some(own) = client.store().switches() {
+                    client.ask(Request::Set(Setting::Switches(Switches { has_filter: false, ..own })));
+                }
+                self.go(Page::Care);
+            },
             Action::User(profile) => Self::choose(client, |choices| Choices { profile, ..choices }),
         }
     }
@@ -271,7 +307,12 @@ impl Screen {
     }
 
     /// Follow what the machine does.
-    fn follow(&mut self, state: &State) {
+    fn follow(&mut self, now: Millis, state: &State) {
+        let has_more = state.step == Step::More;
+        if (self.was, self.question, self.had_more) != (Some(state.function), state.question, has_more) {
+            self.fresh = now.after(CALM);
+        }
+        self.had_more = has_more;
         let was = self.was.replace(state.function);
         if state.question.is_some() && state.question != self.question {
             self.tone = Some(Tone::Attention);
@@ -286,29 +327,53 @@ impl Screen {
         }
     }
 
-    /// Show a page from its begin on.
+    /// Show a page from its begin on, and the drinks where they were left.
     const fn go(&mut self, page: Page) {
+        if matches!(self.look.page, Page::Drinks) {
+            self.deck = self.look.sheet;
+        }
         self.look.page = page;
-        self.look.sheet = 0;
+        self.look.sheet = if matches!(page, Page::Drinks) { self.deck } else { 0 };
+    }
+
+    /// Whether a touch was meant for the page before: the machine has changed
+    /// the page just now, or it is the second one at the same place, which
+    /// does something else by now. Stop may only be such a second one.
+    fn is_hasty(&self, now: Millis, place: [u16; 2], below: Option<Action>) -> bool {
+        let Some(action) = below else { return false };
+        let is_fresh = now < self.fresh;
+        let is_second = self.last.is_some_and(|last| {
+            let is_near = last.place.into_iter().zip(place).all(|(one, other)| one.abs_diff(other) <= NEAR);
+            is_near && last.action != below && (is_fresh || now < last.at.after(CALM))
+        });
+        is_fresh && action != Action::Act(Act::Stop) || is_second && !matches!(action, Action::Type(_))
     }
 
     /// Whether something has to happen soon without a new touch or state.
     #[inline]
     #[must_use = "the state is only read"]
-    pub const fn is_held(&self) -> bool { self.finger.is_some() }
+    pub fn is_held(&self) -> bool { self.finger.is_some_and(|finger| finger.action.is_some()) }
 
-    /// Keep the name of the keyboard.
+    /// Keep the name of the keyboard. New beans are used at once.
     fn keep_name(&mut self, client: &mut Client) {
         let Page::Letters(owner) = self.look.page else { return };
         let name = Name::new(self.look.name.as_str()).unwrap_or_default();
         let setting = match owner {
+            Owner::Beans(_) if name.as_str().is_empty() => None,
             Owner::Beans(place) => client.store().beans(place).map(|own| Setting::Beans(place, Beans { name, ..own })),
             Owner::User(profile) => {
                 client.store().user(profile).map(|own| Setting::User(profile, User { name, ..own }))
             },
         };
-        if let Some(own) = setting {
-            client.ask(Request::Set(own));
+        let Some(own) = setting else {
+            self.leave(client);
+            return;
+        };
+        client.ask(Request::Set(own));
+        if let Owner::Beans(place) = owner
+            && is_free(place, client)
+        {
+            Self::choose(client, |choices| Choices { beans: Some(place), ..choices });
         }
         self.go(self.look.page.parent());
     }
@@ -317,6 +382,13 @@ impl Screen {
     fn key(&self, client: &Client) -> Option<Recipe> {
         let Page::Recipe(drink) = self.look.page else { return None };
         Some(Recipe { drink, profile: choices(client).profile, size: self.look.size })
+    }
+
+    /// Go back. Beans without a name have no page.
+    fn leave(&mut self, client: &Client) {
+        let page = self.look.page;
+        let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
+        self.go(if is_new { Page::Beans } else { page.parent() });
     }
 
     /// Get the key beside the display whose light is on.
@@ -349,7 +421,19 @@ impl Screen {
             sheet:     0,
             size:      Size::Medium,
         };
-        Self { finger: None, light: Light::new(now), look, question: None, tone: None, touched: now, was: None }
+        Self {
+            deck: 0,
+            finger: None,
+            fresh: now,
+            had_more: false,
+            last: None,
+            light: Light::new(now),
+            look,
+            question: None,
+            tone: None,
+            touched: now,
+            was: None,
+        }
     }
 
     /// Prepare a page that the user has chosen.
@@ -392,7 +476,9 @@ impl Screen {
     /// Follow a touch on the page that `scene` shows.
     #[inline]
     pub fn touch(&mut self, now: Millis, event: Event, scene: &Scene, client: &mut Client) {
-        self.touched = now;
+        if event != Event::Lost {
+            self.touched = now;
+        }
         match event {
             Event::Finger(place) => {
                 if let Some(ref mut finger) = self.finger {
@@ -405,8 +491,12 @@ impl Screen {
                 // always acts.
                 let has_notice = self.look.failure.take().is_some();
                 let below = scene.action_at(place);
+                let is_hasty = self.is_hasty(now, place, below);
                 let wakes = was_dark || has_notice && below != Some(Action::Act(Act::Stop));
-                let action = below.filter(|_| !wakes);
+                let action = below.filter(|_| !wakes && !is_hasty);
+                if !is_hasty && (action.is_some() || wakes) {
+                    self.last = Some(Tap { action, at: now, place });
+                }
                 self.finger = Some(Finger { action, first: place, last: place, repeat: now.after(HOLD), wakes });
                 if action.is_some() {
                     self.tone = Some(Tone::Click);
@@ -418,7 +508,11 @@ impl Screen {
             },
             Event::Gone => {
                 let Some(finger) = self.finger.take().filter(|own| !own.wakes) else { return };
-                if finger.action.is_some_and(is_quick) || self.turn(&finger, scene, client) {
+                if finger.action.is_some_and(is_quick) {
+                    return;
+                }
+                if self.turn(&finger, scene, client) {
+                    self.last = None;
                     return;
                 }
                 if let Some(action) = finger.action
@@ -434,6 +528,14 @@ impl Screen {
                     self.tone = Some(Tone::Click);
                     self.look.deck = key.deck();
                     self.go(Page::Drinks);
+                    self.look.sheet = 0;
+                }
+            },
+            // Its end is not known, so it does nothing any more.
+            Event::Lost => {
+                if let Some(ref mut finger) = self.finger {
+                    finger.action = None;
+                    finger.wakes = true;
                 }
             },
         }
@@ -464,15 +566,16 @@ impl Screen {
         }
         self.look.failure = self.look.failure.filter(|&(_, until)| now < until);
         if let Some(state) = client.state().copied() {
-            self.follow(&state);
+            self.follow(now, &state);
         }
         if now >= self.touched.after(HOME) && self.look.page != Page::Drinks {
             self.go(Page::Drinks);
         }
         if let Some(key) = self.key(client) {
             let order = client.recipe(key);
-            if !self.look.is_edited && order.is_some() {
+            if order.is_some() && (!self.look.is_edited || self.look.order == order) {
                 self.look.order = order;
+                self.look.is_edited = false;
             }
         }
         if let Some(ref mut finger) = self.finger
@@ -510,6 +613,11 @@ impl Screen {
 /// Get what is chosen for all drinks, or the usual choice before the power
 /// board has sent it.
 pub(crate) fn choices(client: &Client) -> Choices { client.store().choices().unwrap_or_default() }
+
+/// Whether a place has no beans.
+fn is_free(place: Place, client: &Client) -> bool {
+    client.store().beans(place).is_none_or(|own| own.name.as_str().is_empty())
+}
 
 /// Whether an action does not wait for the end of its touch.
 const fn is_quick(action: Action) -> bool { matches!(action, Action::Act(Act::Stop) | Action::Change(..)) }

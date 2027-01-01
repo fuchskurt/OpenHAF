@@ -172,6 +172,14 @@ impl Parameters {
             let kept = if matches!(setting, Setting::Switches(_)) { self.get(id) & !SWITCHED } else { 0 };
             self.put(id, kept | value);
         }
+        // Beans without a name are none.
+        if let Setting::Beans(place, own) = setting
+            && own.name.as_str().is_empty()
+            && let Some(choices) = Choices::from_value(self.get(Id::CHOICES))
+            && choices.beans == Some(place)
+        {
+            self.change(Setting::Choices(Choices { beans: None, ..choices }));
+        }
         self.derive();
     }
 

@@ -1,12 +1,12 @@
 //! Beans and what they change.
 #![expect(clippy::non_ascii_literal, reason = "the display shows German texts")]
 
-use super::{BODY, head, list, profiles};
+use super::{BODY, Button, button, head, list, profiles};
 use crate::{
     action::{Action, Owner, Page, Value},
     client::Client,
     line::Line,
-    scene::{Align, Colour, Scene, Style},
+    scene::{Colour, Scene, Style},
     screen::choices,
     symbol::Sign,
     words,
@@ -21,8 +21,7 @@ pub fn blend(place: Place, client: &Client, scene: &mut Scene) {
     let colour = scene.touch(name, Action::Go(Page::Letters(Owner::Beans(place))), Colour::TILE);
     scene.panel(name, colour);
     scene.sign(name.right(64), Sign::Pencil, Colour::TEXT);
-    let text = if own.name.as_str().is_empty() { "Name eingeben" } else { own.name.as_str() };
-    scene.text(name.narrowed(16).left(370), Style::TEXT, text);
+    scene.text(name.narrowed(16).left(370), Style::TEXT, own.name.as_str());
     let dial = if own.dial.get() == 0 { Line::new().text("–") } else { Line::new().number(own.dial.get().into()) };
     let heat = own.temperature.map_or("normal", words::temperature);
     for (number, (title, value, what)) in (1..).zip([
@@ -33,7 +32,9 @@ pub fn blend(place: Place, client: &Client, scene: &mut Scene) {
         list::change(list::line(number), title, value, what, scene);
     }
     let hint = "Den Mahlgrad von Hand einstellen, während die Mühle mahlt";
-    scene.paragraph(BODY.lines(206, 256), Style::SMALL.at(Align::Middle).with(Colour::FAINT), hint);
+    scene.paragraph(BODY.lines(206, 262).left(310), Style::SMALL.with(Colour::FAINT), hint);
+    let delete = Button { action: Action::Delete(place), colour: Colour::STOP, text: "Löschen" };
+    button(BODY.lines(210, 258).right(144), delete, scene);
 }
 
 /// Draw the choice of the beans.
@@ -46,7 +47,8 @@ pub fn choice(client: &Client, scene: &mut Scene) {
         let name = client.store().beans(place).unwrap_or_default().name;
         let edit = Action::Go(Page::Blend(place));
         if name.as_str().is_empty() {
-            let colour = scene.touch(area, edit, Colour::TILE);
+            let create = Action::Go(Page::Letters(Owner::Beans(place)));
+            let colour = scene.touch(area, create, Colour::TILE);
             scene.panel(area, colour);
             scene.sign(area.left(48), Sign::Plus, Colour::FAINT);
             scene.text(area.without(56), Style::TEXT.with(Colour::FAINT), "Neue Bohnen");

@@ -13,7 +13,7 @@ words, touches and the talk with the power board are in [`crates/screen`](../cra
 | Task         | Waits for                                       | Does                                                                     |
 | ------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
 | `link`       | Time of the next block, end of the DMA of SPI2  | Exchanges blocks, says Hello, repeats the request of the user until its answer comes, acknowledges changed values, answers the messages of an update |
-| `touch`      | Low level of PE1                                | Reads the message of the touch controller at I2C3, and makes a touch or a key of it |
+| `touch`      | Low level of PE1, 10 s without a message        | Reads the message of the touch controller at I2C3, and makes a touch or a key of it. Asks a controller without a message whether it still answers |
 | `screen`     | Touch, news of the power board, 0.5 s           | Makes the list of the shapes of the page. If it differs from the last one, the DMA2D draws it into the hidden picture, and the next frame shows it |
 | `light`      | Order of `screen`                               | Brightness of the display, lights of the keys                            |
 | `sound`      | Order of `screen`                               | Tones of the buzzer with TIM2, if the setting allows them                |
@@ -22,7 +22,12 @@ words, touches and the talk with the power board are in [`crates/screen`](../cra
 - A press of Stop acts at once and replaces all requests that wait. A change is repeated while it is touched, and all others act at the
   end of the touch.
 - A request without an answer for 1 s is given up and shown.
-- A touch without a message for 10 s has ended.
+- A finger without a message for 10 s is lost. It does nothing any more, also if it moves again, until it has left the display.
+- A second touch at the same place within 0.7 s does nothing if that place does something else by now. In the first 0.7 s of a page that
+  came by itself only Stop acts, if the touch before was not at the same place.
+- A touch controller that fails five times in a row is sought again, after nine clock pulses that free the bus. After 3 s without one the
+  chip is reset. Until the controller is found the display says no Hello, so the power board ends the program and starts none, and a page
+  tells it after 3 s.
 - A fault of the processor resets the chip, and the loader starts the firmware again.
 
 ## Clocks and supply
@@ -88,23 +93,25 @@ not in place has a grey symbol.
 | Off             | Standby                       | Large tile to switch on                                                       |
 | Drinks          | Keys hot, cold and to go      | Tiles with symbol and name, drinks 1–18, 19–32 and 33–50. The light of the key is on |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
-| Recipe          | Touch of a drink              | Size, strength, amounts and tea temperature with minus and plus, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware |
+| Recipe          | Touch of a drink              | Size, strength, amounts and tea temperature with minus and plus, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware. A pot shows the number of its cups with the amount of one |
 | Running         | Function other than 67 and 69 | Name, step in words, progress, amounts, large stop if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows a tile for more of the same |
 | Question        | Question other than 0         | What the user has to do, and a tile to confirm if the [table](protocol.md#questions) has one |
 | Menu            | Symbol in the header          | Care, settings, profiles, beans, information, switch off                      |
-| Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts |
+| Care            | Menu                          | Rinse, milk container, descaling, filter, emptying, brew unit. Each asks before it starts. In the standby each only offers to switch on. The page of the filter has a key for one that was taken out |
 | Settings        | Menu                          | Coffee temperature, switching off, water hardness, energy saving, tones, remote control, brightness, settings of the factory |
 | Profiles        | Menu                          | Four profiles: choose, and change the name with a keyboard                    |
-| Beans           | Menu                          | None and four beans: choose, and change name, dial, temperature and strength  |
+| Beans           | Menu                          | None and four beans: choose, change name, dial, temperature and strength, delete. New beans get their name first and are then active |
 | Information     | Menu                          | Versions of both boards, counters, shares for the care, last fault, damaged blocks and packets |
-| Notes           | Line with an alarm            | All alarms with what the user has to do                                       |
+| Notes           | Line with an alarm            | All alarms with what the user has to do. In the ready machine a fault has a key to acknowledge it, and few beans one for a full hopper |
 | No connection   | No valid block for 500 ms     | That the power board does not answer                                          |
+| No touch panel  | Touch controller silent for 3 s | That the display does not react, and that the plug has to be pulled    |
 | Other version   | Answer to Hello               | Both versions, and that the power board or the display needs its update       |
 
 - The pages of the running program and of its question come by themselves and hide all others. After a drink its page of drinks comes back.
+  The drinks stay at the part where they were left. A key beside the display shows the first one.
 - After 60 s without a touch a menu goes back to the drinks.
 - Start sends a Brew with the key if nothing was changed on the page, else with the whole recipe. Only the tile to keep it changes the
-  EEPROM.
+  EEPROM. The changes stay on the page until the power board has them.
 - An outcome other than 0 is shown in words for 5 s at most. The next touch only closes it, except for Stop.
 - A new machine shows its first filling by itself, as the power board starts it.
 - In the standby the menu and its pages stay open, and instead of the drinks there is the tile to switch on.
@@ -117,7 +124,7 @@ are in `crates/screen/src/words.rs` in this order, the most important one first:
 | Alarm                            | Line                      | What the user has to do                                  |
 | -------------------------------- | ------------------------- | -------------------------------------------------------- |
 | Boiler or its sensor             | Heizung gestört           | Netzstecker ziehen und die Maschine prüfen lassen        |
-| Service                          | Störung, with the fault   | Maschine aus- und wieder einschalten                     |
+| Service, not with the one before | Störung, with the fault   | Maschine aus- und wieder einschalten, and for the fault 41 Wassertank herausnehmen und wieder einsetzen |
 | Tank missing                     | Wassertank fehlt          | Wassertank einsetzen                                     |
 | Water low                        | Wassertank füllen         | Frisches Wasser in den Tank füllen                       |
 | Grounds container full           | Satzbehälter leeren       | Satzbehälter leeren und 10 s draußen lassen              |
@@ -130,9 +137,9 @@ are in `crates/screen/src/words.rs` in this order, the most important one first:
 | Too much coffee                  | Zu viel Kaffeepulver      | Weniger Kaffeepulver nehmen                              |
 | Milk container has to be cleaned | Milchbehälter reinigen    | Regler auf Clean drehen und die Reinigung starten        |
 | Descaling due                    | Entkalken fällig          | Im Menü unter Pflege das Entkalken starten               |
-| Water filter used up             | Wasserfilter wechseln     | Neuen Filter einsetzen und unter Pflege starten          |
+| Water filter used up             | Wasserfilter wechseln     | Unter Pflege den neuen Filter starten oder den alten abmelden |
 | EEPROM                           | Speicher gestört          | Änderungen werden nicht gespeichert                      |
-| Radio module                     | Funkmodul antwortet nicht | Maschine kurz vom Netz trennen oder das Modul ausschalten |
+| Radio module                     | Funkmodul antwortet nicht | Netzstecker kurz ziehen oder Fernsteuerung auf kein Modul stellen |
 
 | Question                       | Text                                                     |
 | ------------------------------ | -------------------------------------------------------- |
@@ -141,14 +148,21 @@ are in `crates/screen/src/words.rs` in this order, the most important one first:
 | 1, milk container              | Milchbehälter jetzt reinigen                             |
 | 1, brew unit                   | Brühgruppe herausnehmen, mit Wasser spülen und wieder einsetzen |
 | 1, others                      | Bereit für den nächsten Schritt                          |
-| 2                              | Wassertank ausspülen und mit frischem Wasser füllen      |
+| 2, descaling and first filling | Wassertank ausspülen und mit frischem Wasser füllen      |
+| 2, filter                      | Wassertank füllen                                        |
+| 2, others                      | Wassertank füllen, dann geht es weiter, without a key    |
 | 3                              | Wassertank leeren und wieder einsetzen                   |
 | 4                              | Leere Tasse unterstellen                                 |
 | 5                              | Tasse wegnehmen                                          |
-| 6                              | Wassertank füllen und Satzbehälter leeren                |
-| 7                              | Bohnen nachfüllen                                        |
+| 6 and 9, tank missing          | Wassertank einsetzen                                     |
+| 6 and 9, grounds container missing | Satzbehälter einsetzen                               |
+| 6, others                      | Wassertank füllen, Satzbehälter leeren und 10 s draußen lassen, or both. A key switches off |
+| 7, alarm 20                    | Bohnen nachfüllen                                        |
+| 7, others                      | Kaffeepulver einfüllen                                   |
 | 8                              | Wassertank herausnehmen, die Brühgruppe dahinter prüfen und den Tank einsetzen |
-| 9                              | Wassertank einsetzen, Satzbehälter einsetzen, or Zubehör wieder einsetzen |
+| 9, milk container              | Milchbehälter einsetzen und Regler auf Clean drehen      |
+| 9, hot water, tea and care     | Wasserauslauf einsetzen                                  |
+| 9, drink with milk             | Milchbehälter wieder einsetzen                           |
 | 10                             | Fertig                                                   |
 
 | Before the start of | Text                                                                              |

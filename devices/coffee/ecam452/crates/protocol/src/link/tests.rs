@@ -67,6 +67,18 @@ impl Setup {
         self.handle(now, Received::Block(&sender, &message))
     }
 
+    /// Say Hello as the display board, and take all values.
+    fn greet(&mut self, now: u32) {
+        let mut message = self.exchange(now, AWAY, (1, 1, &[])).reply;
+        for _ in 0..40_u8 {
+            message = match message.kind() {
+                0x42 => self.exchange(now, AWAY, (0xC2, message.tag(), &[])).reply,
+                _ => self.poll(now),
+            };
+        }
+        assert_eq!(self.link.silence(Millis::new(now.into())), 0, "it knows the messages");
+    }
+
     /// Complete an exchange.
     fn handle(&mut self, now: u32, received: Received<'_>) -> Turn {
         self.link.handle(Millis::new(now.into()), received, &self.bench.machine(), &mut self.parameters)
@@ -101,7 +113,7 @@ impl Setup {
         let mut setup = Self::default();
         setup.bench.view.function = Function::Ready;
         setup.bench.report.tank = Tank { capacity: Millilitres::new(710), left: Millilitres::new(710) };
-        setup.poll(0);
+        setup.greet(0);
         setup
     }
 
@@ -148,7 +160,7 @@ fn state(message: &Packet) -> Option<State> { State::from_bytes(message.content(
 #[test]
 fn a_request_is_done_once_for_its_tag() {
     let mut setup = Setup::default();
-    setup.poll(0);
+    setup.greet(0);
     let wanted = Some(Command::Run(Function::SwitchOn));
     let first = setup.ask(0, 3, &[0x6A]);
     assert_eq!(first.command, wanted, "turn on");
@@ -190,7 +202,7 @@ fn a_hello_makes_every_tag_a_new_one() {
 #[test]
 fn an_answer_ends_with_the_link() {
     let mut setup = Setup::default();
-    setup.poll(0);
+    setup.greet(0);
     assert_eq!(setup.ask(0, 3, &[0x6A]).reply.kind(), 0x83, "the answer");
     assert_eq!(setup.lose(SILENCE.strict_sub(1)).reply.kind(), 0x83, "the display board may still wait");
     assert_eq!(setup.lose(SILENCE).reply.kind(), STATE, "it is silent");
@@ -281,14 +293,14 @@ fn a_drink_is_checked_before_it_starts() {
         (&[1, 0x0D, 20, 0], 0, "its own recipe"),
     ];
     for (now, (content, outcome, name)) in (1_000..).step_by(200).zip(cases) {
-        setup.poll(now);
+        setup.greet(now);
         let (found, command) = setup.outcome(now, 8, content);
         assert_eq!((found, command.is_some()), (Some(outcome), outcome == 0), "{name}");
     }
     setup.bench.report.tank.left = Millilitres::new(260);
     setup.bench.observation.inputs.is_full_sure = true;
     assert_eq!(setup.parameters.set(Id::GROUNDS, 562), Ok(()), "a full container");
-    setup.poll(3_000);
+    setup.greet(3_000);
     assert_eq!(setup.outcome(3_000, 8, &[3, 2]).0, Some(8), "the water comes before the grounds");
     assert_eq!(setup.outcome(3_010, 8, &[1, 1]).0, Some(9), "the grounds");
     setup.bench.view.function = Function::Rinse;
@@ -299,6 +311,7 @@ fn a_drink_is_checked_before_it_starts() {
 fn a_drink_gets_the_recipe_of_the_power_board_and_the_beans() {
     let mut setup = Setup::ready();
     assert_eq!(setup.outcome(1, 0x0A, &[0x41, 0x0D, 55, 0]), (Some(0), None), "espresso of the second profile");
+    setup.poll(2);
     let recipe = setup.ask(2, 9, &[0x41, 1]).reply;
     assert_eq!(parts(&recipe).2, [0, 0x41, 0x0D, 55, 0], "it is kept");
     let beans = [0x70, 0x23, b'A', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0];
@@ -312,6 +325,7 @@ fn a_drink_gets_the_recipe_of_the_power_board_and_the_beans() {
     let own = (Millilitres::new(55), Some(Milligrams::new(10_500)), 2);
     assert_eq!(brewed, Some(((3, 1), own)), "its recipe, a stronger dose, and its profile");
     assert_eq!(setup.outcome(6, 0x0A, &[0x41, 1]).0, Some(0), "back to the firmware");
+    setup.poll(7);
     assert_eq!(parts(&setup.ask(7, 9, &[0x41, 1]).reply).2, [0, 0x41, 0x11, 40, 0], "its recipe again");
 }
 
@@ -356,14 +370,14 @@ fn a_program_needs_its_state_of_the_machine() {
         (Function::SwitchOff, 0x6B, 6),
     ] {
         let now = u32::from(setup.tag).strict_mul(200).strict_add(1_000);
-        setup.poll(now);
+        setup.greet(now);
         setup.bench.view.function = function;
         let (found, command) = setup.outcome(now, 3, &[code]);
         assert_eq!((found, command.is_some()), (Some(outcome), outcome == 0), "{code:#X} in {function:?}");
     }
     setup.bench.view.function = Function::Ready;
     setup.bench.observation.inputs.accessory = Accessory::ColdMilkCleaning;
-    setup.poll(9_000);
+    setup.greet(9_000);
     assert_eq!(setup.outcome(9_000, 3, &[0x6E]).0, Some(0), "the container is turned");
 }
 
@@ -389,9 +403,11 @@ fn the_user_acknowledges_a_fault_with_the_first_try() {
     setup.bench.report.fault = Some(Fault::LoadTime);
     setup.bench.view.alarms.set(Alarm::Service, true);
     assert_eq!(setup.outcome(2, 4, &[1]), (Some(0), Some(Command::Confirm)), "a confirmation");
-    assert_eq!(setup.outcome(3, 8, &[1, 1]), (Some(6), Some(Command::Confirm)), "a drink does not start yet");
+    assert_eq!(setup.outcome(3, 8, &[1, 1]), (Some(10), Some(Command::Confirm)), "a drink does not start yet");
+    setup.bench.report.fault = Some(Fault::OverTemperature);
+    assert_eq!(setup.outcome(4, 8, &[1, 1]), (Some(6), None), "nobody can acknowledge this one");
     setup.bench.report.fault = None;
-    assert_eq!(setup.outcome(4, 8, &[1, 1]).0, Some(0), "the next try does");
+    assert_eq!(setup.outcome(5, 8, &[1, 1]).0, Some(0), "the next try does");
 }
 
 #[test]
@@ -417,10 +433,12 @@ fn the_active_user_ends_with_the_link() {
     let at = Millis::new;
     let active = Sender { user: User::Active, ..AWAY };
     assert!(!setup.link.is_user_active(at(0)), "nobody yet");
+    setup.greet(100);
     let _touched = setup.exchange(100, active, (0, 0, &[]));
     assert!(setup.link.is_user_active(at(599)), "the last block said so");
     assert!(!setup.link.is_user_active(at(600)), "the display board is silent");
     assert_eq!(setup.link.silence(at(600)), SILENCE, "for 500 ms");
+    setup.greet(700);
     let _again = (setup.exchange(700, active, (4, 1, &[1])), setup.poll(710));
     assert!(!setup.link.is_user_active(at(710)), "the user left");
 }
@@ -499,7 +517,7 @@ fn a_change_of_the_settings_is_told_to_the_program() {
 fn the_display_board_can_do_all_but_an_update() {
     let mut setup = Setup::default();
     setup.poll(0);
-    for (kind, content) in [(2, &[0xB0, 7][..]), (7, &[1])] {
+    for (kind, content) in [(2, &[0xB0, 7][..]), (6, &[1]), (7, &[1])] {
         assert_eq!(setup.outcome(1, kind, content), (Some(1), None), "{kind}");
     }
 }
@@ -507,15 +525,25 @@ fn the_display_board_can_do_all_but_an_update() {
 #[test]
 fn the_last_fault_is_kept() {
     let mut setup = Setup::default();
-    setup.bench.report.fault = Some(Fault::BoilerSensor);
+    setup.bench.view.fault = Some(Fault::BoilerSensor);
     setup.bench.view.alarms.set(Alarm::Service, true);
     setup.poll(0);
     assert_eq!(setup.parameters.get(Id::FAULT), 0, "not in standby");
     setup.bench.view.function = Function::Ready;
     setup.poll(1);
     assert_eq!(setup.parameters.get(Id::FAULT), 0x29, "its code");
-    setup.bench.report.fault = None;
-    assert_eq!(setup.module_state(2).map(|own| own.fault), Some(0x29), "the last one is shown");
+    let shown = |own: &Setup| own.module_state(2).map(|state| state.fault);
+    assert_eq!(shown(&setup), Some(0x29), "the state has it");
+    setup.bench.view.fault = None;
+    assert_eq!(shown(&setup), Some(0), "the state has no old one");
+    setup.bench.view.fault = Some(Fault::LoadTime);
+    assert_eq!(shown(&setup), Some(0x40), "a load was on for too long");
+    setup.bench.view.fault = None;
+    setup.bench.observation.inputs.pb12 = false;
+    setup.bench.observation.inputs.is_water_low = true;
+    assert_eq!(shown(&setup), Some(0x41), "the tank is full and empty");
+    setup.poll(3);
+    assert_eq!(setup.parameters.get(Id::FAULT), 0x41, "the last one is kept");
 }
 
 #[test]
@@ -669,6 +697,27 @@ fn the_count_of_the_beans_holds_until_the_module_is_missing() {
     setup.request(120_002, 6, &[1]);
     setup.request(120_003, 6, &[0]);
     assert_eq!(alarm(&setup, 120_004), Some(false), "filled up");
+    setup.request(120_005, 6, &[1]);
+    let refills = |one: &Setup| one.module_state(120_006).map(|own| own.refills);
+    assert_eq!((alarm(&setup, 120_006), refills(&setup)), (Some(true), Some(0)), "few again");
+    assert_eq!(setup.outcome(120_006, 6, &[0]).0, Some(0), "somebody at the display has filled it up");
+    assert_eq!((alarm(&setup, 120_006), refills(&setup)), (Some(false), Some(1)), "the module counts from there on");
+}
+
+#[test]
+fn a_display_board_with_other_messages_starts_nothing() {
+    let mut setup = Setup::default();
+    assert_eq!(setup.parameters.set(Id::RADIO, 3), Ok(()), "the permission");
+    setup.exchange(0, AWAY, (1, 1, &[]));
+    for now in (10..2_000).step_by(10) {
+        setup.poll(now);
+    }
+    assert_eq!(setup.module_state(2_000).map(|own| own.display), Some(Display::Firmware), "it answers");
+    assert_eq!(setup.link.silence(Millis::new(2_000)), 2_000, "but it takes no values");
+    assert_eq!(setup.request(2_000, 3, &[0x6A]), Some((0x83, Vec::from([6]))), "the machine stays off");
+    setup.bench.view.function = Function::Ready;
+    assert_eq!(setup.request(2_000, 8, &[1, 1]), Some((0x88, Vec::from([6]))), "no drink");
+    assert_eq!(setup.request(2_000, 3, &[0x6B]), Some((0x83, Vec::from([0]))), "it can be turned off");
 }
 
 #[test]
@@ -677,7 +726,7 @@ fn the_module_needs_the_permission() {
     for (radio, outcome) in [(1, 1), (3, 0)] {
         let now = u32::strict_mul(radio, 1_000);
         assert_eq!(setup.parameters.set(Id::RADIO, radio), Ok(()), "the permission");
-        setup.poll(now);
+        setup.greet(now);
         for (kind, content) in [(8, &[1, 1][..]), (RUN[0], &[0x6B]), (5, &[27, 0, 3, 0, 0, 0])] {
             let response = setup.respond(now, kind, content);
             let answer = response.reply.as_ref().and_then(|reply| reply.content().first().copied());

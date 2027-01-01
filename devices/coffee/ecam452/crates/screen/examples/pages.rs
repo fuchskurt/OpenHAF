@@ -9,8 +9,8 @@ use ecam_messages::{
     name::Name,
     recipe::{Key as Recipe, Order, Profile, Shift},
     request::{ANSWER, Greeting, Outcome, STATE, VALUES, VERSION},
-    setting::{Beans, Choices, Favourites, Level, Radio, Setting, Switches, User},
-    state::{Display, Function, Measures, State, Step},
+    setting::{Beans, Choices, Favourites, Level, Radio, Setting, Switches as Flags, User},
+    state::{Display, Function, Measures, State, Step, Switches},
     values::Values,
 };
 use ecam_model::{
@@ -34,7 +34,7 @@ use std::{
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 61] = [
+const TOUR: [(Touch, &str); 65] = [
     (Touch::Key(Key::Hot), "02-hot-1"),
     (Touch::Tap(450, 308), "03-hot-2"),
     (Touch::Tap(450, 308), "04-hot-3"),
@@ -47,6 +47,10 @@ const TOUR: [(Touch, &str); 61] = [
     (Touch::Key(Key::Favourites), "11-favourites"),
     (Touch::Key(Key::Hot), ""),
     (Touch::Tap(80, 240), "12-recipe-coffee"),
+    (Touch::Tap(240, 110), ""),
+    (Touch::Tap(240, 110), ""),
+    (Touch::Tap(240, 110), ""),
+    (Touch::Tap(240, 110), "18-recipe-powder"),
     (Touch::Key(Key::Hot), ""),
     (Touch::Tap(450, 308), ""),
     (Touch::Tap(240, 100), "13-recipe-milk"),
@@ -199,7 +203,7 @@ impl Player {
     /// Show a state.
     fn show(&mut self, name: &str, state: State) -> Result<(), Box<dyn Error>> {
         self.state = state;
-        self.run(50);
+        self.run(750);
         self.save(name)
     }
 
@@ -212,7 +216,8 @@ impl Player {
         for event in events {
             self.screen.touch(self.now, event, &self.scene, &mut self.client);
         }
-        self.run(100);
+        // A touch right after another one can be meant for the page before.
+        self.run(750);
     }
 }
 
@@ -299,7 +304,10 @@ fn draw_others(player: &mut Player) -> Done {
     let hello = player.client.next(player.now);
     let _is_known = player.client.receive(player.now, &message(1 | ANSWER, hello.tag(), &old.bytes()));
     player.screen.draw(player.now, &player.client, &mut player.scene);
-    player.save("93-other-version")
+    player.save("93-other-version")?;
+    player.client.miss_panel();
+    player.screen.draw(player.now, &player.client, &mut player.scene);
+    player.save("94-touch-panel")
 }
 
 /// Show the programs and their questions.
@@ -334,9 +342,21 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
         ("81-first-filling", Function::Filling, Question::FillTank),
     ] {
         let drink = (function == Function::Drink).then(|| Drink::new(9)).flatten();
-        player.show(name, State { drink, function, question: Some(question), step: Step::Wait, ..ready })?;
+        let alarms = alarms(if question == Question::Coffee { &[Alarm::Waiting] } else { &[] });
+        player.show(name, State { alarms, drink, function, question: Some(question), step: Step::Wait, ..ready })?;
     }
-    player.show("90-standby", State { alarms: alarms(&[Alarm::Descale]), function: Function::Standby, ..ready })
+    player.show("82-powder", State { drink: Drink::new(1), question: Some(Question::Coffee), ..brewing })?;
+    player.show("83-drink-water", State { question: Some(Question::FillTank), ..brewing })?;
+    let descaling = State { function: Function::Descaling, ..ready };
+    player.show("84-refit-spout", State { question: Some(Question::Refit), ..descaling })?;
+    let open = State { switches: Switches { has_tank: true, ..Switches::default() }, ..ready };
+    let waiting = State { function: Function::SwitchOn, question: Some(Question::Refresh), ..open };
+    player.show("85-container", waiting)?;
+    player.show("90-standby", State { alarms: alarms(&[Alarm::Descale]), function: Function::Standby, ..ready })?;
+    for place in [Touch::Tap(450, 20), Touch::Tap(80, 100), Touch::Tap(400, 100)] {
+        player.touch(place);
+    }
+    player.save("89-ask-standby")
 }
 
 /// Draw the pages.
@@ -361,9 +381,11 @@ fn main() -> Done {
         display: Display::Firmware,
         function: Function::Ready,
         measures,
+        switches: Switches { has_container: true, has_tank: true, ..Switches::default() },
         ..State::default()
     };
-    let client = Client::new([1, 0, 0]);
+    let mut client = Client::new([1, 0, 0]);
+    client.find_panel();
     let mut player = Player { client, folder, now, scene: Box::default(), screen: Screen::new(now), state: ready };
     player.screen.draw(now, &player.client, &mut player.scene);
     player.save("01-connecting")?;
@@ -404,7 +426,7 @@ fn send_values(player: &mut Player) {
         Setting::Temperature(Level::new(1).unwrap_or_default()),
         Setting::AutoOff(Level::new(1).unwrap_or_default()),
         Setting::Radio(Radio::Remote),
-        Setting::Switches(Switches { has_tones: true, is_saving: true }),
+        Setting::Switches(Flags { has_filter: true, has_tones: true, is_saving: true }),
     ]) {
         let (number, values, count) = setting.values();
         player.send(number, values.get(..count).unwrap_or_default());

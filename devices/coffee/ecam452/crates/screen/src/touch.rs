@@ -31,6 +31,8 @@ pub enum Event {
     Gone,
     /// This key is touched, or none.
     Key(Option<Key>),
+    /// Nothing more was heard of the finger.
+    Lost,
 }
 
 /// Places of the objects, which the controller tells in its table.

@@ -19,8 +19,10 @@ Each block of the power board has the first of these that is due. The one that t
 3. [changed values](#changed-values) that have not been sent, or not been acknowledged for 200 ms,
 4. the [state](#state).
 
-The valid blocks of the firmware of the display board are its sign of life. Without one for 500 ms nothing starts, see
-[Protections](safety.md#limits-of-the-guard). The flag of a touch counts as a user for as long.
+The valid blocks of the firmware of the display board are its sign of life, once it has acknowledged changed values after its Hello. So a
+display board with other messages counts as silent, and so does one whose touch panel does not answer, as it says no Hello. Without a sign of
+life for 500 ms nothing starts, see [Protections](safety.md#limits-of-the-guard). Updates and switching off always work. The flag of a
+touch counts as a user for as long.
 
 ## Radio module
 
@@ -34,7 +36,8 @@ The body has no zeros: a code byte in front of it and in the place of each zero 
 CRC-32/MPEG-2 covers kind, tag and content. A content has at most 180 bytes. Two packets may follow each other at once.
 
 The [loader](update.md#messages) of the power board and the firmware with version 2 of these messages have 500000 baud. The module looks for
-a firmware with a Hello at both rates in turn, one second each, 2000000 baud first. It does so after its start and after 5 s without a state.
+a firmware with a Hello at both rates in turn, 150 ms each, 2000000 baud first. It does so after its start and after 5 s without a state.
+The first packet of the power board gets a Hello at once, as the loader of the display board listens only for 500 ms after the start.
 For an update it sends the Restart at the rate of the firmware and everything for the loader at 500000 baud, and then looks for the firmware
 again. A firmware with another version in its answer to Hello gets only the requests 01, 02 and 07, which never change.
 
@@ -72,17 +75,20 @@ An answer has the tag of its request and the kind plus 80. Numbers are little en
 | 7       | The drink or the program needs another accessory                                         |
 | 8       | The tank may not have enough water                                                       |
 | 9       | The grounds container has no room                                                        |
+| 10      | The ready machine had a fault. It is acknowledged now, and the next request can start    |
 
 - **Tags:** the power board does a request of a client once for its tag and repeats the answer while the same tag comes, so a repeated
   Brew makes one drink. A Hello and a 07 are done each time. After a Hello every tag is a new one.
 - **Unknown requests:** a request with an unknown kind or another length gets no answer.
-- **Display board:** it may do everything but Restart and 07, which are refused.
+- **Display board:** it may do everything but Restart, 07 and a Beans with 1, which are refused. A Beans with 0 tells that somebody has
+  filled the hopper up: it ends the alarm of few beans and is counted in the [state](#state).
 - **Radio module:** Run, Act and Brew need the permission for remote control, and it cannot give this permission itself. Hello, Restart and
   07 always work.
 - **Run:** 6A needs the standby, 6B only a machine that is on, and all others the ready machine. 6E needs a milk container in the cleaning
   position.
 - **Act:** it needs a running program, or a fault of the ready machine, which it acknowledges: alarm 6, 9 or 12.
-- **Fault of the ready machine:** a Run or Brew has the outcome 6 and acknowledges the fault, so that the next one starts.
+- **Fault of the ready machine:** a Run or Brew has the outcome 10 and acknowledges the fault, so that the next one starts. With a fault
+  that only the plug clears it has the outcome 6.
 - **Brew:** the first outcome that applies is 4, 6, 7, 8 or 9. Water and grounds count as in
   [the check](../crates/protocol/src/check.rs). A recipe that needs more than a full tank starts and asks for water. An unfinished
   descaling goes on instead of a drink.
@@ -103,7 +109,7 @@ that gets the tag 0 says Hello. The power board forgets the Hello of a display b
 | 4     | Question                                                                                      |
 | 5     | Accessory: 0 none, 1 water spout, 2 hot milk, 4 hot milk in the cleaning position, 5 not recognised, 6 cold milk, 7 cold milk in the cleaning position |
 | 6     | Switches: tank in place, grounds container in place, water low, tank full, brew unit home, brew unit pressed |
-| 7     | Fault, else the last one                                                                      |
+| 7     | [Fault](#faults) that is present or not acknowledged, else 0. The value 60 has the last one   |
 | 8–11  | Alarms                                                                                        |
 | 12    | Loads that are on: motor up, motor home, boiler, pump, grinder, auxiliary supply, valves 1 and 2 |
 | 13    | Display board: 0 silent, 1 its loader answers, 2 its firmware answers                         |
@@ -112,6 +118,7 @@ that gets the tag 0 says Hello. The power board forgets the Hello of a display b
 | 23–32 | Mains voltage in V, position of the brew unit, water of the pump job, water above the low level in ml, seconds until the machine turns itself off |
 | 33–38 | Coffee in ml, milk in 0.1 s and water in ml of this drink. They stay until the next one starts |
 | 39–42 | Damaged blocks of the display board and damaged packets of the radio module since the start, both wrapping |
+| 43    | How often the hopper was filled up at the display since the start, wrapping                  |
 
 Bits begin with the lowest one, and words have two bytes. A later version may add bytes at the end.
 
@@ -181,7 +188,19 @@ Bits begin with the lowest one, and words have two bytes. A later version may ad
 | 8   | Too much coffee             | 29  | EEPROM keeps no changes                       |
 
 The machine has no sensor for its beans. The radio module counts them and sends Beans after each Hello and each change. The alarm of few beans
-is set for both clients while the machine is ready, until the next report or until the module is missing.
+is set for both clients while the machine is ready, until the next report, until somebody has filled the hopper up at the display, or until
+the module is missing. The module begins its count anew when byte 43 grows.
+
+### Faults
+
+| Code      | Fault                         | Code      | Fault                                      |
+| --------- | ----------------------------- | --------- | ------------------------------------------ |
+| `01`      | Brew unit missing             | `15`, `16` | No water flows                            |
+| `02`      | Brew unit blocked             | `17`      | Tank empty                                 |
+| `07`, `08` | Brew unit went too far, or moved too long | `29` | Boiler sensor                       |
+| `09`      | Brew unit at both ends        | `2A`      | Boiler does not heat as expected           |
+| `0B`, `0C` | Brew unit does not move, or needed too many tries | `40` | A load was on for too long    |
+|           |                               | `41`      | Tank is full and empty at the same time    |
 
 ## Changed values
 
@@ -213,14 +232,15 @@ A Set has all values of one row. Another number, count or value has the outcome 
 | 5                 | Water hardness, 0 soft to 3 hard                                                                  |
 | 16                | Temperature of the coffee, 0 low to 2 high                                                        |
 | 17                | Time until the machine turns itself off: 0 for 15 min, 1 for 30 min, 2 for 1 h, 3 for 3 h         |
-| 18                | Switches: bit 2 tones, bit 4 saves energy. A Set has only these bits, and the others stay         |
+| 18                | Switches: bit 2 tones, bit 4 saves energy, bit 7 a water filter in the tank. A Set has only these bits, and the others stay. The program for a new filter sets bit 7, and a client clears it for a filter that was taken out |
 | 27                | Radio module: 0 off, 1 on, 3 on with remote control                                               |
 | 9000              | Byte 0: active profile, 0 to 3. Byte 1: active beans, 1 to 4, or 0 for none. Byte 2: brightness of the display, 10 to 100 %, or 0 for 100 %. Byte 3: 0 |
 | 9048 + 6 × profile | Name (4 values), favourites (2 values). One profile after the other, each in six values           |
 | 9072 + 6 × place  | Name (4 values), what the beans change, 0. Four places for beans, each in six values              |
 
 - A **name** has up to 16 bytes of UTF-8 without control characters, zeros behind them. The first byte is the lowest one of the first value. A
-  profile without a name shows its number, and beans without a name are a free place.
+  profile without a name shows its number, and beans without a name are a free place, which
+  cannot stay active.
 - The **favourites** have a bit for each drink, drink 1 in bit 0 of the first value and drink 33 in bit 0 of the second one.
 - **Beans change:** byte 0 is the dial of the grinder, 1 to 7, or 0 for none. Nothing but the user turns this dial. Byte 1 is the
   temperature of the coffee plus 1, or 0 for that of the settings. Byte 2 is the change of the strength: 0 none, 1 one step stronger, 2 one step

@@ -38,8 +38,10 @@ pub const LONGEST: usize = 6;
 const TONES: u32 = 0x04;
 /// Bit of the switches: save energy.
 const SAVING: u32 = 0x10;
+/// Bit of the switches: a water filter is in the tank.
+const FILTER: u32 = 0x80;
 /// Bits of the switches that a request sets. All others stay.
-pub const SWITCHED: u32 = TONES | SAVING;
+pub const SWITCHED: u32 = TONES | SAVING | FILTER;
 
 /// Bit of the permission: the radio module is on.
 const ON: u32 = 1;
@@ -83,10 +85,12 @@ pub type Place = Level<3>;
 /// Switches of the user.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Switches {
+    /// Whether a water filter is in the tank.
+    pub has_filter: bool,
     /// Whether the display makes tones.
-    pub has_tones: bool,
+    pub has_tones:  bool,
     /// Whether the boiler is cooler while the machine waits.
-    pub is_saving: bool,
+    pub is_saving:  bool,
 }
 
 impl Switches {
@@ -94,11 +98,15 @@ impl Switches {
     #[inline]
     #[must_use = "the switches are only read"]
     pub const fn from_value(value: u32) -> Self {
-        Self { has_tones: value & TONES != 0, is_saving: value & SAVING != 0 }
+        Self { has_filter: value & FILTER != 0, has_tones: value & TONES != 0, is_saving: value & SAVING != 0 }
     }
 
     /// Get the bits.
-    const fn value(self) -> u32 { (if self.has_tones { TONES } else { 0 }) | (if self.is_saving { SAVING } else { 0 }) }
+    const fn value(self) -> u32 {
+        (if self.has_filter { FILTER } else { 0 })
+            | (if self.has_tones { TONES } else { 0 })
+            | (if self.is_saving { SAVING } else { 0 })
+    }
 }
 
 /// Permission of the radio module.
@@ -435,7 +443,7 @@ mod tests {
             (Setting::Choices(Choices::default()), CHOICES, 1),
             (Setting::Hardness(level(2)), 5, 1),
             (Setting::Radio(Radio::Remote), 27, 1),
-            (Setting::Switches(Switches { has_tones: true, is_saving: true }), SWITCHES, 1),
+            (Setting::Switches(Switches { has_filter: true, has_tones: true, is_saving: true }), SWITCHES, 1),
             (Setting::Temperature(level(2)), 16, 1),
             (Setting::User(profile, user), 9_066, 6),
         ] {
@@ -456,7 +464,11 @@ mod tests {
         assert_eq!(Choices::from_value(0), Some(Choices::default()), "choices");
         assert_eq!(User::from_values([0; 6]), Some(User::default()), "a user");
         assert_eq!(Beans::from_values([0; 6]), Some(Beans::default()), "beans");
-        assert_eq!(Switches::from_value(0x1D), Switches { has_tones: true, is_saving: true }, "other bits");
+        assert_eq!(
+            Switches::from_value(0x1D),
+            Switches { has_filter: false, has_tones: true, is_saving: true },
+            "other bits"
+        );
         assert_eq!(Radio::from_value(2), Radio::Off, "no permission without the module");
     }
 
@@ -466,7 +478,7 @@ mod tests {
             (5, &[4][..]),
             (16, &[3]),
             (17, &[0x100]),
-            (18, &[0x80]),
+            (18, &[0x01]),
             (27, &[2]),
             (60, &[0]),
             (1_001, &[0]),

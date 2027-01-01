@@ -18,6 +18,15 @@ use ecam_model::{
     view::{Alarm, Question},
 };
 
+/// Button that turns the machine off.
+const OFF: Button<'_> =
+    Button { action: Action::Run(Function::SwitchOff), colour: Colour::STOP, text: "Ausschalten" };
+
+/// Draw that the touch panel does not answer.
+pub fn deaf(scene: &mut Scene) {
+    message(Picture::Link, "Das Display reagiert nicht auf Ber\u{fc}hrungen. Netzstecker kurz ziehen", scene);
+}
+
 /// Draw that the power board has another version of the messages.
 pub fn foreign(greeting: Greeting, scene: &mut Scene) {
     let text = if greeting.version < VERSION { "Leistungsplatine aktualisieren" } else { "Display aktualisieren" };
@@ -44,14 +53,17 @@ pub fn question(state: &State, scene: &mut Scene) {
     let picture = match asked {
         _ if state.alarms.contains(Alarm::WaterCircuit) => Picture::Tank,
         Question::BrewUnit => Picture::BrewUnit,
-        Question::Coffee => Picture::Beans,
+        Question::Coffee if state.alarms.contains(Alarm::Waiting) => Picture::Beans,
         Question::Confirm => program(state.function),
         Question::Done => Picture::Done,
-        Question::EmptyTank | Question::FillTank | Question::Refresh => Picture::Tank,
-        Question::PlaceCup | Question::TakeCup => Picture::Coffee,
-        Question::Refit if !state.switches.has_tank => Picture::Tank,
-        Question::Refit if !state.switches.has_container => Picture::Container,
+        Question::EmptyTank | Question::FillTank => Picture::Tank,
+        Question::Coffee | Question::PlaceCup | Question::TakeCup => Picture::Coffee,
+        Question::Refit | Question::Refresh if !state.switches.has_tank => Picture::Tank,
+        Question::Refit | Question::Refresh if !state.switches.has_container => Picture::Container,
+        Question::Refit if text == words::SPOUT => Picture::Water,
         Question::Refit => Picture::Milk,
+        Question::Refresh if state.switches.is_water_low || !state.alarms.contains(Alarm::GroundsFull) => Picture::Tank,
+        Question::Refresh => Picture::Container,
     };
     scene.picture(BODY.lines(4, 76), picture, Colour::GOLD);
     scene.paragraph(BODY.narrowed(GAP).lines(80, 184), Style::TEXT.at(Align::Middle), text);
@@ -76,9 +88,8 @@ const fn leave(state: &State) -> Option<Button<'static>> {
         | Function::NoWater
         | Function::Removal
         | Function::Rinse => Some(Button { action: Action::Act(Act::Stop), colour: Colour::STOP, text: "Stopp" }),
-        Function::Descaling | Function::Emptying => {
-            Some(Button { action: Action::Run(Function::SwitchOff), colour: Colour::STOP, text: "Ausschalten" })
-        },
+        Function::Descaling | Function::Emptying => Some(OFF),
+        Function::SwitchOn if matches!(state.question, Some(Question::Refresh)) => Some(OFF),
         Function::Blocked
         | Function::Filling
         | Function::Missing

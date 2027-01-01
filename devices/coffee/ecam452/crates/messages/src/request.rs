@@ -109,11 +109,14 @@ pub enum Outcome {
     Water     = 8,
     /// The grounds container has no room.
     Grounds   = 9,
+    /// A fault was open. The request has acknowledged it, and the next one can
+    /// start.
+    Fault     = 10,
 }
 
 impl Outcome {
     /// All outcomes in the order of their codes.
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Done,
         Self::Refused,
         Self::Busy,
@@ -124,6 +127,7 @@ impl Outcome {
         Self::Accessory,
         Self::Water,
         Self::Grounds,
+        Self::Fault,
     ];
 
     /// Get the code.
@@ -359,7 +363,7 @@ mod tests {
         for (code, outcome) in (0..).zip(Outcome::ALL) {
             assert_eq!((outcome.code(), Outcome::from_code(code)), (code, Some(outcome)), "{outcome:?}");
         }
-        assert_eq!(Outcome::from_code(10), None, "no outcome");
+        assert_eq!(Outcome::from_code(11), None, "no outcome");
         let greeting = Greeting { firmware: [1, 2, 3], reset: 0x10, version: VERSION };
         assert_eq!(Greeting::from_bytes(&greeting.bytes()), Some(greeting), "both ways");
         assert_eq!(Greeting::from_bytes(&[2, 0, 1, 0, 4, 9]).map(|own| own.version), Some(2), "another version");

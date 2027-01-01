@@ -14,7 +14,7 @@ mod settings;
 
 use crate::{
     action::{Action, Page},
-    client::{Client, Peer},
+    client::{Client, Panel, Peer},
     scene::{Align, Area, Colour, Scene, Style},
     screen::Look,
     symbol::{Picture, Sign},
@@ -45,6 +45,10 @@ struct Button<'text> {
 
 /// Draw the page that fits to the machine and to what the user has chosen.
 pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
+    if client.panel() == Panel::Broken {
+        machine::deaf(scene);
+        return;
+    }
     let peer = client.peer();
     if let (true, Peer::Foreign(greeting)) = (client.is_linked(now), peer) {
         machine::foreign(greeting, scene);
@@ -140,7 +144,7 @@ fn turner(sheet: u16, count: u16, scene: &mut Scene) -> Area {
 fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     match look.page {
         Page::Alarms => care::alarms(look, client, scene),
-        Page::Ask(function) => care::ask(function, scene),
+        Page::Ask(function) => care::ask(function, client, scene),
         Page::Beans => beans::choice(client, scene),
         Page::Blend(place) => beans::blend(place, client, scene),
         Page::Care => care::programs(scene),

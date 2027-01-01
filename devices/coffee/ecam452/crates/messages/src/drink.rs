@@ -209,7 +209,9 @@ impl Drink {
     pub fn code(self) -> u8 { self.row().code }
 
     /// Get the brewings of a size.
-    pub(crate) fn cups(self, size: Size) -> u8 {
+    #[inline]
+    #[must_use = "the number is only read"]
+    pub fn cups(self, size: Size) -> u8 {
         let row = self.row();
         match (row.coffee, row.traits & POT, size) {
             (0, ..) => 0,

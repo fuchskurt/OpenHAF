@@ -152,8 +152,12 @@ pub(crate) enum Action {
     Change(Value, Way),
     /// Choose beans, or none.
     Choose(Option<Place>),
+    /// Free the place of beans.
+    Delete(Place),
     /// Add the drink of the recipe to the favourites, or take it away.
     Favour,
+    /// Tell that the hopper is full.
+    Filled,
     /// Show a page.
     Go(Page),
     /// Keep the recipe.
@@ -174,6 +178,8 @@ pub(crate) enum Action {
     Start,
     /// Use the keyboard.
     Type(Letter),
+    /// Tell that the water filter was taken out.
+    Unfit,
     /// Choose a profile.
     User(Profile),
 }
