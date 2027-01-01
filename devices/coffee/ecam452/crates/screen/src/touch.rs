@@ -1,5 +1,7 @@
 //! Messages of the touch controller, a maXTouch.
 
+use crate::action::Key;
+
 /// Bytes of the head of the controller, which ends with the number of objects.
 pub const HEAD: usize = 7;
 /// Bytes of an entry for an object.
@@ -27,6 +29,8 @@ pub enum Event {
     Finger([u16; 2]),
     /// It has left the display.
     Gone,
+    /// This key was chosen.
+    Key(Key),
     /// The fields of the keys that are touched, a bit for each.
     Keys(u8),
     /// Nothing more was heard of the finger.

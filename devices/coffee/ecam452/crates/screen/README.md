@@ -8,6 +8,7 @@ page is a list of areas and masks, which the DMA2D of the display board draws.
 | `action` | Keys beside the display, pages and what a touch does                                             |
 | `client` | Talk with the power board: Hello, requests with their answers, state and changed values          |
 | `face`   | Masks of the characters and symbols with their tables                                            |
+| `keys`   | Which touch key a finger means                                                                    |
 | `light`  | Brightness, and the dark display in the standby                                                  |
 | `line`   | Short texts with numbers                                                                         |
 | `pages`  | Drawing of each page                                                                             |

@@ -11,6 +11,7 @@
 pub mod action;
 pub mod client;
 pub mod face;
+pub mod keys;
 mod light;
 mod line;
 mod pages;

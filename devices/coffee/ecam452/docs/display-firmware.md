@@ -91,7 +91,7 @@ not in place has a grey symbol.
 | Page            | Way to it                     | Content                                                                       |
 | --------------- | ----------------------------- | ----------------------------------------------------------------------------- |
 | Off             | Standby                       | Large tile to switch on                                                       |
-| Drinks          | Keys hot, cold and to go      | Tiles with symbol and name, drinks 1–18, 19–32 and 33–50. The light of the key is on |
+| Drinks          | Keys hot, cold and to go      | Tiles with symbol and name, drinks 1–18, 19–32 and 33–50. The light of the key is on. After the start and after each standby the favourites come first, or the hot drinks if there are none |
 | Favourites      | Key favourites                | The favourites of the active profile, also those of other pages               |
 | Recipe          | Touch of a drink              | Size, strength, amounts and tea temperature with minus and plus, star for the favourites, large start. A key keeps a changed recipe, or goes back to that of the firmware. A pot shows the number of its cups with the amount of one |
 | Running         | Function other than 67 and 69 | Name, step in words, progress, amounts, large stop if the program has one. Descaling and emptying have a key to switch off instead. Step 13 shows a tile for more of the same |

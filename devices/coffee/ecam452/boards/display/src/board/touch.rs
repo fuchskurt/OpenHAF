@@ -10,7 +10,7 @@ use embassy_stm32::{
     mode::Async,
     peripherals::{I2C3, PA8, PC9},
 };
-use embassy_time::{Duration, Timer};
+use embassy_time::{Duration, Timer, with_timeout};
 
 /// Address of the controller.
 const CONTROLLER: u8 = 0x4A;
@@ -30,6 +30,14 @@ const TRIES: u8 = 5;
 
 /// Pause after a message that tells nothing, and after a failed transfer.
 const PAUSE: Duration = Duration::from_millis(5);
+
+/// What the panel has told.
+pub enum Heard {
+    /// Nothing in this time.
+    Nothing,
+    /// A touch.
+    Touch(Event),
+}
 
 /// Parts of the chip for the touch panel.
 pub struct Parts {
@@ -80,16 +88,19 @@ impl<'parts> Panel<'parts> {
         Some(Self { bus: master, message, messages, objects })
     }
 
-    /// Wait for a touch. `None` after several failed transfers.
-    pub async fn next(&mut self) -> Option<Event> {
+    /// Wait for a touch, at most this long. `None` after several failed
+    /// transfers. A transfer is never broken off.
+    pub async fn next(&mut self, longest: Duration) -> Option<Heard> {
         let mut tries = TRIES;
         while tries > 0 {
-            self.message.wait_for_low().await;
+            if with_timeout(longest, self.message.wait_for_low()).await.is_err() {
+                return Some(Heard::Nothing);
+            }
             let mut message = [0; MESSAGE];
             if fetch(&mut self.bus, self.messages, &mut message).await.is_none() {
                 tries = tries.saturating_sub(1);
             } else if let Some(event) = self.objects.read(message) {
-                return Some(event);
+                return Some(Heard::Touch(event));
             } else {
                 tries = TRIES;
             }

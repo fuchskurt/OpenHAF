@@ -210,7 +210,7 @@ impl Player {
     /// Touch the display or a key beside it.
     fn touch(&mut self, touch: Touch) {
         let events = match touch {
-            Touch::Key(key) => [Event::Keys(fields(key)), Event::Keys(0)],
+            Touch::Key(key) => [Event::Key(key), Event::Keys(0)],
             Touch::Tap(x, y) => [Event::Finger([x, y]), Event::Gone],
         };
         for event in events {
@@ -357,16 +357,6 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
         player.touch(place);
     }
     player.save("89-ask-standby")
-}
-
-/// Get a field of a key.
-const fn fields(key: Key) -> u8 {
-    match key {
-        Key::Cold => 0x04,
-        Key::Favourites => 0x02,
-        Key::Hot => 0x08,
-        Key::ToGo => 0x01,
-    }
 }
 
 /// Draw the pages.

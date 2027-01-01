@@ -13,7 +13,7 @@ use alloc::{boxed::Box, format, vec::Vec};
 use core::iter;
 use ecam_display::exchange::Message;
 use ecam_messages::{
-    drink::Drink,
+    drink::{Drink, Page as Deck},
     name::Name,
     recipe::{Key as Recipe, Order, Profile, Size, Strength},
     request::{ANSWER, Act, Brew, Greeting, Outcome, Request, STATE, Stock, VALUES, VERSION},
@@ -193,16 +193,6 @@ impl Bench {
 }
 
 /// State of a ready machine with the longest numbers.
-/// Get a field of a key.
-const fn fields(key: Key) -> u8 {
-    match key {
-        Key::Cold => 0x04,
-        Key::Favourites => 0x20,
-        Key::Hot => 0x80,
-        Key::ToGo => 0x11,
-    }
-}
-
 /// Get a ready machine.
 fn ready() -> State {
     let measures = Measures { coffee: 1_000, milk: 1_200, water: 500, voltage: 230, ..Measures::default() };
@@ -254,9 +244,7 @@ fn each_page_fits() {
         }
     }
     for key in [Key::Cold, Key::Favourites, Key::Hot, Key::ToGo] {
-        for touched in [fields(key), 0] {
-            bench.screen.touch(bench.now, Event::Keys(touched), &bench.scene, &mut bench.client);
-        }
+        bench.screen.touch(bench.now, Event::Key(key), &bench.scene, &mut bench.client);
         for part in 0..3 {
             bench.screen.look.sheet = part;
             bench.run(10);
@@ -479,9 +467,7 @@ fn a_refused_request_is_shown_for_a_while() {
     assert_eq!((bench.screen.look.page, bench.screen.look.failure), (Page::Drinks, None), "a touch only closes it");
     bench.tap(Action::Go(Page::Menu));
     bench.tap(Action::Run(Function::SwitchOff));
-    for touched in [fields(Key::Cold), 0] {
-        bench.screen.touch(bench.now, Event::Keys(touched), &bench.scene, &mut bench.client);
-    }
+    bench.screen.touch(bench.now, Event::Key(Key::Cold), &bench.scene, &mut bench.client);
     let look = &bench.screen.look;
     assert_eq!((look.deck, look.failure), (Key::Cold.deck(), None), "a key closes it and shows its drinks");
 }
@@ -709,9 +695,7 @@ fn the_drinks_stay_where_they_were_left() {
     bench.tap(action);
     bench.tap(Action::Back);
     assert_eq!((bench.screen.look.page, bench.screen.look.sheet), (Page::Drinks, 2), "the same part");
-    for touched in [fields(Key::Cold), 0] {
-        bench.screen.touch(bench.now, Event::Keys(touched), &bench.scene, &mut bench.client);
-    }
+    bench.screen.touch(bench.now, Event::Key(Key::Cold), &bench.scene, &mut bench.client);
     assert_eq!(bench.screen.look.sheet, 0, "a key begins anew");
 }
 
@@ -736,18 +720,28 @@ fn ground_coffee_has_to_be_filled_in() {
 }
 
 #[test]
-fn a_key_has_two_fields_and_does_its_work_once() {
+fn the_favourites_come_first() {
     let mut bench = Bench::new();
-    let mut touch = |fields: u8| {
-        bench.screen.touch(bench.now, Event::Keys(fields), &bench.scene, &mut bench.client);
-        (bench.screen.look.deck, bench.screen.take_tone(&bench.client).is_some())
-    };
-    let (hot, cold, to_go) = (Key::Hot.deck(), Key::Cold.deck(), Key::ToGo.deck());
-    assert_eq!(touch(0x50), (hot, false), "two keys at once tell nothing");
-    assert_eq!(touch(0x40), (cold, true), "one of them is left");
-    assert_eq!(touch(0x10), (cold, false), "the finger slips to the next one");
-    assert_eq!(touch(0), (cold, false), "released");
-    assert_eq!(touch(0x10), (to_go, true), "and touched again");
-    assert_eq!(touch(0), (to_go, false), "released");
-    assert_eq!(touch(0x22), (None, true), "both fields of the favourites");
+    assert_eq!(bench.screen.look.deck, Some(Deck::Hot), "the hot drinks without a favourite");
+    let Some(action) = bench.scene.action_at([80, 100]) else { return };
+    bench.tap(action);
+    bench.tap(Action::Favour);
+    bench.tap(Action::Back);
+    bench.screen.touch(bench.now, Event::Key(Key::Cold), &bench.scene, &mut bench.client);
+    bench.tap(Action::Next);
+    assert_eq!((bench.screen.look.deck, bench.screen.look.sheet), (Some(Deck::Cold), 1), "the choice stays");
+    for (function, deck) in [
+        (Function::Standby, Some(Deck::Cold)),
+        (Function::SwitchOn, None),
+        (Function::Ready, None),
+        (Function::Drink, None),
+    ] {
+        bench.state.function = function;
+        bench.run(1_500);
+        assert_eq!(bench.screen.look.deck, deck, "{function:?}");
+    }
+    assert_eq!(bench.screen.look.sheet, 0, "from their begin on");
+    bench.screen.touch(bench.now, Event::Key(Key::Hot), &bench.scene, &mut bench.client);
+    bench.run(100);
+    assert_eq!(bench.screen.look.deck, Some(Deck::Hot), "a key changes them");
 }
