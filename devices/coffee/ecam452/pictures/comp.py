@@ -1,8 +1,7 @@
-# Puts the parts of a picture together: vessel, mirror image, steam. All premultiplied.
+# Puts the parts of a picture together: vessel and mirror image. All premultiplied.
 import numpy as np
 from PIL import Image, ImageFilter
 
-STEAM = {'hotwater': 1.7, 'tea': 0.8}
 
 
 def ground(w, h, t):
@@ -25,42 +24,8 @@ def blur(a, r):
     return a
 
 
-def vnoise(rng, x, y, per=32):
-    g = rng.random((per, per)).astype('f4')
-    i = np.floor(x).astype(int)
-    j = np.floor(y).astype(int)
-    u = x - i
-    v = y - j
-    u = u * u * u * (u * (u * 6 - 15) + 10)
-    v = v * v * v * (v * (v * 6 - 15) + 10)
-    f = lambda a, b: g[b % per, a % per]
-    return (f(i, j) * (1 - u) + f(i + 1, j) * u) * (1 - v) + (f(i, j + 1) * (1 - u) + f(i + 1, j + 1) * u) * v
-
-
-def steam(w, h, cx, y0, top, wid, k, seed=11, ph=0.0):
-    "Veils that rise from y0 to top, fold and fade; pixels of the picture, ph moves them upwards."
-    r = np.random.default_rng(seed)
-    y, x = np.mgrid[0:h, 0:w].astype('f4')
-    L = y0 - top
-    t = (y0 - y) / L
-    X = (x - cx) / wid
-    Y = t * L / wid - ph
-    q = np.clip(t, 0, 1)
-    a = vnoise(r, X * 1.1 + 9, Y * 0.8 + 50) - 0.5
-    b = vnoise(r, X * 2.4 + 9, Y * 1.5 + 50) - 0.5
-    X2 = X + q**0.8 * (a * 1.5 + b * 0.55)
-    n1 = vnoise(r, X2 * 2.3 + 7, Y * 0.42 + 50)
-    n2 = vnoise(r, X2 * 4.6 + 3 + b, Y * 0.9 + 50)
-    rid = 1 - np.abs(2 * n1 - 1)
-    rid2 = 1 - np.abs(2 * n2 - 1)
-    d = rid**5 * 0.75 + rid**2 * rid2**4 * 0.5 + 0.16 * n1
-    sp = 0.62 + 0.25 * q
-    d = d * np.exp(-(np.abs(X2 / sp) ** 3)) * np.clip((t + 0.06) / 0.20, 0, 1) * np.clip(1 - t, 0, 1) ** 1.15 * (t > -0.06)
-    return np.clip(d * k * 0.85, 0, 0.7)
-
-
 def outside(D):
-    "1 beside the vessel, where only shadow, mirror image and steam are."
+    "1 beside the vessel, where only shadow and mirror image are."
     h, w = D.shape
     m = D > 0.07
     x = np.arange(w)[None]
@@ -109,21 +74,13 @@ def load(d, n):
     edge = np.clip(ys / 3.0, 0, 1)
     P = D + M[..., :3] * free
     A = np.maximum(a + M[..., 3] * 0.55 * free[..., 0], P.max(2))
-    if n in STEAM:
-        al = z['a'] / 65535.0
-        xs = np.where((D.max(2) > 0.3).any(0))[0]
-        top = dict(hotwater=7.6, tea=6.4)[n]
-        cx = 0.5 * w - (1.05 if n == 'hotwater' else 0.55) * px
-        s = steam(w, h, cx, h / 2 - (top - 6.1) * 0.9336 * px, h * 0.03, (3.4 if n == 'hotwater' else 4.0) * px, STEAM[n])[..., None]
-        P = P * (1 - s) + s * np.array((0.86, 0.90, 0.95))
-        A = A * (1 - s[..., 0]) + s[..., 0]
     A = np.maximum(A, P.max(2))
     v = np.clip(D.max(2) / 0.06, 0, 1)
     xs = np.arange(w)[None]
     ss = lambda t: (lambda t: t * t * (3 - 2 * t))(np.clip(t, 0, 1))
     g = ss(np.minimum(xs + 0.5, w - 0.5 - xs) / (0.22 * w)) * ss((h - 0.5 - ys) / (0.07 * h))
-    f = np.where(D.max(2) < 0.05, ss(A / 0.30) * 0.9, 1.0) if n not in STEAM else 1.0
-    f = blur(np.broadcast_to(f, (h, w)).astype('f8'), 0.05 * px) if n not in STEAM else f
+    f = np.where(D.max(2) < 0.05, ss(A / 0.30) * 0.9, 1.0)
+    f = blur(np.broadcast_to(f, (h, w)).astype('f8'), 0.05 * px)
     g = v + (1 - v) * g * f
     P *= g[..., None]
     A *= g  # no edge of the shadow

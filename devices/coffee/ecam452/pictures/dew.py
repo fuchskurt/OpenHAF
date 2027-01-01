@@ -3,7 +3,7 @@
 import folders, numpy as np
 import export, store
 
-W, H, K = 13, 46, 8
+W, H, K = 17, 56, 8
 
 
 def drop(cx, cy, rx, ry, trail=0.0):
@@ -28,6 +28,6 @@ def drop(cx, cy, rx, ry, trail=0.0):
     return np.repeat(small(white)[..., None], 3, 2) * np.array([0.93, 0.97, 1.0]), small(alpha)
 
 
-frames = [drop(6.5, 38, 4.3, 6.0, 0.24), drop(6.5, 38, 4.0, 5.2), drop(6.5, 38, 2.3, 2.7)]
+frames = [drop(8.5, 46, 5.4, 7.6, 0.30), drop(8.5, 46, 5.0, 6.5), drop(8.5, 46, 2.9, 3.4)]
 i, c = export.pack(np.vstack([p for p, _ in frames]), np.vstack([a for _, a in frames]), False)
 store.save('films', 'dew', 'colours', i.reshape(3, H, W), (0, 0), c)

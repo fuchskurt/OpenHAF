@@ -351,8 +351,8 @@ large one is what to insert.
   slider at the edge comes before them.
 - **Gestures in the standby:** they are the same, and from below the standby comes. A touch of the upper 52 points opens the quick settings,
   too. They have the brightness of the standby, and the settings in the place of the key to switch off. The menu has no key for that either.
-- **Drink at rest:** the large drink in the middle moves for 60 s after the last touch. A hot one in an open cup steams, water drops run down a
-  cold glass, and a light goes over all others every 6 s.
+- **Drink at rest:** the large drink in the middle moves for 60 s after the last touch. A hot one steams, and a cold glass has beads of
+  water, of which some run down. A light goes over a closed cup every 6 s.
 - A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
 - **Hot milk in ml:** the machine measures only the time of the milk. The display shows 4.18 ml for each second, with the water of the steam and
   the knob for the foam in the middle. Cold foam is shown in seconds.

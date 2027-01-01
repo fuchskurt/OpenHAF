@@ -36,7 +36,7 @@ def tile(d, n, w=120, h=110):
     ys = np.where(m.sum(1) > 1)[0]
     xs = np.where(m.sum(0) > 1)[0]
     y0, y1, x0, x1 = ys[0], ys[-1] + 1, xs[0], xs[-1] + 1
-    top = 22 if n in STEAM else 2
+    top = 2
     foot = 9
     k = min((w - 4) / (x1 - x0), (h - top - foot) / (y1 - y0), 8.7 / px)
     cw, ch = w / k, h / k
@@ -55,9 +55,6 @@ def tile(d, n, w=120, h=110):
     r = r + 0.35 * (r - s)
     e = np.clip((h - np.arange(h) - 0.5) / 5, 0, 1)[:, None, None]
     r = r * e
-    if n in STEAM:  # the steam ends softly below the upper edge
-        up = np.clip((np.arange(h) + 0.5) / (top + 4), 0, 1)
-        r = r * (up * up * (3 - 2 * up))[:, None, None]
     x = np.arange(w)
     v = np.clip(r[..., :3].max(2) / 0.10, 0, 1)
     r = r * np.maximum(v, np.clip(np.minimum(x + 0.5, w - 0.5 - x) / 22, 0, 1)[None])[..., None]

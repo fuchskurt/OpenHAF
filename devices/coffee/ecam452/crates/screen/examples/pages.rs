@@ -365,66 +365,67 @@ fn alarms(all: &[Alarm]) -> Alarms {
     alarms
 }
 
-/// Play the demo film: standby, switching on, a latte macchiato, and a
-/// cold coffee.
+/// Play the demo film: standby, switching on, a latte macchiato with the brew
+/// unit, a cold glass, the quick settings, the menu and the information.
 fn draw_demo(player: &mut Player, ready: State, language: Language) {
     player.state = State { function: Function::Standby, ..ready };
     player.run(1_500);
     send_tiles(player, language);
     player.film = Some(0);
-    player.run(2_000);
-    for boiler in (400..=1_000_u16).step_by(60) {
+    player.run(1_500);
+    for boiler in (300..=1_000_u16).step_by(50) {
         let measures = Measures { boiler, ..ready.measures };
         player.state = State { function: Function::SwitchOn, measures, step: Step::Heat, ..ready };
-        player.run(150);
+        player.run(130);
     }
     player.state = ready;
-    player.run(1_500);
+    player.run(1_200);
     player.touch(Touch::Swipe([330, 150], [190, 150], 1_500));
     player.touch(Touch::Tap(240, 150));
-    player.run(1_200);
+    player.run(900);
     player.touch(Touch::Tap(120, 280));
-    let ordered = [60, 320, 0];
     let making = State { drink: Drink::new(9), function: Function::Drink, ..ready };
-    let pour = |step: Step, coffee: u16, milk: u16| {
-        let measures = Measures { coffee, milk, ordered, ..ready.measures };
-        State { measures, step, ..making }
-    };
-    let poured = [
-        (Step::Milk, 50_u16, [0, 0], [0, 320]),
-        (Step::Grind, 14, [0, 0], [320, 320]),
-        (Step::Brew, 33, [0, 60], [320, 320]),
-        (Step::Finish, 8, [60, 60], [320, 320]),
-        (Step::More, 25, [60, 60], [320, 320]),
-    ];
-    for (step, length, coffee, milk) in poured {
+    // Each step with its tenths of a second, the coffee, the milk and the place
+    // of the brew unit.
+    for (step, length, coffee, milk, place) in [
+        (Step::Milk, 32_u16, [0_u16, 0], [0_u16, 320], [0_u16, 0]),
+        (Step::Grind, 12, [0, 0], [320, 320], [0, 0]),
+        (Step::Move, 26, [0, 0], [320, 320], [0, 444]),
+        (Step::Brew, 30, [0, 60], [320, 320], [444, 444]),
+        (Step::More, 15, [60, 60], [320, 320], [444, 444]),
+        (Step::Finish, 26, [60, 60], [320, 320], [444, 0]),
+        (Step::Finish, 11, [60, 60], [320, 320], [0, 0]),
+    ] {
         for part in 0..length {
-            let [own_coffee, own_milk] = [coffee, milk].map(|[begin, end]: [u16; 2]| {
-                let way = end.saturating_sub(begin).saturating_mul(part).checked_div(length).unwrap_or_default();
-                begin.saturating_add(way)
-            });
-            player.state = pour(step, own_coffee, own_milk);
+            let at = |[begin, end]: [u16; 2]| {
+                let way = i32::from(end).saturating_sub(begin.into()).saturating_mul(part.into());
+                begin.saturating_add_signed(way.checked_div(length.into()).unwrap_or_default().saturating_cast())
+            };
+            let measures = Measures {
+                coffee: at(coffee),
+                milk: at(milk),
+                ordered: [60, 320, 0],
+                position: at(place),
+                ..ready.measures
+            };
+            player.state = State { measures, step, ..making };
             player.run(100);
         }
     }
     player.state = ready;
-    player.run(1_000);
-    player.touch(Touch::Key(Key::Cold));
     player.run(500);
-    player.touch(Touch::Swipe([330, 150], [190, 150], 1_500));
-    player.touch(Touch::Tap(240, 150));
-    player.run(1_000);
-    player.touch(Touch::Tap(120, 280));
-    for part in 0..70_u16 {
-        let measures = Measures {
-            coffee: part.min(40),
-            ordered: [40, 0, 90],
-            water: part.saturating_sub(40).saturating_mul(3),
-            ..ready.measures
-        };
-        let step = if part < 40 { Step::Brew } else { Step::Water };
-        player.state = State { drink: Drink::new(21), function: Function::Drink, measures, step, ..ready };
-        player.run(100);
+    player.touch(Touch::Key(Key::Cold));
+    player.run(300);
+    player.touch(Touch::Swipe([330, 150], [190, 150], 5_000));
+    for (touch, time) in [
+        (Touch::Swipe([240, 4], [240, 150], 700), 200),
+        (Touch::Tap(120, 280), 100),
+        (Touch::Tap(240, 240), 1_300),
+        (Touch::Swipe([300, 150], [150, 150], 700), 700),
+        (Touch::Swipe([300, 150], [150, 150], 700), 900),
+    ] {
+        player.touch(touch);
+        player.run(time);
     }
 }
 

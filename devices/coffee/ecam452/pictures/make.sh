@@ -16,7 +16,7 @@ step() {
     metal) "$PYTHON" -W ignore metal.py 64 ;;
     films) printf 'films.py %s\n' espresso coffee togo latte water flatwhite cappu cold grind heat rinse scale | run
         printf 'guides.py %s\n' milkclean tank grounds milkin milkout spoutin spoutout cupin filterin descaler brewunit beansin powder circuit | run ;;
-    parts) printf '%s\n' export.py finish.py | run ;;
+    parts) printf '%s\n' export.py finish.py dew.py | run ;;
     pages) "$PYTHON" pages.py ;;
     *) echo "unknown step $1" >&2; exit 2 ;;
     esac
