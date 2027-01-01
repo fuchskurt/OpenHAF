@@ -734,7 +734,7 @@ fn a_coffee_that_is_ground_before_its_milk_survives_an_open_machine() {
         machine.set_closed(true);
         machine.run_until("ready", |seen| seen.view.function == Function::Ready);
         assert!(machine.view.coffee >= Millilitres::new(40), "{name}: {:?}", machine.view.coffee);
-        assert!(machine.view.milk > 0, "{name}: with its milk");
+        assert_eq!(machine.view.milk, 120, "{name}: with its milk");
     }
 }
 

@@ -68,8 +68,6 @@ const COOLED: u32 = 10_000;
 pub const NOTICE: u32 = 15_000;
 /// Thickness in encoder edges of too much coffee.
 const JAMMED: u16 = 91;
-/// Tenths of a second that a learned milk time has more than the pump.
-const MILK_LEAD: u16 = 5;
 
 /// Whether switching on rinses the machine.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -289,8 +287,6 @@ struct Steam {
     served: Option<Millis>,
     /// First water.
     since:  Millis,
-    /// Start of the pump for the steam.
-    worked: Option<Millis>,
 }
 
 /// Running program.
@@ -665,10 +661,9 @@ impl Running {
             },
             Step::Flush(Flush { purpose: Purpose::Dilution, step: Position::Extra | Position::Pump })
             | Step::Water(Pour::Extra | Pour::Pump) => self.poured.water = water.saturating_add(pumped),
-            Step::Milk(Milk::Froth | Milk::Tail) => {
-                if let Some(Steam { raised: _, served: _, since: _, worked: Some(since) }) = self.steam {
-                    let tenths: u16 = now.since(since).wrapping_div(100).saturating_cast();
-                    self.poured.milk = tenths.saturating_add(MILK_LEAD);
+            Step::Milk(Milk::Fade | Milk::Froth | Milk::Tail) => {
+                if let Some(Steam { raised: _, served: Some(since), since: _ }) = self.steam {
+                    self.poured.milk = now.since(since).wrapping_div(100).saturating_cast();
                 }
             },
             Step::Cleaning(_)
@@ -1388,10 +1383,7 @@ impl Running {
             },
             Step::Milk(Milk::Flash) => {
                 self.context.steam = falling(self.raised(), self.context.accessory, 0);
-                self.steam = Some(Steam { raised: self.raised(), served: None, since: now, worked: None });
-            },
-            Step::Milk(Milk::Purge) => {
-                self.steam = self.steam.map(|steam| Steam { worked: Some(now), ..steam });
+                self.steam = Some(Steam { raised: self.raised(), served: None, since: now });
             },
             Step::Milk(Milk::Froth) => {
                 self.steam = self.steam.map(|steam| Steam { served: Some(now), ..steam });
@@ -1503,7 +1495,7 @@ impl Running {
         context.raised = report.heater.raised;
         context.stroke = report.stroke;
         context.thickness = report.thickness.or(context.thickness);
-        if let Some(Steam { raised, served: _, since, worked: _ }) = self.steam {
+        if let Some(Steam { raised, served: _, since }) = self.steam {
             context.steam = falling(raised, inputs.accessory, now.since(since));
         }
         if matches!(self.step, Step::Coffee(Coffee::Press))
