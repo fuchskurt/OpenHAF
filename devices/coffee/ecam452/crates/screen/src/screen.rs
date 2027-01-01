@@ -430,6 +430,7 @@ impl Screen {
             Event::Key(None) => {},
             Event::Key(Some(key)) => {
                 if !self.light.touch(now, client) {
+                    self.look.failure = None;
                     self.tone = Some(Tone::Click);
                     self.look.deck = key.deck();
                     self.go(Page::Drinks);

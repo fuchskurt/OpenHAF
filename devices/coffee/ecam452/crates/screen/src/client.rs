@@ -6,7 +6,7 @@ use ecam_display::{exchange::Message, firmware::Resident};
 use ecam_messages::{
     drink::Drink,
     recipe::{Key, Order},
-    request::{ANSWER, Act, Greeting, Outcome, Request, STATE, VALUES, VERSION},
+    request::{ANSWER, Act, Greeting, HELLO, Outcome, Request, STATE, VALUES, VERSION},
     state::State,
     values,
 };
@@ -67,7 +67,7 @@ pub struct Client {
     failure:      Option<Failure>,
     /// Last Hello.
     greeted:      Option<Millis>,
-    /// Tag of the Hello. The power board does one with the last tag only once.
+    /// Tag of the Hello, which tells its answer from an older one.
     hello:        u8,
     /// Recipe that the power board has to send.
     needed:       Option<Key>,
@@ -215,7 +215,7 @@ impl Client {
         match (message.kind(), self.peer) {
             (STATE, Peer::Known(_)) => self.take_state(now, message),
             (VALUES, Peer::Known(_)) => self.take_values(message),
-            (kind, Peer::Unknown) if kind == 0x01 | ANSWER && message.tag() == self.hello => {
+            (kind, Peer::Unknown) if kind == HELLO | ANSWER && message.tag() == self.hello => {
                 let Some(greeting) = Greeting::from_bytes(message.content()) else { return false };
                 self.peer = if greeting.version == VERSION { Peer::Known(greeting) } else { Peer::Foreign(greeting) };
                 self.settled = now.after(SETTLED);

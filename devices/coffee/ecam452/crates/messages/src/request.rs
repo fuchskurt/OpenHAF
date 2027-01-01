@@ -11,6 +11,8 @@ use crate::{
 pub const VERSION: u8 = 3;
 /// Bit of the kind of an answer.
 pub const ANSWER: u8 = 0x80;
+/// Kind of a Hello.
+pub const HELLO: u8 = 0x01;
 /// Kind of a request that only passes the power board.
 pub const PASS: u8 = 0x07;
 /// Kind of the message with the state.
@@ -231,7 +233,7 @@ impl Request {
             Self::Beans(Stock::Enough) => (0x06, one(0)),
             Self::Beans(Stock::Low) => (0x06, one(1)),
             Self::Brew(brew) => (0x08, brewed(brew)),
-            Self::Hello => (0x01, Content::new([].into_iter())),
+            Self::Hello => (HELLO, Content::new([].into_iter())),
             Self::Keep(brew) => (0x0A, brewed(brew)),
             Self::Recipe(key) => (0x09, Content::new(key.bytes().into_iter())),
             Self::Restart => (0x02, Content::new([0xB0, 0x07].into_iter())),
@@ -252,7 +254,7 @@ impl Request {
     #[inline]
     pub fn read(kind: u8, content: &[u8]) -> Result<Self, Unread> {
         match (kind, content) {
-            (0x01, &[]) => Ok(Self::Hello),
+            (HELLO, &[]) => Ok(Self::Hello),
             // The content keeps any other packet from causing a restart.
             (0x02, &[0xB0, 0x07]) => Ok(Self::Restart),
             (0x03, &[code]) => {

@@ -789,7 +789,7 @@ dependencies = [
 [[package]]
 name = "portable-atomic"
 version = "1.15.0"
-source = "git+https://github.com/taiki-e/portable-atomic?branch=main#3f876d8bdbd9437dff908de970036052dd3d29c8"
+source = "git+https://github.com/taiki-e/portable-atomic?branch=main#ea5b78b15e5d4116bfa769d010c294b133569bdf"
 
 [[package]]
 name = "proc-macro2"

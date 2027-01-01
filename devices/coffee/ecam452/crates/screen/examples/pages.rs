@@ -295,9 +295,9 @@ fn draw_others(player: &mut Player) -> Done {
         player.save(name)?;
     }
     let old = Greeting { firmware: [0, 2, 0], reset: 0, version: 2 };
-    for block in [Message::NONE, message(1 | ANSWER, 0, &old.bytes())] {
-        let _has_changed = player.client.receive(player.now, &block);
-    }
+    let _has_changed = player.client.receive(player.now, &Message::NONE);
+    let hello = player.client.next(player.now);
+    let _is_known = player.client.receive(player.now, &message(1 | ANSWER, hello.tag(), &old.bytes()));
     player.screen.draw(player.now, &player.client, &mut player.scene);
     player.save("93-other-version")
 }

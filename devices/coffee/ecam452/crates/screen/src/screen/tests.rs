@@ -426,6 +426,11 @@ fn a_refused_request_is_shown_for_a_while() {
     bench.tap(Action::Run(Function::SwitchOff));
     bench.tap(Action::Go(Page::Menu));
     assert_eq!((bench.screen.look.page, bench.screen.look.failure), (Page::Drinks, None), "a touch only closes it");
+    bench.tap(Action::Go(Page::Menu));
+    bench.tap(Action::Run(Function::SwitchOff));
+    bench.screen.touch(bench.now, Event::Key(Some(Key::Cold)), &bench.scene, &mut bench.client);
+    let look = &bench.screen.look;
+    assert_eq!((look.deck, look.failure), (Key::Cold.deck(), None), "a key closes it and shows its drinks");
 }
 
 #[test]

@@ -3,7 +3,7 @@
 
 use crate::packet::{Bytes, Packet};
 use ecam_messages::{
-    request::{ANSWER, VALUES},
+    request::{ANSWER, HELLO, VALUES},
     values::Values,
 };
 use ecam_model::time::Millis;
@@ -95,9 +95,9 @@ impl Client {
     pub const fn is_greeted(&self) -> bool { self.owed.is_some() }
 
     /// Get the answer again if the request with this `kind` and `tag` was the
-    /// last one.
+    /// last one. A Hello is done each time.
     pub fn repeat(&mut self, kind: u8, tag: u8) -> Option<Packet> {
-        let asked = self.asked.as_mut().filter(|asked| (asked.kind, asked.tag) == (kind, tag))?;
+        let asked = self.asked.as_mut().filter(|asked| (asked.kind, asked.tag) == (kind, tag) && kind != HELLO)?;
         asked.is_waiting = true;
         Some(asked.packet())
     }
@@ -149,7 +149,7 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, Client, PATIENCE, Sign};
+    use super::{Answer, Client, HELLO, PATIENCE, Sign};
     use alloc::{collections::BTreeMap, vec::Vec};
     use ecam_messages::{
         setting::{CHOICES, HARDNESS},
@@ -253,5 +253,7 @@ mod tests {
         assert_eq!((client.repeat(3, 8), client.repeat(4, 7)), (None, None), "other ones");
         client.greet();
         assert_eq!(client.repeat(3, 7), None, "every tag is new after a Hello");
+        let _greeting = client.reply(HELLO, 9, Answer::new());
+        assert_eq!(client.repeat(HELLO, 9), None, "each Hello is done");
     }
 }
