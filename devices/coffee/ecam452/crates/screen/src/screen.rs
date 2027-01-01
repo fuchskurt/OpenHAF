@@ -1081,9 +1081,11 @@ impl Screen {
             }
         }
         if *client.news() != self.news {
+            let ended = pages::update::ended(&self.news, client.news());
             self.news = *client.news();
-            self.look.ended = pages::update::ended(&self.news);
-            if let Some((_, has_worked)) = self.look.ended {
+            self.look.ended = self.look.ended.filter(|own| pages::update::is_told(own.0, &self.news));
+            if let Some((_, has_worked)) = ended {
+                self.look.ended = ended;
                 self.tone = Some(if has_worked { Tone::Updated } else { Tone::Question });
             }
         }

@@ -1193,3 +1193,23 @@ fn the_language_stays_without_a_link() {
     bench.screen.draw(bench.now, &bench.client, &mut bench.scene);
     assert_eq!(bench.scene.language(), Language::English, "also before the values have come again");
 }
+
+#[test]
+fn the_end_of_an_update_sounds_once() {
+    let mut bench = Bench::new();
+    let tell = |own: &mut Bench, display: u8, pictures: [u8; 2]| {
+        let [stage, percent] = pictures;
+        let entries = [[0; 8], [0; 8], [display, 0, 0, 4, 3, 0, 4, 3], [stage, percent, 0, 4, 2, 0, 4, 3]].concat();
+        let content = [[0xF6, 3].as_slice(), &entries].concat();
+        let _has_changed = own.client.receive(own.now, &message(7, 9, &content));
+        own.run(20);
+        own.screen.take_tone(&own.client).map(|sound| sound.tone)
+    };
+    let _first = bench.screen.take_tone(&bench.client);
+    assert_eq!(tell(&mut bench, 4, [1, 0]), Some(Tone::Updated), "the display is done");
+    for percent in [0, 1, 2, 50] {
+        assert_eq!(tell(&mut bench, 4, [3, percent]), None, "the pictures come, {percent} %");
+    }
+    assert_eq!(tell(&mut bench, 4, [4, 0]), Some(Tone::Updated), "they are done, too");
+    assert_eq!(tell(&mut bench, 0, [5, 0]), Some(Tone::Question), "or have failed");
+}
