@@ -53,54 +53,30 @@ pass the power board without a look at their content:
 
 ## Flash
 
-The external flash of the display board has one place for the firmware. The loader copies it into the RAM and starts it there. The
-internal flash has only the loader.
+Loader and firmware are in the flash of the processor. The external flash is free for the firmware, such as for pictures and fonts, and
+the loader never touches it.
 
-| Address              | Content                                                     |
-| -------------------- | ----------------------------------------------------------- |
-| 0x000000 to 0x0FFFFF | Firmware of at most 0xC0000 bytes, its seal at 0x0FF000     |
-| 0x100000 and above   | Free for the firmware of the display: pictures and fonts    |
+| Address                  | Content                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| 0x08000000 to 0x08007FFF | Loader. The option bytes protect these four sectors                            |
+| 0x08008000 to 0x0801FFEF | Firmware, at most 98288 bytes                                                  |
+| 0x0801FFF0 to 0x0801FFFF | Seal: length and CRC-32/MPEG-2 of the firmware (4 each), version (3), 0, `4F 48 44 31` |
 
-The seal has a sector of 4 KiB of its own:
-
-| Offset | Content                                                                                            |
-| ------ | -------------------------------------------------------------------------------------------------- |
-| 0x000  | `4F 48 44 31`                                                                                      |
-| 0x004  | 1, reserved. The loader does not look at it                                                        |
-| 0x008  | Length of the firmware, 0x400 to 0xC0000 and a multiple of 4                                       |
-| 0x00C  | CRC-32/MPEG-2 of the firmware                                                                      |
-| 0x010  | Version (3 bytes), 0                                                                               |
-| 0x014  | CRC-32/MPEG-2 of the 20 bytes before                                                               |
-| 0x100  | Three bytes, `FF` at first. Each start of a firmware that is not confirmed turns the next one to 0 |
-| 0x200  | `FF` at first. The firmware turns it to 0 once it works, and is confirmed then                     |
-
-A seal is valid with its mark, its check value and a length that fits. The firmware can start if its seal is valid, it has the CRC-32 and
-first words that [start the chip](#start), and it is confirmed or has a start left. All numbers are little endian.
-
-A byte for a start or for the confirmation counts as turned as soon as it is not `FF`, so one whose program lost its supply counts, too. The
-firmware is read three times before it counts as damaged.
+The seal is one word of the flash. It is erased first and written last, so a firmware that is not whole has none. A firmware is whole if
+its seal has the mark, its length is 0x400 to 98288 and a multiple of 16, its CRC-32 is right, its stack pointer is a multiple of 8 from
+0x20000008 to 0x20020000 or from 0x24000008 to 0x24100000, and its reset vector is odd and in the firmware. All numbers are little endian.
 
 ## Start
 
-1. The loader starts the watchdog with about 4 s, resets the flash and looks at the firmware.
-2. It exchanges blocks for 300 ms. A request of an update in this time keeps it. After the supply came on it waits for the first valid block
-   of the power board, at most 10 s, and then 1 s longer, because the power board and the radio module start with it.
-3. It copies the firmware to 0x24000000, checks the CRC-32 of the copy, takes one of its starts if it is not confirmed, and jumps into it.
-   The stack pointer has to be from 0x20000008 to 0x20020000 or from 0x24000008 to 0x24100000 and a multiple of 8, and the reset vector odd
-   and in the firmware.
-4. Without a firmware that can start it waits for an update, and looks at the flash again every 10 s. A firmware counts as damaged until
-   then if the flash does not take its start.
+1. The loader starts the watchdog with about 4 s and looks at the firmware.
+2. It exchanges blocks. 500 ms after the first valid block of the power board, or 5 s after its start without one, it starts a whole
+   firmware. A request of an update before that keeps it.
+3. Without a whole firmware it waits for an update.
 
-The loader tells by the flags of the supply in `RCC_RSR` that it came on. It leaves them, and the firmware clears them.
+The light of the key hot is on while the loader waits for an update or writes one. Nothing else shows its state.
 
 The firmware starts with the clocks of a reset (HSI, 64 MHz), all used peripherals reset, interrupts allowed, caches and MPU off, and a
-running watchdog. It has the whole RAM. The supply of the core is as after a reset, without a write to `PWR_CR3`. The firmware confirms
-itself after it has exchanged valid blocks for 10 s. It does so only if its copy in the RAM has the length and the CRC-32 of the seal, so a
-firmware must not change the bytes of its copy before it has checked them.
-
-The four lights of the keys tell the state of the loader: one after the other while it waits for an update, more of them with its
-progress, and all blinking if the external flash does not answer. They are dark before a start. A flash that does not answer is tried again
-every second.
+running watchdog. The loader writes nothing to the supply of the core (`PWR_CR3`) and leaves the cause of the reset in `RCC_RSR`.
 
 ## Messages of an update
 
@@ -110,51 +86,40 @@ They are the content of a 07 and its 87. The first byte `F5` tells them from all
 | ------- | -------------------------------------------- | ----------------------------------------------------------------- |
 | 01      | `F5 01`                                      | Hold: the loader stays for 10 s after the last request. The firmware only answers |
 | 02      | `F5 02 B0 07`                                | Restart: the firmware restarts into the loader. The loader only answers |
-| 03      | `F5 03`, length (4), CRC-32 (4), version (3) | Begin: erase the seal and the room for a firmware                 |
-| 04      | `F5 04`, offset (4), data                    | Write 4 to 160 bytes, both a multiple of 4                        |
+| 03      | `F5 03`, length (4), CRC-32 (4), version (3) | Begin: erase the whole room of the firmware, the seal first       |
+| 04      | `F5 04`, offset (4), data                    | Write 16 to 160 bytes, both a multiple of 16                      |
 | 05      | `F5 05`, length (4), CRC-32 (4), version (3) | Finish: check the firmware and write its seal                     |
 | 06      | `F5 06`                                      | Start: leave the loader at once                                   |
 
 Each answer has the same form:
 
-| Byte | Content                                                                                       |
-| ---- | --------------------------------------------------------------------------------------------- |
-| 0    | `F5`                                                                                          |
-| 1    | Command plus 80                                                                               |
-| 2    | Result: 0 done, 1 busy and to be asked again, 2 not valid or not possible now, 3 the flash failed |
-| 3    | Version of these messages, 1                                                                  |
-| 4    | 0 for the loader, 1 for the firmware                                                          |
-| 5–7  | Version of the running firmware, in the loader that of the one that would start, else 0       |
-| 8    | State of the place: 0 empty or damaged, 1 not confirmed, 2 confirmed, 3 no start left           |
-| 9    | 0, reserved                                                                                   |
-| 10–11 | Progress of an erase in 1/1000, else 0                                                       |
+| Byte  | Content                                                                                           |
+| ----- | ------------------------------------------------------------------------------------------------- |
+| 0     | `F5`                                                                                              |
+| 1     | Command plus 80                                                                                   |
+| 2     | Result: 0 done, 1 busy and to be asked again, 2 not valid or not possible now, 3 the flash failed |
+| 3     | Version of these messages, 1                                                                      |
+| 4     | 0 for the loader, 1 for the firmware                                                              |
+| 5–7   | Version of the firmware, 0 without a whole one                                                    |
+| 8     | 2 with a whole firmware, else 0                                                                   |
+| 9     | 0, reserved                                                                                       |
+| 10–11 | Progress of an erase in 1/1000, else 0                                                            |
 
-- **Hold** and all other requests answer busy until the state of the place is known, and failed while the flash does not answer. They keep
-  the loader nevertheless.
-- **Begin** ends the firmware that is there. It first erases the seal and then all sectors that the new firmware needs, also those that read
-  as empty, because an erase that lost its supply can look like a whole one. It answers busy until all are erased. The same Begin again
-  changes nothing. One with other values ends the update before it.
-- **Write** needs a Begin and its erase, and answers busy before its end. Bytes that are there already count as done, so each Write can be
-  repeated.
-- **Finish** needs a Begin with the same values. It reads the firmware back and answers busy meanwhile. The seal comes last, so a firmware
-  that is not whole has none. The same Finish again is done. A firmware with another CRC-32 is not valid, and its parts can be written again.
-- After the result 3 of a Begin, Write or Finish the update has ended, and the next Begin erases the place again.
-- **Start** is not possible during an erase and without a firmware that can start. The loader stays for 50 ms more, so that the answer arrives.
-  A Start that the firmware gets then is done.
-- After a Finish and a Start, or without a request for 10 s, the loader goes on with its start and gives up an update that has not ended.
-  After an update that has not ended there is no firmware, and the loader waits for the next Begin.
+- **Begin** erases one sector between two exchanges and answers busy until all are erased. The same Begin again changes nothing as long as
+  no Write has failed.
+- **Write** needs a Begin and its erase. Bytes that are there already count as done, so each Write can be repeated.
+- **Finish** needs a Begin with the same values. The same Finish again is done.
+- After the result 3 the update has ended, and the next Begin erases again.
+- **Start** needs a whole firmware. The loader stays for 50 ms more, so that the answer arrives.
+- Without a request for 10 s the loader starts a whole firmware.
 - The firmware answers Hold and Start with done, Restart with done and a restart 50 ms later, and all others with not possible.
 
-A Hold in the 300 ms or in the longer wait after the supply came on reaches the loader of a firmware that crashes or does not answer, so the
-radio module repeats it then.
+A firmware that crashes comes back to the loader, whose 500 ms a repeated Hold meets.
 
 ## What a loader in a machine fixes
 
-The pins, the blocks with version 1, the kinds 07 and 87, the place of the firmware with its seal, the address in the RAM, the state of the
-chip at the start, and version 1 of the messages of an update.
-
-The loader resets the external flash at its start, also from the mode with four lines, a continuous read and its deep sleep, and takes a
-protection of its status register away for the time until the next loss of the supply. A firmware must not lock the flash in another way.
+The pins PB13 to PB15, the blocks with version 1, the kinds 07 and 87, the place of the firmware with its seal, the state of the chip at the
+start, and version 1 of the messages of an update.
 
 ## Installation
 
