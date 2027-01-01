@@ -53,7 +53,7 @@ impl Resident {
             },
             Some(Request::Begin(_) | Request::Finish(_) | Request::Write(_)) | None => Outcome::Refused,
         };
-        let answer = Answer { command, outcome, program: Program::Firmware, progress: 0, version: Some(self.version) };
+        let answer = Answer { command, outcome, program: Program::Firmware, version: Some(self.version) };
         Message::new(ANSWER, message.tag(), &answer.to_bytes())
     }
 }
@@ -84,7 +84,7 @@ mod tests {
             (Request::Start, 6, Outcome::Done),
             (Request::Write(Part { data: &[0; 16], offset: 0 }), 4, Outcome::Refused),
         ] {
-            let answer = Answer { command, outcome, program: Program::Firmware, progress: 0, version: Some([1, 2, 3]) };
+            let answer = Answer { command, outcome, program: Program::Firmware, version: Some([1, 2, 3]) };
             assert_eq!(ask(&mut resident, 1, request), Some((77, answer)), "{request:?}");
         }
         let now = Millis::START;

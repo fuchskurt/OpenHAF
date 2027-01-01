@@ -23,5 +23,5 @@ descaling count as no flow, as in the original.
 - Simulated: control, guard, half waves, converter, slow inputs, counters, supervisor and watchdog.
 - The firmware writer transfers pages to a simulated EEPROM. Each transfer takes 10 ms. A reset discards pending
   writes and reads back the retained bytes. `Defect::Eeprom` makes page writes fail.
-- Not simulated: telegrams, the electrical behavior of the EEPROM, radio module, timing of the hardware and the thermal fuses.
+- Not simulated: messages, the electrical behavior of the EEPROM, radio module, timing of the hardware and the thermal fuses.
 - The boiler is fitted to reports of an ECAM452.67.G. The spread of other machines is assumed.

@@ -1035,7 +1035,7 @@ impl Running {
         }
     }
 
-    /// Get the function code of the status frame.
+    /// Get the function code of the state.
     pub fn function(&self) -> u8 {
         let program = if self.after == After::Off { Program::SwitchOff } else { self.program };
         program.function(&self.context.beverage)

@@ -12,5 +12,6 @@ pub mod checksum;
 pub mod exchange;
 pub mod firmware;
 pub mod loader;
+pub mod permission;
 pub mod seal;
 pub mod update;

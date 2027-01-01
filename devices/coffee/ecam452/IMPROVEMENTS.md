@@ -53,6 +53,8 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - A drink to go or with a temperature of its own counts as the drink itself.
 - A fault of the boiler stays until the plug is pulled.
 - The machine turns itself off if nobody answers a question about the cup.
+- WLAN that is off in the settings is only told to the ESP32. Updates work all the same.
+- To allow remote control, hold the key for the favourites at the display for 5 s.
 - The mains need 200 V to 265 V for the boiler.
 
 ## Missing
@@ -64,3 +66,4 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 - There is no menu of the service and no test of single loads.
 - The original firmware cannot read the EEPROM any more. Its [way back](docs/flashing.md) needs the backup.
 - A display board with the firmware of this repository shows only its state yet, and cannot operate the machine.
+- This display stays on with its backlight, also in standby.

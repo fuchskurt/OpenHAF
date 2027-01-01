@@ -385,7 +385,7 @@ fn the_boiler_stays_warm_while_the_machine_is_open() {
 }
 
 #[test]
-fn values_that_a_telegram_changes_replace_the_learned_ones() {
+fn values_that_a_request_changes_replace_the_learned_ones() {
     let mut machine = Machine::new();
     let known = Settings { strokes: stroke(484), ..Settings::default() };
     let new = Settings {

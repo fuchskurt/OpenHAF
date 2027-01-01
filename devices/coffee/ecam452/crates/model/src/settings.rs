@@ -249,10 +249,10 @@ impl Default for Settings {
     }
 }
 
-/// Settings before and after a telegram has changed them.
+/// Settings before and after a request has changed them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Change {
-    /// Settings before the telegram.
+    /// Settings before the request.
     pub known: Settings,
     /// Settings after it.
     pub new:   Settings,

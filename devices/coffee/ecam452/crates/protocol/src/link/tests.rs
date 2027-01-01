@@ -454,12 +454,21 @@ fn the_display_can_write_to_the_module() {
 }
 
 #[test]
-fn a_module_that_is_off_gets_nothing() {
-    let mut setup = Setup::default();
-    assert_eq!(setup.request(0, 7, &[1]), None, "a request");
-    assert_eq!(setup.parameters.set(Id::RADIO, 0), Ok(()), "the module is turned off");
-    assert_eq!(setup.poll(1).kind(), 0x40, "the request is gone");
-    assert_eq!(setup.link.expire(Millis::new(2_000)), None, "without an answer");
+fn a_module_that_is_off_still_reaches_the_display_board() {
+    for (sender, radio) in [(AWAY, 0), (LOADER, 0), (LOADER, 2)] {
+        let mut setup = Setup { storage: Storage::ReadOnly, ..Setup::default() };
+        assert_eq!(setup.parameters.set(Id::RADIO, radio), Ok(()), "the module is turned off");
+        assert_eq!(setup.request(0, 7, &[1]), None, "a request");
+        assert!(!setup.link.module().is_on(), "it is off");
+        assert_eq!(parts(&setup.exchange(1, sender, (0, 0, &[])).reply), (7, 1, Vec::from([1])), "it goes on");
+        let answer = setup.exchange(2, sender, (0x87, 1, &[2])).delivery;
+        assert_eq!(answer.as_ref().map(parts), Some((0x87, 9, Vec::from([0, 2]))), "and so does the answer");
+        assert_eq!(setup.respond(3, 3, &[1]).command, None, "it controls nothing");
+        assert_eq!(setup.respond(4, 2, &[0xB0, 7]).after, After::Restart, "the power board takes an update, too");
+        assert_eq!(setup.request(5, 5, &[45, 0, 1, 0, 0, 0]), Some((0x85, 9, Vec::from([45, 0, 0]))), "a setting");
+        setup.poll(6);
+        assert!(setup.link.module().is_on(), "it turns itself on");
+    }
 }
 
 #[test]

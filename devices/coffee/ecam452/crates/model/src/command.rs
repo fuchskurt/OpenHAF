@@ -31,7 +31,7 @@ pub struct Command {
     pub action: Action,
     /// Number of the beverage or program.
     pub code:   u8,
-    /// Result of the check of the recipe, bits of the status frame, 0 for a
+    /// Result of the check of the recipe, bits of an answer, 0 for a
     /// good one.
     pub errors: u8,
     /// Number of the action. 9 leaves the rinse out that a beverage asks for.
@@ -42,7 +42,7 @@ pub struct Command {
 
 /// Recipe of a beverage.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-#[expect(clippy::struct_excessive_bools, reason = "each is a parameter of the telegram")]
+#[expect(clippy::struct_excessive_bools, reason = "each is a parameter of the request")]
 pub struct Recipe {
     /// Strength of the coffee, parameter 2, only for the statistics.
     pub aroma:        u8,

@@ -153,6 +153,8 @@ impl Room for Flash {
 enum Line {
     /// Blocks are damaged by chance.
     Bad,
+    /// The power board sends nothing in the first 10 s.
+    Late,
     /// The power board sends nothing.
     Silent,
     /// It is sound.
@@ -188,8 +190,17 @@ impl Radio {
         self.noise = self.noise.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
         match self.line {
             Line::Bad => self.noise.wrapping_shr(16).is_multiple_of(8),
-            Line::Silent => true,
+            Line::Late | Line::Silent => self.is_silent(),
             Line::Sound => false,
+        }
+    }
+
+    /// Whether the power board sends nothing.
+    const fn is_silent(&self) -> bool {
+        match self.line {
+            Line::Bad | Line::Sound => false,
+            Line::Late => self.time < 10_000,
+            Line::Silent => true,
         }
     }
 
@@ -243,7 +254,7 @@ impl Port for Radio {
         if self.damages() {
             answer.iter_mut().skip(90).take(1).for_each(|byte| *byte ^= 1);
         }
-        (self.line != Line::Silent).then_some(answer)
+        (!self.is_silent()).then_some(answer)
     }
 
     #[inline]
@@ -352,9 +363,6 @@ fn updates_follow_each_other() {
         let states: Vec<_> = radio.answers.iter().map(|&(_, answer)| answer.version).collect();
         let whole = states.iter().rev().take_while(|own| own.is_some()).count();
         assert_eq!(whole, 2, "{length:#X}: whole from its finish on");
-        let progress: Vec<_> =
-            radio.answers.iter().map(|&(_, answer)| answer.progress).filter(|&own| own > 0).collect();
-        assert!(!progress.is_empty() && progress.is_sorted(), "the erase goes on: {progress:?}");
     }
 }
 
@@ -420,7 +428,9 @@ fn a_whole_firmware_waits_only_for_requests() {
     let sound = Flash::with(&firmware(10, 0x800));
     for (line, requests, earliest, light) in [
         (Line::Sound, vec![], 530_u32, Light::Dark),
-        (Line::Silent, vec![], 5_000, Light::Dark),
+        (Line::Silent, vec![], 15_000, Light::Dark),
+        (Line::Late, vec![], 10_500, Light::Dark),
+        (Line::Late, vec![(0, bytes(Request::Hold))], 20_000, Light::Lit),
         (Line::Sound, vec![(400, bytes(Request::Hold))], 10_400, Light::Lit),
         (Line::Sound, vec![(0, bytes(Request::Hold)), (9_900, bytes(Request::Hold))], 19_900, Light::Lit),
         (Line::Sound, vec![(0, bytes(Request::Hold)), (5_000, bytes(Request::Start))], 5_050, Light::Lit),
@@ -430,7 +440,7 @@ fn a_whole_firmware_waits_only_for_requests() {
     ] {
         let (end, radio) = run(&mut sound.clone(), Radio::new(&requests, line), LIMIT);
         assert_eq!(end, End::Firmware, "{requests:X?}: it starts");
-        let times = earliest..earliest.strict_add(40);
+        let times = earliest..earliest.strict_add(70);
         assert!(times.contains(&radio.time), "{requests:X?}: after {} ms", radio.time);
         assert_eq!(radio.light.1, light, "{requests:X?}: light");
     }

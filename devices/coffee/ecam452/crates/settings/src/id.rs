@@ -2,7 +2,7 @@
 
 use crate::table::RANGES;
 
-/// Identifier of a parameter inside the firmware. The telegrams use external
+/// Identifier of a parameter inside the firmware. The messages use external
 /// identifiers.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub struct Id(u16);

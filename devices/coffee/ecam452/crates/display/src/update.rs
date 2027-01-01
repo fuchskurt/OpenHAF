@@ -146,15 +146,13 @@ impl Outcome {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Answer {
     /// Command of the request.
-    pub command:  u8,
+    pub command: u8,
     /// Outcome.
-    pub outcome:  Outcome,
+    pub outcome: Outcome,
     /// Program that answers.
-    pub program:  Program,
-    /// Progress of an erase in 1/1000, else 0.
-    pub progress: u16,
+    pub program: Program,
     /// Version of the whole firmware, `None` without one.
-    pub version:  Option<[u8; 3]>,
+    pub version: Option<[u8; 3]>,
 }
 
 impl Answer {
@@ -163,22 +161,20 @@ impl Answer {
     #[must_use = "the answer is only read"]
     pub fn read(content: &[u8]) -> Option<Self> {
         let (bytes, _later) = content.split_first_chunk::<LENGTH>()?;
-        let &[MAGIC, command, outcome, VERSION, program, major, minor, patch, state, _reserved, low, high] = bytes
-        else {
+        let &[MAGIC, command, outcome, VERSION, program, major, minor, patch, state, ..] = bytes else {
             return None;
         };
         Some(Self {
-            command:  command.checked_sub(IS_ANSWER)?,
-            outcome:  [Outcome::Busy, Outcome::Done, Outcome::Failed, Outcome::Refused]
+            command: command.checked_sub(IS_ANSWER)?,
+            outcome: [Outcome::Busy, Outcome::Done, Outcome::Failed, Outcome::Refused]
                 .into_iter()
                 .find(|own| own.number() == outcome)?,
-            program:  match program {
+            program: match program {
                 0 => Program::Loader,
                 1 => Program::Firmware,
                 _ => return None,
             },
-            progress: u16::from_le_bytes([low, high]),
-            version:  match state {
+            version: match state {
                 0 => None,
                 WHOLE => Some([major, minor, patch]),
                 _ => return None,
@@ -198,10 +194,9 @@ impl Answer {
             None => ([0; 3], 0),
             Some(version) => (version, WHOLE),
         };
-        let [low, high] = self.progress.to_le_bytes();
         let outcome = self.outcome.number();
-        // The byte behind the state is reserved.
-        [MAGIC, self.command | IS_ANSWER, outcome, VERSION, program, major, minor, patch, state, 0, low, high]
+        // The bytes behind the state are reserved.
+        [MAGIC, self.command | IS_ANSWER, outcome, VERSION, program, major, minor, patch, state, 0, 0, 0]
     }
 }
 
@@ -287,18 +282,12 @@ mod tests {
 
     #[test]
     fn an_answer_has_the_bytes_of_the_documentation() {
-        let answer = Answer {
-            command:  3,
-            outcome:  Outcome::Busy,
-            program:  Program::Loader,
-            progress: 0x0102,
-            version:  Some([7, 8, 9]),
-        };
-        let bytes = [0xF5, 0x83, 1, 1, 0, 7, 8, 9, 2, 0, 2, 1];
+        let answer = Answer { command: 3, outcome: Outcome::Busy, program: Program::Loader, version: Some([7, 8, 9]) };
+        let bytes = [0xF5, 0x83, 1, 1, 0, 7, 8, 9, 2, 0, 0, 0];
         assert_eq!(answer.to_bytes(), bytes, "of the loader");
         assert_eq!(Answer::read(&bytes), Some(answer), "and back");
         let empty = Answer { version: None, ..answer };
-        assert_eq!(empty.to_bytes(), [0xF5, 0x83, 1, 1, 0, 0, 0, 0, 0, 0, 2, 1], "without a firmware");
+        assert_eq!(empty.to_bytes(), [0xF5, 0x83, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], "without a firmware");
         assert_eq!(Answer::read(&empty.to_bytes()), Some(empty), "and back");
         let firmware = Answer { program: Program::Firmware, outcome: Outcome::Refused, ..answer };
         assert_eq!(Answer::read(&firmware.to_bytes()), Some(firmware), "of the firmware");

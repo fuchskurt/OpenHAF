@@ -159,10 +159,10 @@ impl Phase {
     }
 }
 
-/// Step as the radio module and the status frame number it.
+/// Step as both parts of the state number it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Codes {
-    /// Step code of the status frame.
+    /// Step code for the display board.
     pub step: u8,
     /// Step for the radio module.
     pub sub:  u8,

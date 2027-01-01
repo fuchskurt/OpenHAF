@@ -74,7 +74,10 @@ impl Client {
     fn is_remote(self, parameters: &Parameters) -> bool {
         match self {
             Self::Display => true,
-            Self::Module(_) => parameters.settings().is_remote,
+            Self::Module(_) => {
+                let settings = parameters.settings();
+                settings.is_wireless && settings.is_remote
+            },
         }
     }
 
@@ -431,15 +434,9 @@ impl Link {
         message::state(self.context(Stock::Enough, machine, parameters), machine, parameters)
     }
 
-    /// Handle the time and the settings of the radio module. One that is off
-    /// waits for nothing.
+    /// Handle the time and the settings of the radio module.
     #[inline(never)]
-    pub fn supervise(&mut self, now: Millis, parameters: &Parameters) {
-        self.module.step(now, parameters);
-        if !self.module.is_on() {
-            self.passage = None;
-        }
-    }
+    pub fn supervise(&mut self, now: Millis, parameters: &Parameters) { self.module.step(now, parameters); }
 
     /// Follow a command that the ready machine takes, which forgets the last
     /// pump job.

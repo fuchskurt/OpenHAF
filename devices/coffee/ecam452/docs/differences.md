@@ -24,7 +24,7 @@ values.
 | Crashes and errors of the setup leave the loads as they are | All off at once, then a restart |
 | The watchdog is fed without a check | Only while all critical tasks run |
 | A long telegram of the radio module overwrites the memory | Rejected |
-| The radio module can switch single loads | No telegram switches a single load |
+| The radio module can switch single loads | No request switches a single load |
 | The radio module can change the serial number | Only the display board can |
 | A stop is lost while another telegram waits, while a coffee drips or is ejected, and at the filter while the tank is out | Commands come first, and a stop acts as soon as it can |
 | A recipe is valid if its last value is valid, and a new one overwrites the running one | Every value is checked, and the running recipe stays |
@@ -131,9 +131,11 @@ values.
 - The power board does a command once, also if its answer gets lost and the display board repeats it.
 - There is no service port. A loader of its own takes [updates](update.md) from the radio module.
 - The radio module has a [protocol of its own](protocol.md#radio-module) with 500000 baud. The original module does not work with this
-  firmware. The module can start a beverage if remote control is on, and pass messages to the display board.
+  firmware. The module can start a beverage if remote control is on, and pass messages to the display board. The setting for WLAN only
+  sets PC13 and the alarm of a missing module. The port stays open, so that updates always work.
 - The display board has a [loader and a firmware](display-update.md) of its own. The firmware shows its version and the state of the
-  link, and does not operate the machine.
+  link, and does not operate the machine. Its backlight is always on, also in standby. It can give the radio module the permission for
+  remote control, after the key for the favourites was held for 5 s.
 - Two executors: the guard and the loads run even if a program hangs.
 - Guard, permits and the age of each demand are separate from the programs. [safety.md](safety.md) has the limits.
 - Emptying: the pump blows again only after the brew unit is parked, 3 s later than in the original, and pauses for a moment between its

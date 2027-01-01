@@ -504,7 +504,7 @@ fn an_interrupted_drying_heats_again_before_its_rest() {
 }
 
 #[test]
-fn a_program_takes_what_a_telegram_writes() {
+fn a_program_takes_what_a_request_writes() {
     let known = Settings { grounds: 563, ..Settings::default() };
     let mut machine = Machine::new(&known);
     machine.idle(1_000);

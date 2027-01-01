@@ -50,7 +50,7 @@ pub enum Program {
 }
 
 impl Program {
-    /// Get the function code of the status frame.
+    /// Get the function code of the state.
     pub const fn function(self, beverage: &Beverage) -> u8 {
         match self {
             Self::Beverage(_) => beverage.code,

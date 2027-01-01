@@ -76,7 +76,7 @@ struct Measured {
     voltage: Option<Volts>,
 }
 
-/// State of the machine for the telegrams.
+/// State of the machine for the messages.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Snapshot {
     /// What the program asks of the actuators.
@@ -144,7 +144,7 @@ struct Wires {
     permit:       Option<Permit>,
     /// Round counters.
     rounds:       Rounds,
-    /// State for the telegrams.
+    /// State for the messages.
     snapshot:     Snapshot,
     /// Loads that are on.
     switched:     Switched,
@@ -377,7 +377,7 @@ impl Board {
     /// Get the next change for the EEPROM.
     pub fn record(&mut self) -> Option<Record> { self.records.pop_front() }
 
-    /// Get the state for the telegrams.
+    /// Get the state for the messages.
     pub const fn snapshot(&self) -> &Snapshot { &self.wires.snapshot }
 
     /// Advance to `now` and get whether the watchdog leaves the chip running.

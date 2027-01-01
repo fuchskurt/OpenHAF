@@ -14,6 +14,7 @@ use ecam_display::{
     exchange::{Message, Pace, Program, Sender, Tempo, User},
     firmware::Resident,
     loader::Light,
+    permission::{Permission, Press},
 };
 use ecam_model::time::Millis;
 use ecam452_display_chip::{parts::Parts, pins};
@@ -28,23 +29,28 @@ const VERSION: [u8; 3] = [
 /// Messages with the power board.
 struct Talk {
     /// Answer for the next exchange.
-    answer:   Message,
+    answer:     Message,
     /// Times of the exchanges.
-    pace:     Pace,
+    pace:       Pace,
+    /// Permission for remote control.
+    permission: Permission,
     /// What the firmware owes to its loader.
-    resident: Resident,
+    resident:   Resident,
 }
 
 impl Talk {
-    /// Exchange a block, and answer its request.
+    /// Exchange a block, and answer its request. The answer to the last one
+    /// goes before an own request.
     fn exchange(&mut self, parts: &mut Parts, begin: Millis, user: User) {
         let sender = Sender { program: Program::Firmware, user };
-        let block = self.answer.to_block(sender, &mut parts.checker);
+        let message = if self.answer.kind() == 0 { self.permission.request() } else { None }.unwrap_or(self.answer);
+        let block = message.to_block(sender, &mut parts.checker);
         self.answer = Message::NONE;
         let answer = parts.link.exchange(&block);
         let end = parts.clock.now();
-        if let Some((_, message)) = answer.and_then(|own| Message::read(&own, &mut parts.checker)) {
-            self.answer = self.resident.receive(end, &message).unwrap_or(Message::NONE);
+        if let Some((_, received)) = answer.and_then(|own| Message::read(&own, &mut parts.checker)) {
+            self.answer = self.resident.receive(end, &received).unwrap_or(Message::NONE);
+            self.permission.receive(&received);
             self.pace.plan(begin, end, Tempo::Calm);
         } else {
             self.pace.miss(end);
@@ -67,8 +73,12 @@ fn main() -> ! {
     panel::start(parts.timer, &mut parts.watchdog);
     let mut touch = Touch::new(parts.timer);
     let mut key = None;
-    let mut talk =
-        Talk { answer: Message::NONE, pace: Pace::new(parts.clock.now()), resident: Resident::new(VERSION) };
+    let mut talk = Talk {
+        answer:     Message::NONE,
+        pace:       Pace::new(parts.clock.now()),
+        permission: Permission::default(),
+        resident:   Resident::new(VERSION),
+    };
     loop {
         parts.watchdog.feed();
         let now = parts.clock.now();
@@ -82,10 +92,11 @@ fn main() -> ! {
             };
             pins::show(lights(key));
         }
+        talk.permission.follow(now, if key == Some(Key::Favourites) { Press::Held } else { Press::Free });
         if talk.resident.is_restarting(now) {
             SCB::sys_reset();
         }
-        page.show(Content { is_linked: talk.resident.is_linked(now), key });
+        page.show(Content { is_linked: talk.resident.is_linked(now), key, permission: talk.permission });
     }
 }
 

@@ -13,4 +13,4 @@ Messages between the power board, the display board and the radio module.
 The crate has no access to the hardware and no clock: each call gets the time. The blocks are in `ecam-display`.
 
 A request of the display board is done once for its tag, and its answer is repeated while the request comes. Load tests do not exist.
-The radio module can control the machine only with the permission in the settings, which only the display board can give.
+The radio module can control the machine only with the permission in the settings, which only the display board can give. Updates need no permission.

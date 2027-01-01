@@ -59,6 +59,9 @@ remembers the installation meanwhile.
 Only a probe changes it. Each later firmware and module has to keep the port with 500000 baud, the start of the firmware at 0x08001000, its
 room, the place of the seal and version 1 of the messages. `crates/loader/src/lib.rs` has them as constants.
 
+Each later firmware has to send its first block to the display board within 15 s after the supply came on, the 4 s of the loader included, as the
+[loader of the display board](display-update.md#start) waits no longer.
+
 ## File
 
 ```sh

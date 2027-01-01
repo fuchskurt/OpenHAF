@@ -16,8 +16,9 @@ use ecam_model::time::Millis;
 /// the loader.
 const WINDOW: u32 = 500;
 
-/// Longest wait in ms for this block.
-const SILENCE: u32 = 5_000;
+/// Longest wait in ms for this block. After the supply came on, the power board
+/// sends it only after its own loader and the read of its EEPROM.
+const SILENCE: u32 = 15_000;
 
 /// Time in ms without a request after which a whole firmware starts.
 const PATIENCE: u32 = 10_000;
@@ -130,20 +131,8 @@ where
             Some(Request::Hold | Request::Restart | Request::Start) => Outcome::Done,
             Some(Request::Write(part)) => self.write(part),
         };
-        let progress = match self.update {
-            Some((_, Phase::Erase(left))) => {
-                // nonzero: the room has sectors.
-                SECTORS.saturating_sub(left).saturating_mul(1_000).checked_div(SECTORS).unwrap_or_default()
-            },
-            Some((_, Phase::Failed | Phase::Write)) | None => 0,
-        };
-        let answer = Answer {
-            command,
-            outcome,
-            program: Program::Loader,
-            progress: progress.saturating_cast(),
-            version: self.whole.map(Label::version),
-        };
+        let version = self.whole.map(Label::version);
+        let answer = Answer { command, outcome, program: Program::Loader, version };
         Message::new(ANSWER, message.tag(), &answer.to_bytes())
     }
 

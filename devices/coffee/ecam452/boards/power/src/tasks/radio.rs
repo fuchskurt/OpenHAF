@@ -1,4 +1,4 @@
-//! Radio module, which can be turned off.
+//! Port of the radio module.
 
 use crate::{
     board::{
@@ -12,16 +12,15 @@ use crate::{
 use core::cell::RefCell;
 use ecam_protocol::{
     link::{After, told},
-    module::Supervisor,
     packet::{Packet, Parser},
 };
 use embassy_futures::{
-    select::{Either5, select, select5},
+    select::{Either5, select5},
     yield_now,
 };
 use embassy_stm32::{
     Peri,
-    gpio::Output,
+    gpio::{Level, Output},
     peripherals::{DMA1_CH4, DMA1_CH5, PB8, PB9, USART3},
     usart::Uart,
 };
@@ -141,50 +140,30 @@ impl<'port> Talk<'port> {
     }
 }
 
-/// Run the module.
+/// Run the port. It stays open for updates while the module is off.
 #[embassy_executor::task]
-pub async fn run(mut module_parts: Parts, office: &'static RefCell<Office>, ports: Ports) -> ! {
-    let mut module = supervise(office);
-    loop {
-        // The port is off with the module, so that its pins do not supply it.
-        module_parts.disable.set_high();
-        while !module.is_on() {
-            select(ports.configured.wait(), until(module.deadline())).await;
-            module = supervise(office);
-        }
-        module_parts.disable.set_low();
-        let port = Uart::new(
-            module_parts.usart.reborrow(),
-            module_parts.tx.reborrow(),
-            module_parts.rx.reborrow(),
-            module_parts.writes.reborrow(),
-            module_parts.reads.reborrow(),
-            Irqs,
-            config(),
-        );
-        let Ok(uart) = port else {
+pub async fn run(module_parts: Parts, office: &'static RefCell<Office>, ports: Ports) -> ! {
+    let Parts { mut disable, memory, reads, rx, tx, usart, writes } = module_parts;
+    let mut store = memory;
+    let Ok(uart) = Uart::new(usart, tx, rx, writes, reads, Irqs, config()) else {
+        loop {
             until(None).await;
-            continue;
-        };
-        ports.messages.clear();
-        let mut talk = Talk::new(Serial::new(uart, &mut module_parts.memory), office);
-        let mut looks = Ticker::every(LOOK);
-        while module.is_on() {
-            let silent = until(module.deadline());
-            match select5(talk.receive(), ports.messages.receive(), looks.next(), ports.configured.wait(), silent).await
-            {
-                Either5::First(Some((bytes, count))) => talk.handle(bytes.get(..count).unwrap_or_default()).await,
-                Either5::First(None) => talk.parser.reset(),
-                Either5::Second(message) => talk.send(&message).await,
-                Either5::Third(()) => talk.tell().await,
-                Either5::Fourth(()) | Either5::Fifth(()) => {},
-            }
-            module = supervise(office);
-            // A port that always has bytes leaves time for the other tasks.
-            yield_now().await;
         }
+    };
+    let mut talk = Talk::new(Serial::new(uart, &mut store), office);
+    let mut looks = Ticker::every(LOOK);
+    loop {
+        let module = office.borrow_mut().supervise();
+        disable.set_level(if module.is_on() { Level::Low } else { Level::High });
+        let silent = until(module.deadline());
+        match select5(talk.receive(), ports.messages.receive(), looks.next(), ports.configured.wait(), silent).await {
+            Either5::First(Some((bytes, count))) => talk.handle(bytes.get(..count).unwrap_or_default()).await,
+            Either5::First(None) => talk.parser.reset(),
+            Either5::Second(message) => talk.send(&message).await,
+            Either5::Third(()) => talk.tell().await,
+            Either5::Fourth(()) | Either5::Fifth(()) => {},
+        }
+        // A port that always has bytes leaves time for the other tasks.
+        yield_now().await;
     }
 }
-
-/// Handle the time and the settings, and get the state.
-fn supervise(office: &RefCell<Office>) -> Supervisor { office.borrow_mut().supervise() }

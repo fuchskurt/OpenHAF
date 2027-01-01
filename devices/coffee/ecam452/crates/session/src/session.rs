@@ -464,7 +464,7 @@ impl Session {
         }
     }
 
-    /// Take over a content of the grounds container that a telegram has changed
+    /// Take over a content of the grounds container that a request has changed
     /// from the settings `known` to `new` ones.
     #[inline]
     pub const fn correct(&mut self, known: &Settings, new: &Settings) {

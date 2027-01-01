@@ -40,7 +40,8 @@ CRC-32/MPEG-2 covers kind, tag and content. A content has at most 180 bytes. Two
 The module numbers its requests with the tag. Each packet is done, also one with the tag of the last. A request that is unknown or has
 another length gets no answer.
 
-- **Power** and **Command** only work while remote control is on in the settings, which the module cannot turn on itself.
+- **Power** and **Command** only work while the module and remote control are on in the settings. The module cannot turn remote control on
+  itself. [A key of the display](../boards/display/README.md) does it.
 - **Write** cannot change the identity of the machine, the external numbers 205 to 209.
 - **Display** (07) passes up to 180 bytes on to the display board, one request at a time. The answer 87 has the outcome and then up to 179
   bytes of the display board.
@@ -48,8 +49,8 @@ another length gets no answer.
 The power board sends the [state](#state) with the kind 40 and the tag 0 within 0.1 s after a change of its first 16 bytes, else every second.
 It passes each [41](display-update.md#kinds) of the display board on with the tag 0.
 
-PC13 is low while the module is on in the settings. A module without a packet for 120 s is an alarm, until its next
-packet.
+PC13 is low while the module is on in the settings. The port stays open while it is off, so that updates of both boards always work. A
+module that is on and sends no packet for 120 s is an alarm, until its next packet.
 
 ## Requests
 
@@ -97,6 +98,9 @@ all others have one byte.
 | 0x10  | The recipe needs more water than a full tank has |
 
 Only the actions 7 and 8 look for the errors above 0x01. The outcome is 0 also with errors. They tell why nothing starts.
+
+A client turns the machine on with the function `6A` and action 1, and off with `6B` and action 1. Function `69` with action 4 is the
+deep standby: the auxiliary supply at PB15 turns off after 10 s, until the key for the power or a request to turn on.
 
 ## State
 

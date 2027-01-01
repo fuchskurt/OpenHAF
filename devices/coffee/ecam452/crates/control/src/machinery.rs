@@ -153,7 +153,7 @@ impl Machinery {
         }
     }
 
-    /// Take over the learned values that a telegram has changed from the
+    /// Take over the learned values that a request has changed from the
     /// settings `known` to `new` ones.
     #[inline]
     pub fn correct(&mut self, known: &Settings, new: &Settings) {

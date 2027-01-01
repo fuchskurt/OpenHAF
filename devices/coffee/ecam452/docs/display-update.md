@@ -73,9 +73,13 @@ firmware or a seal with such a word is not whole.
 ## Start
 
 1. The loader starts the watchdog with about 4 s and looks at the firmware.
-2. It exchanges blocks. 500 ms after the first valid block of the power board, or 5 s after its start without one, it starts a whole
+2. It exchanges blocks. 500 ms after the first valid block of the power board, or 15 s after its start without one, it starts a whole
    firmware. A Hold, Begin, Write or Finish before that keeps it.
 3. Without a whole firmware it waits for an update.
+
+After the supply comes on, the first valid block comes only after the 4 s of the [loader of the power board](update.md#start) and the read of
+its EEPROM. No firmware of the power board may need more than 15 s for it, or a firmware of the display board that does not answer
+can no longer be replaced.
 
 The light of the key hot is on while the loader waits for an update or writes one. Nothing else shows its state. Backlight, buzzer and
 display are off.
@@ -107,8 +111,7 @@ Each answer has the same form:
 | 4     | 0 for the loader, 1 for the firmware                                                              |
 | 5–7   | Version of the firmware, 0 without a whole one                                                    |
 | 8     | 2 with a whole firmware, else 0                                                                   |
-| 9     | 0, reserved                                                                                       |
-| 10–11 | Progress of an erase in 1/1000, else 0                                                            |
+| 9–11  | 0, reserved                                                                                       |
 
 - **Begin** erases one sector between two exchanges and answers busy until all twelve are erased. The same Begin again changes nothing as
   long as the flash has not failed.
@@ -162,5 +165,6 @@ a zero, the length (4), the CRC-32/MPEG-2 (4) and the firmware, filled up with `
 | Supply is lost during an update           | The loader waits. Install the firmware again                                             |
 | Module, power board or cable is lost      | The same once they are back                                                              |
 | Firmware crashes                          | It starts again each time. Install another one: the loader takes it between two starts   |
-| Firmware runs, but does not answer        | Start the installation, then pull the plug and put it in again                           |
+| Firmware runs, but does not answer        | Start the installation, then pull the plug and put it in again. It goes on by itself    |
+| WLAN is off, or the settings are lost     | Updates go on working, as the port of the radio module is always open                    |
 | Firmware of another board                 | The loader refuses it at its Finish, as its first words do not start this chip           |

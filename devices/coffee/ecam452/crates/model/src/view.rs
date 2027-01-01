@@ -2,7 +2,7 @@
 
 use crate::units::Millilitres;
 
-/// Alarm of the status frame.
+/// Alarm of the state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Alarm {
@@ -40,12 +40,12 @@ pub enum Alarm {
     Waiting         = 20,
 }
 
-/// Set of alarms, four bytes in the order of the status frame.
+/// Set of alarms, four bytes in the order of the state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Alarms(u32);
 
 impl Alarms {
-    /// Get the four bytes of the status frame.
+    /// Get the four bytes of the state.
     #[inline]
     #[must_use = "the alarms are only read"]
     pub const fn bytes(self) -> [u8; 4] { self.0.to_le_bytes() }

@@ -1,6 +1,7 @@
 //! Content of the display.
 
 use crate::{picture::Picture, touch::Key};
+use ecam_display::permission::Permission;
 use embedded_graphics::{
     Drawable as _,
     draw_target::DrawTarget as _,
@@ -18,26 +19,28 @@ const BACKGROUND: Rgb565 = Rgb565::CSS_MIDNIGHT_BLUE;
 const COLUMNS: [i32; 2] = [40, 220];
 
 /// Baselines of the values.
-const ROWS: [i32; 3] = [130, 170, 225];
+const ROWS: [i32; 4] = [130, 170, 225, 265];
 
 /// Distance of the top of a line from its baseline.
 const ASCENT: i32 = 16;
 
 /// Names of the values.
-const NAMES: [&str; 3] = ["Version", "Leistungsplatine", "Taste"];
+const NAMES: [&str; 4] = ["Version", "Leistungsplatine", "Taste", "Fernsteuerung"];
 
 /// What the page shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Content {
     /// Whether the power board answers.
-    pub is_linked: bool,
+    pub is_linked:  bool,
     /// Key that is touched.
-    pub key:       Option<Key>,
+    pub key:        Option<Key>,
+    /// Permission for remote control.
+    pub permission: Permission,
 }
 
 impl Content {
     /// Get the values.
-    const fn values(self) -> [&'static str; 3] {
+    const fn values(self) -> [&'static str; 4] {
         let link = if self.is_linked { "antwortet" } else { "antwortet nicht" };
         let key = match self.key {
             None => "",
@@ -46,7 +49,13 @@ impl Content {
             Some(Key::Hot) => "Hot",
             Some(Key::ToGo) => "To Go",
         };
-        [env!("CARGO_PKG_VERSION"), link, key]
+        let permission = match self.permission {
+            Permission::Given => "erlaubt",
+            Permission::Greeting | Permission::Waiting(_) | Permission::Writing => "weiter halten",
+            Permission::Idle => "Favourites 5 s halten",
+            Permission::Refused => "abgelehnt",
+        };
+        [env!("CARGO_PKG_VERSION"), link, key, permission]
     }
 }
 
@@ -55,7 +64,7 @@ pub struct Page {
     /// Picture.
     picture: Picture,
     /// What it shows.
-    shown:   Option<[&'static str; 3]>,
+    shown:   Option<[&'static str; 4]>,
 }
 
 impl Page {
@@ -73,7 +82,7 @@ impl Page {
     /// Show the values.
     pub fn show(&mut self, content: Content) {
         let values = content.values();
-        let shown = self.shown.replace(values).map_or([None; 3], |old| old.map(Some));
+        let shown = self.shown.replace(values).map_or([None; 4], |old| old.map(Some));
         let [_, left] = COLUMNS;
         for ((row, value), old) in ROWS.into_iter().zip(values).zip(shown) {
             if old == Some(value) {
