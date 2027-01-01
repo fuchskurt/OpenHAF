@@ -23,6 +23,7 @@ ecam-protocol = { path = "crates/protocol" }
 ecam-screen = { path = "crates/screen" }
 ecam-session = { path = "crates/session" }
 ecam-settings = { path = "crates/settings" }
+ecam-talk = { path = "crates/talk" }
 ecam452-display-chip = { path = "boards/display-chip" }
 embassy-executor = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
 embassy-futures = { git = "https://github.com/embassy-rs/embassy", branch = "main" }

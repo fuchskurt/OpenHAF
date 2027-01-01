@@ -7,10 +7,16 @@ publish.workspace = true
 description = "Pages of the display and its talk with the power board, independent of the chip"
 build = "build/main.rs"
 
+[features]
+# Pictures, films, tiles, tones and the test of the beans.
+surface = []
+
 [dependencies]
 ecam-display.workspace = true
 ecam-messages.workspace = true
 ecam-model.workspace = true
+ecam-pictures.workspace = true
+ecam-talk.workspace = true
 
 [build-dependencies]
 ab_glyph = "0.2.33"
@@ -19,6 +25,10 @@ ab_glyph = "0.2.33"
 ecam-protocol.workspace = true
 ecam-settings.workspace = true
 png = "0.18.1"
+
+[[example]]
+name = "pages"
+required-features = ["surface"]
 
 [lib]
 bench = false

@@ -71,6 +71,10 @@ what it knows.
   copies a picture without turning it.
 - **Loops:** the pictures of a loop follow each other without a gap, each as long as the others.
 - **Not packed:** everything is read from the flash as it is. So no page waits for an unpacked picture, and none needs room in the RAM.
+- **Fixed places:** the vessels of the films with their contents, surfaces and levels, the order of the scale, the height of the ice and the parts
+  of the machine have their place in the index, from the left and from the top of the display. All others have 0.
+- **Rings:** in the format 2, where 0 to 6 are black, 7 is clear and 8 to 14 are white, the stronger the farther from 7. They fill their
+  picture to its edges and are scaled to the level.
 - **Character:** code (2), width, height, left, top, advance (1 each), 0, distance of its mask behind the table (4).
 
 ## Room

@@ -191,10 +191,7 @@ impl<'flash> Index<'flash> {
     /// Get the entry of a `part`, `None` for one that is not there.
     #[inline]
     #[must_use = "the entry is only sought"]
-    pub fn find(&self, part: Part) -> Option<Entry> {
-        let place = self.entries.binary_search_by_key(&part, number).ok()?;
-        Entry::from_bytes(self.entries.get(place)?)
-    }
+    pub fn find(&self, part: Part) -> Option<Entry> { self.seek(part).map(|(_, entry)| entry) }
 
     /// Read the first sectors of the flash, `None` without a whole index.
     #[inline]
@@ -208,6 +205,12 @@ impl<'flash> Index<'flash> {
         let end = used.len().checked_add(1)?.checked_mul(ENTRY)?;
         let is_whole = magic == MAGIC && checksum.crc32(room.get(4..end)?) == u32::from_le_bytes(sum);
         is_whole.then_some(Self { entries: used, version: [major, minor, patch] })
+    }
+
+    /// Get the entry of a `part` with its place in the index.
+    pub(crate) fn seek(&self, part: Part) -> Option<(usize, Entry)> {
+        let place = self.entries.binary_search_by_key(&part, number).ok()?;
+        Some((place, Entry::from_bytes(self.entries.get(place)?)?))
     }
 
     /// Get the version.

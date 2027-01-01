@@ -15,6 +15,7 @@ pub mod keys;
 mod light;
 mod line;
 mod pages;
+#[cfg(feature = "surface")] pub mod paint;
 pub mod scene;
 pub mod screen;
 mod store;

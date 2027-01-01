@@ -7,6 +7,8 @@ use crate::{
     symbol::{Picture, Sign},
 };
 use core::iter;
+#[cfg(feature = "surface")]
+use ecam_pictures::layer::{Body, Glow, Layer, Letter, Rings, Solid, Steam, Surface};
 
 /// Width of the display in points.
 pub const WIDTH: u16 = 480;
@@ -14,7 +16,7 @@ pub const WIDTH: u16 = 480;
 pub const HEIGHT: u16 = 320;
 
 /// Most shapes of a page.
-const SHAPES: usize = 640;
+const SHAPES: usize = if cfg!(feature = "surface") { 400 } else { 640 };
 /// Most areas that can be touched.
 const ZONES: usize = 48;
 /// Radius of a rounded corner.
@@ -177,14 +179,39 @@ impl Style {
     pub(crate) const fn with(self, colour: Colour) -> Self { Self { colour, ..self } }
 }
 
-/// Part of a drawing.
+/// Part of a drawing. Beside areas and masks a page has parts of the flash only
+/// with the feature `surface`, and only those that are there.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
+    /// Content of a glass.
+    #[cfg(feature = "surface")]
+    Body(Body),
     /// Area in one colour.
     Fill(Area, Colour),
+    /// Background of a page with a glow, always the lowest shape.
+    #[cfg(feature = "surface")]
+    Glow(Glow),
+    /// Picture that is not scaled.
+    #[cfg(feature = "surface")]
+    Layer(Layer),
+    /// Character of a font in the flash.
+    #[cfg(feature = "surface")]
+    Letter(Letter),
     /// Colour that covers what is below as the mask says. Its place is that of
     /// the upper left point.
     Mask([u16; 2], Glyph, Colour),
+    /// Rings on a liquid.
+    #[cfg(feature = "surface")]
+    Rings(Rings),
+    /// Part of the machine with its depth.
+    #[cfg(feature = "surface")]
+    Solid(Solid),
+    /// Steam.
+    #[cfg(feature = "surface")]
+    Steam(Steam),
+    /// Surface of a liquid.
+    #[cfg(feature = "surface")]
+    Surface(Surface),
 }
 
 /// Drawing of a page.
@@ -239,6 +266,7 @@ impl Scene {
     }
 
     /// Create an empty drawing.
+    #[cfg_attr(feature = "surface", expect(clippy::large_stack_arrays, reason = "the board makes it in its place"))]
     #[inline]
     #[must_use = "the drawing is only made"]
     pub const fn new() -> Self {

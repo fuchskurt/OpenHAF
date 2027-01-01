@@ -243,8 +243,10 @@ dependencies = [
  "ecam-display",
  "ecam-messages",
  "ecam-model",
+ "ecam-pictures",
  "ecam-protocol",
  "ecam-settings",
+ "ecam-talk",
  "png",
 ]
 
@@ -290,6 +292,7 @@ dependencies = [
  "cortex-m-rt",
  "ecam-display",
  "ecam-model",
+ "ecam-pictures",
  "ecam-screen",
  "embassy-executor",
  "embassy-futures",

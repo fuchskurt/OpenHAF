@@ -1,0 +1,620 @@
+//! Drawing of the layers into a strip of the display with points of ARGB8888.
+//! The DMA2D of a board can take over [`Strip::layer`] and [`Strip::letter`],
+//! everything else is made by the processor.
+
+use crate::{
+    album::{Album, Picture},
+    index::Format,
+    layer::{Body, Ellipse, Glow, Layer, Letter, Paint, Rings, Solid, Steam, Stored, Surface, Tint, Veil, Window},
+};
+
+/// Width of the display in points.
+pub const WIDTH: u16 = 480;
+/// Height of the display in points.
+pub const HEIGHT: u16 = 320;
+
+/// Points at each edge of the display without a glow.
+const DARK: u16 = 24;
+/// Points in which the glow begins.
+const DAWN: u32 = 104;
+/// Middle of the glow from the top.
+const LEVEL: u16 = 150;
+/// Width and height of the glow in points.
+const REACH: [u32; 2] = [150, 135];
+/// Steps of the next table for the reach of the glow.
+const STEPS: u32 = 8;
+/// `255 * exp(-(n / 8)^2)`.
+const BELL: [u8; 28] =
+    [255, 251, 240, 222, 199, 173, 145, 119, 94, 72, 53, 38, 27, 18, 12, 8, 5, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/// Colour of steam as red, green and blue.
+const STEAM: [u8; 3] = [232, 236, 242];
+/// Byte of an empty depth.
+const EMPTY: u8 = 0xFF;
+/// Distance of the points with a depth from the right edge at which they begin
+/// to fade.
+const FADE: i32 = 40;
+/// Largest byte.
+const FULL: i32 = 255;
+/// Steps of a byte of a veil in which a point appears.
+const SOFT: u8 = 2;
+
+/// Order in which the 8 x 8 points of a pattern get the next brighter colour.
+const BAYER: [[u8; 8]; 8] = [
+    [0, 32, 8, 40, 2, 34, 10, 42],
+    [48, 16, 56, 24, 50, 18, 58, 26],
+    [12, 44, 4, 36, 14, 46, 6, 38],
+    [60, 28, 52, 20, 62, 30, 54, 22],
+    [3, 35, 11, 43, 1, 33, 9, 41],
+    [51, 19, 59, 27, 49, 17, 57, 25],
+    [15, 47, 7, 39, 13, 45, 5, 37],
+    [63, 31, 55, 23, 61, 29, 53, 21],
+];
+
+/// Point as blue, green, red and alpha.
+pub type Dot = [u8; 4];
+
+/// Colours, already multiplied with their alpha.
+type Table = [Dot; 256];
+
+/// Column of the strip and of a picture.
+struct Column<'strip> {
+    /// Depth of the points.
+    depth: &'strip mut [u8],
+    /// Points.
+    dots:  &'strip mut [Dot],
+    /// Column of the picture from the left.
+    from:  i32,
+    /// First line of the picture.
+    line:  i32,
+    /// Distance from the left of the display.
+    x:     i32,
+    /// Distance of the first point from the top of the display.
+    y:     i32,
+}
+
+/// Part of the display that is being drawn. Its points are in the order of the
+/// scan: a line of the memory is a column of the display from the top down, and
+/// the rightmost one comes first.
+#[derive(Debug)]
+pub struct Strip<'memory> {
+    /// Part of the display.
+    area:  Window,
+    /// Depth of each point.
+    depth: &'memory mut [u8],
+    /// Points.
+    dots:  &'memory mut [Dot],
+}
+
+impl<'memory> Strip<'memory> {
+    /// Draw the content of a glass.
+    #[inline]
+    pub fn body(&mut self, own: &Body, album: &Album<'_>) -> Option<()> {
+        let picture = album.find(own.part)?;
+        let (table, points) = table(&picture, own.alpha, u8::MAX)?;
+        let veil = Mesh::new(own.veil, album);
+        self.columns(home(&picture), whole(&picture), |column| {
+            let source = line(points, &picture, column.from, column.line).unwrap_or_default();
+            let Some(arc) = own.edge.arc(column.x) else { return };
+            for ((dot, &byte), y) in column.dots.iter_mut().zip(source).zip(column.y..) {
+                // 16 parts of a point.
+                let depth = y.saturating_mul(16).saturating_add(8).saturating_sub(own.edge.down()).saturating_sub(arc);
+                let soft = i32::from(own.feather.max(1)).saturating_mul(16);
+                // nonzero: at least 16.
+                let cover =
+                    depth.saturating_add(8).saturating_mul(FULL).checked_div(soft).unwrap_or(FULL).clamp(0_i32, FULL);
+                let fading = scale(cover.saturating_cast(), veil.cover([column.x, y]));
+                over(dot, faded(look(&table, byte), fading));
+            }
+        });
+        Some(())
+    }
+
+    /// Call `draw` for each column of a part of a picture that is in the strip.
+    fn columns<F>(&mut self, place: [i16; 2], part: Window, mut draw: F)
+    where
+        F: FnMut(Column<'_>),
+    {
+        let [left, top] = place.map(i32::from);
+        let [from, start] = part.from.map(i32::from);
+        let [width, height] = part.size.map(i32::from);
+        let [x0, y0] = self.area.from.map(i32::from);
+        let [columns, lines] = self.area.size.map(i32::from);
+        let first = y0.max(top);
+        let last = y0.saturating_add(lines).min(top.saturating_add(height));
+        let count = last.saturating_sub(first);
+        if count <= 0_i32 {
+            return;
+        }
+        let begin = first.saturating_sub(y0).saturating_cast::<usize>();
+        let range = begin..begin.saturating_add(count.saturating_cast());
+        let size = usize::from(self.area.size[1]).max(1);
+        let all = self.dots.chunks_exact_mut(size).zip(self.depth.chunks_exact_mut(size));
+        for ((dots, depth), x) in all.zip((0_i32..x0.saturating_add(columns)).rev()) {
+            let own = x.saturating_sub(left);
+            if own < 0_i32 || own >= width {
+                continue;
+            }
+            let (Some(part_dots), Some(part_depth)) = (dots.get_mut(range.clone()), depth.get_mut(range.clone()))
+            else {
+                continue;
+            };
+            draw(Column {
+                depth: part_depth,
+                dots: part_dots,
+                from: own.saturating_add(from),
+                line: first.saturating_sub(top).saturating_add(start),
+                x,
+                y: first,
+            });
+        }
+    }
+
+    /// Fill an area of the display with a colour of red, green and blue.
+    #[inline]
+    pub fn fill(&mut self, area: Window, [red, green, blue]: [u8; 3]) {
+        let part = Window { from: [0; 2], size: area.size };
+        self.columns(area.from.map(u16::saturating_cast), part, |column| {
+            column.dots.fill([blue, green, red, u8::MAX]);
+        });
+    }
+
+    /// Draw the background, and forget all depths.
+    #[inline]
+    pub fn glow(&mut self, own: Glow) {
+        self.depth.fill(EMPTY);
+        let table = colours(own.tint);
+        let weights = [(own.middle, WIDTH, REACH[0]), (LEVEL, HEIGHT, REACH[1])];
+        let [across, down] = weights.map(|(middle, size, reach)| move |place| weight(place, middle, size, reach));
+        self.columns([0; 2], Window { from: [0; 2], size: [WIDTH, HEIGHT] }, |column| {
+            let most = across(column.x);
+            for (dot, y) in column.dots.iter_mut().zip(column.y..) {
+                *dot = look(&table, scale(most, down(y)));
+            }
+        });
+    }
+
+    /// Draw a picture that is not scaled.
+    #[inline]
+    pub fn layer(&mut self, own: &Layer, album: &Album<'_>) -> Option<()> {
+        let picture = album.find(own.part)?;
+        let window = own.window.unwrap_or_else(|| whole(&picture));
+        let (format, frame) = (picture.entry.format, i32::from(own.frame));
+        let (table, points) = match own.paint {
+            Paint::Ink(ink) => (inked(ink, own.alpha, format), picture.bytes),
+            Paint::Own(dim) => table(&picture, own.alpha, dim)?,
+        };
+        let points_of = nth(points, &picture, frame)?;
+        self.columns(own.place, window, |column| {
+            if format == Format::Mask {
+                let source = nibbles(points_of, picture.entry.height, picture.entry.width, column.from, column.line);
+                for (dot, byte) in column.dots.iter_mut().zip(source) {
+                    over(dot, look(&table, byte));
+                }
+            } else {
+                let source = line(points_of, &picture, column.from, column.line).unwrap_or_default();
+                for (dot, &byte) in column.dots.iter_mut().zip(source) {
+                    over(dot, look(&table, byte));
+                }
+            }
+        });
+        Some(())
+    }
+
+    /// Draw a character.
+    #[inline]
+    pub fn letter(&mut self, own: &Letter, album: &Album<'_>) -> Option<()> {
+        let font = album.find(own.font)?;
+        self.mask(own.place, own.size, font.bytes.get(own.offset.saturating_cast()..)?, own.ink, own.alpha);
+        Some(())
+    }
+
+    /// Draw a mask with 4 bits of coverage for each point in one colour.
+    #[inline]
+    pub fn mask(&mut self, place: [i16; 2], size: [u8; 2], points: &[u8], ink: [u8; 3], alpha: u8) {
+        let table = inked(ink, alpha, Format::Mask);
+        let [width, height] = size.map(u16::from);
+        self.columns(place, Window { from: [0; 2], size: [width, height] }, |column| {
+            for (dot, byte) in column.dots.iter_mut().zip(nibbles(points, height, width, column.from, column.line)) {
+                over(dot, look(&table, byte));
+            }
+        });
+    }
+
+    /// Create the strip of an `area`, whose points have to fit into `dots` and
+    /// `depth`.
+    #[inline]
+    #[must_use = "the strip is only made"]
+    pub const fn new(area: Window, dots: &'memory mut [Dot], depth: &'memory mut [u8]) -> Self {
+        Self { area, depth, dots }
+    }
+
+    /// Get the points as RGB565 with the pattern that hides the steps between
+    /// two colours. An exact colour of RGB565 stays as it is.
+    #[inline]
+    pub fn points(&self) -> impl Iterator<Item = u16> {
+        let [x0, y0] = self.area.from.map(usize::from);
+        let [width, height] = self.area.size.map(usize::from);
+        let columns = (x0..x0.saturating_add(width)).rev();
+        self.dots.chunks_exact(height.max(1)).zip(columns).flat_map(move |(dots, x)| {
+            dots.iter().zip(y0..).map(move |(&[blue, green, red, _], y)| {
+                let pattern = BAYER.get(y & 7).and_then(|own| own.get(x & 7)).copied().unwrap_or_default();
+                channel(red, 5, pattern).wrapping_shl(11)
+                    | channel(green, 6, pattern).wrapping_shl(5)
+                    | channel(blue, 5, pattern)
+            })
+        })
+    }
+
+    /// Draw rings on a liquid.
+    #[inline]
+    pub fn rings(&mut self, own: &Rings, album: &Album<'_>) -> Option<()> {
+        let picture = album.find(own.part)?;
+        let points = nth(picture.bytes, &picture, own.frame.into())?;
+        let veil = Mesh::new(own.veil, album);
+        let [width, height] = [picture.entry.width, picture.entry.height].map(i32::from);
+        let [across, down] = own.edge.axes.map(i32::from);
+        let (place, size) = own.edge.frame(0, 0);
+        self.columns(place, Window { from: [0; 2], size }, |column| {
+            let inside = column.x.saturating_mul(16).saturating_add(8).saturating_sub(own.edge.across());
+            let Some(from) = inside.saturating_add(across).saturating_mul(width).checked_div(across.saturating_mul(2))
+            else {
+                return;
+            };
+            for (dot, y) in column.dots.iter_mut().zip(column.y..) {
+                let below = y.saturating_mul(16).saturating_add(8).saturating_sub(own.edge.down());
+                let Some(row) = below.saturating_add(down).saturating_mul(height).checked_div(down.saturating_mul(2))
+                else {
+                    return;
+                };
+                let byte = nibbles(points, picture.entry.height, picture.entry.width, from, row).next().unwrap_or(7);
+                let strength = byte.abs_diff(7).saturating_mul(36);
+                if strength == 0 || below.abs() > down {
+                    continue;
+                }
+                let cover = scale(own.alpha, scale(rim(own.rim, [column.x, y]), veil.cover([column.x, y])));
+                let light = if byte > 7 { u8::MAX } else { 0 };
+                over(dot, faded([light, light, light, u8::MAX], scale(strength, cover)));
+            }
+        });
+        Some(())
+    }
+
+    /// Draw a part with a depth.
+    #[inline]
+    pub fn solid(&mut self, own: &Solid, album: &Album<'_>) -> Option<()> {
+        let (picture, depths) = (album.find(own.colour)?, album.find(own.depth)?);
+        let (table, points) = table(&picture, own.alpha, own.dim)?;
+        self.columns(own.place, whole(&picture), |column| {
+            let source = line(points, &picture, column.from, column.line).unwrap_or_default();
+            let depth = line(depths.bytes, &depths, column.from, column.line).unwrap_or_default();
+            // No moving part ends at the edge of the display.
+            let fading =
+                i32::from(WIDTH).saturating_sub(column.x).saturating_mul(255).wrapping_div(FADE).clamp(0_i32, FULL);
+            let below = column.depth.iter_mut().zip(column.dots);
+            for (((near, dot), (&byte, &far)), row) in below.zip(source.iter().zip(depth)).zip(column.line..) {
+                let shifted = i16::from(far).saturating_add(own.far).clamp(0, 254).saturating_cast::<u8>();
+                let distance = if far == EMPTY { EMPTY } else { shifted };
+                let is_near = own.bias == u8::MAX
+                    || distance != EMPTY && distance <= near.saturating_add(own.bias)
+                    || distance == *near;
+                let is_wet = own.wet.is_none_or(|plane| {
+                    let level =
+                        row.saturating_mul(16).saturating_add(i32::from(plane.depth).saturating_mul(far.into()));
+                    far != EMPTY && level >= plane.edge.into()
+                });
+                if !is_near || !is_wet {
+                    continue;
+                }
+                let above = faded(look(&table, byte), fading.saturating_cast());
+                over(dot, above);
+                let [.., alpha] = above;
+                if alpha > 127 && own.bias != u8::MAX {
+                    *near = distance.min(*near);
+                }
+            }
+        });
+        Some(())
+    }
+
+    /// Draw steam.
+    #[inline]
+    pub fn steam(&mut self, own: &Steam, album: &Album<'_>) -> Option<()> {
+        let picture = album.find(own.part)?;
+        let table = inked(STEAM, own.alpha, Format::Haze);
+        let frames = own.frames.map(|frame| nth(picture.bytes, &picture, frame.into()).unwrap_or_default());
+        let size = [picture.entry.width, picture.entry.height].map(|length| length.saturating_mul(2));
+        let sample = |points: &[u8], from: i32, row: i32| {
+            let [column, line_of] =
+                [from, row].map(|place| (place.wrapping_shr(1), place.saturating_add(1).wrapping_shr(1)));
+            let near = [(column.0, line_of.0), (column.1, line_of.0), (column.0, line_of.1), (column.1, line_of.1)];
+            let bytes = near.map(|(left, top)| line(points, &picture, left, top).and_then(<[u8]>::first).copied());
+            bytes
+                .into_iter()
+                .map(|byte| u16::from(byte.unwrap_or_default()))
+                .fold(0, u16::saturating_add)
+                .wrapping_shr(2)
+        };
+        self.columns(own.place, Window { from: [0; 2], size }, |column| {
+            for (dot, row) in column.dots.iter_mut().zip(column.line..) {
+                let [one, next] = frames.map(|points| sample(points, column.from, row).saturating_cast());
+                over(dot, look(&table, mix(one, next, own.share)));
+            }
+        });
+        Some(())
+    }
+
+    /// Draw the surface of a liquid.
+    #[inline]
+    pub fn surface(&mut self, own: &Surface, album: &Album<'_>) -> Option<()> {
+        let [lower, higher] = own.pictures.map(|stored| Sampler::new(stored, own.edge, album));
+        let (one, next) = (lower?, higher?);
+        let veil = Mesh::new(own.veil, album);
+        let (place, size) = own.edge.frame(own.above, own.below);
+        let [above, below, soft] =
+            [own.above, own.below, own.feather.max(1)].map(|length| i32::from(length).saturating_mul(16));
+        self.columns(place, Window { from: [0; 2], size }, |column| {
+            let Some(arc) = own.edge.arc(column.x) else { return };
+            let columns = [&one, &next].map(|sampler| sampler.column(column.x));
+            for (dot, y) in column.dots.iter_mut().zip(column.y..) {
+                let down = y.saturating_mul(16).saturating_add(8).saturating_sub(own.edge.down());
+                let behind = arc.saturating_neg().saturating_sub(down).max(0_i32);
+                let back = above.saturating_sub(behind).saturating_mul(FULL).checked_div(above).unwrap_or(0_i32);
+                let rest = arc.saturating_add(below).saturating_sub(down);
+                let front = rest.saturating_add(8).saturating_mul(FULL).checked_div(soft).unwrap_or(FULL);
+                let edge = if behind > 0_i32 { back.min(front) } else { front }.clamp(0_i32, FULL).saturating_cast();
+                let shape = scale(edge, scale(rim(own.rim, [column.x, y]), veil.cover([column.x, y])));
+                let cover = scale(own.alpha, shape);
+                if cover == 0 {
+                    continue;
+                }
+                let [left, right] = columns;
+                let (near, far) = (one.dot(left, down), next.dot(right, down));
+                let blend = |index: usize| {
+                    mix(
+                        near.get(index).copied().unwrap_or_default(),
+                        far.get(index).copied().unwrap_or_default(),
+                        own.share,
+                    )
+                };
+                over(dot, faded([blend(0), blend(1), blend(2), blend(3)], cover));
+            }
+        });
+        Some(())
+    }
+}
+
+/// Veil with its bytes.
+struct Mesh<'flash> {
+    /// Veil, `None` for one that is not there or that hides nothing.
+    own: Option<(Veil, Picture<'flash>)>,
+}
+
+impl<'flash> Mesh<'flash> {
+    /// Get how much of a place is drawn, 255 for all.
+    fn cover(&self, place: [i32; 2]) -> u8 {
+        let Some((veil, picture)) = self.own else { return u8::MAX };
+        let [left, top] = home(&picture).map(i32::from);
+        let [x, y] = place;
+        let points = line(picture.bytes, &picture, x.saturating_sub(left), y.saturating_sub(top));
+        let Some(&byte) = points.and_then(<[u8]>::first) else { return u8::MAX };
+        // nonzero: a constant.
+        u8::MAX.wrapping_div(SOFT).saturating_mul(veil.most.saturating_add(SOFT).saturating_sub(byte).min(SOFT))
+    }
+
+    /// Find the bytes of a `veil`.
+    fn new(veil: Option<Veil>, album: &Album<'flash>) -> Self {
+        Self { own: veil.and_then(|own| Some((own, album.find(own.part)?))) }
+    }
+}
+
+/// Stored surface that is scaled to the edge of a level.
+struct Sampler<'flash> {
+    /// Edge of the level.
+    edge:    Ellipse,
+    /// Picture.
+    picture: Picture<'flash>,
+    /// Points.
+    points:  &'flash [u8],
+    /// Stored surface.
+    stored:  Stored,
+    /// Colours.
+    table:   Table,
+}
+
+impl<'flash> Sampler<'flash> {
+    /// Get the column of the picture for the column `x` of the display.
+    fn column(&self, x: i32) -> i32 {
+        let [own, to] = [self.stored.edge.axes[0], self.edge.axes[0]].map(i32::from);
+        let distance = x.saturating_mul(16).saturating_add(8).saturating_sub(self.edge.across());
+        let place = distance.saturating_mul(own).checked_div(to).unwrap_or_default();
+        place.saturating_add(self.stored.edge.across()).wrapping_shr(4).saturating_sub(self.picture.entry.x.into())
+    }
+
+    /// Get the colour in a `column` at a distance from the middle of the edge
+    /// in 1/16 of a point. What is above and below the edge is not scaled.
+    fn dot(&self, column: i32, down: i32) -> Dot {
+        let [own, to] = [self.stored.edge.axes[1], self.edge.axes[1]].map(i32::from);
+        let inside = down.clamp(to.saturating_neg(), to);
+        let scaled = inside.saturating_mul(own).checked_div(to).unwrap_or_default();
+        let place = scaled.saturating_add(down).saturating_sub(inside).saturating_add(self.stored.edge.down());
+        let row = place.saturating_sub(i32::from(self.picture.entry.y).saturating_mul(16)).saturating_sub(8);
+        let most = i32::from(self.picture.entry.height).saturating_sub(1);
+        let first = row.wrapping_shr(4).clamp(0_i32, most);
+        let source = line(self.points, &self.picture, column, first).unwrap_or_default();
+        let at =
+            |index: usize| look(&self.table, source.get(index).or_else(|| source.first()).copied().unwrap_or_default());
+        let share = (row & 15).saturating_mul(17).saturating_cast();
+        let ([b0, g0, r0, a0], [b1, g1, r1, a1]) = (at(0), at(1));
+        [mix(b0, b1, share), mix(g0, g1, share), mix(r0, r1, share), mix(a0, a1, share)]
+    }
+
+    /// Find the picture.
+    fn new(stored: Stored, edge: Ellipse, album: &Album<'flash>) -> Option<Self> {
+        let picture = album.find(stored.part)?;
+        let (table, points) = table(&picture, u8::MAX, u8::MAX)?;
+        Some(Self { edge, picture, points, stored, table })
+    }
+}
+
+impl Ellipse {
+    /// Get the middle from the left in 1/16 of a point.
+    fn across(self) -> i32 { self.middle[0].into() }
+
+    /// Get half of the height in the column `x`, `None` beside the ellipse.
+    fn arc(self, x: i32) -> Option<i32> {
+        let [width, height] = self.axes.map(u32::from);
+        let distance = x.saturating_mul(16).saturating_add(8).saturating_sub(self.across()).unsigned_abs();
+        let rest = width.checked_mul(width)?.checked_sub(distance.checked_mul(distance)?)?;
+        Some(rest.isqrt().saturating_mul(height).checked_div(width)?.saturating_cast())
+    }
+
+    /// Get the middle from the top in 1/16 of a point.
+    fn down(self) -> i32 { self.middle[1].into() }
+
+    /// Get place and size of its frame with more points above and below.
+    #[inline]
+    #[must_use = "the frame is only computed"]
+    pub fn frame(self, above: u8, below: u8) -> ([i16; 2], [u16; 2]) {
+        let [width, height] = self.axes.map(|length| length.div_ceil(16).saturating_add(1));
+        let [x, y] = self.middle.map(|length| length.wrapping_shr(4));
+        let left = x.saturating_sub(width.saturating_cast());
+        let top = y.saturating_sub(height.saturating_cast()).saturating_sub(above.into());
+        let more = u16::from(above).saturating_add(below.into());
+        ([left, top], [width.saturating_mul(2), height.saturating_mul(2).saturating_add(more)])
+    }
+}
+
+/// Get a colour channel with this many `bits` for a point of the pattern.
+fn channel(colour: u8, bits: u32, pattern: u8) -> u16 {
+    let value = u16::from(colour);
+    let cut = value.wrapping_shr(8_u32.saturating_sub(bits));
+    let whole =
+        cut.wrapping_shl(8_u32.saturating_sub(bits)) | cut.wrapping_shr(bits.saturating_mul(2).saturating_sub(8));
+    if whole == value {
+        return cut;
+    }
+    let most = 1_u16.wrapping_shl(bits).saturating_sub(1);
+    let share = u32::from(value).saturating_mul(most.into()).saturating_mul(257).saturating_add(128).wrapping_shr(8);
+    // The pattern has 64 steps.
+    share
+        .saturating_add(u32::from(pattern).saturating_mul(4).saturating_add(2))
+        .wrapping_shr(8)
+        .saturating_cast::<u16>()
+        .min(most)
+}
+
+/// Get the colours from the edge to the middle of a glow.
+fn colours(tint: Tint) -> Table {
+    let mut table = [[u8::MAX; 4]; 256];
+    for (into, share) in table.iter_mut().zip(0..=u8::MAX) {
+        let ([r0, g0, b0], [r1, g1, b1]) = (Tint::BASE, tint.peak());
+        *into = [mix(b0, b1, share), mix(g0, g1, share), mix(r0, r1, share), u8::MAX];
+    }
+    table
+}
+
+/// Get a colour with this share of its strength.
+fn faded(dot: Dot, share: u8) -> Dot { dot.map(|own| scale(own, share)) }
+
+/// Get the fixed place of a picture.
+const fn home(picture: &Picture<'_>) -> [i16; 2] { [picture.entry.x, picture.entry.y] }
+
+/// Get the table of a mask in one colour.
+fn inked([red, green, blue]: [u8; 3], alpha: u8, format: Format) -> Table {
+    let mut table = [[0; 4]; 256];
+    let step = if format == Format::Mask { 17 } else { 1 };
+    for (into, number) in table.iter_mut().zip(0..=u8::MAX) {
+        *into = faded([blue, green, red, u8::MAX], scale(number.saturating_mul(step), alpha));
+    }
+    table
+}
+
+/// Get the points of a picture from a `row` of a `column` on, `None` outside.
+fn line<'flash>(points: &'flash [u8], picture: &Picture<'_>, column: i32, row: i32) -> Option<&'flash [u8]> {
+    let [width, height] = [picture.entry.width, picture.entry.height].map(usize::from);
+    let from = width.checked_sub(1)?.checked_sub(usize::try_from(column).ok()?)?;
+    let own = points.get(from.checked_mul(height)?..)?.get(..height)?;
+    own.get(usize::try_from(row).ok()?..)
+}
+
+/// Get a colour of a table.
+fn look(table: &Table, byte: u8) -> Dot { table.get(usize::from(byte)).copied().unwrap_or_default() }
+
+/// Mix two bytes, 255 for all of the second one.
+fn mix(one: u8, next: u8, share: u8) -> u8 {
+    scale(one, u8::MAX.saturating_sub(share)).saturating_add(scale(next, share))
+}
+
+/// Get the coverage of a mask with 4 bits in a `column` from a `row` on.
+fn nibbles(points: &[u8], height: u16, width: u16, column: i32, row: i32) -> impl Iterator<Item = u8> {
+    let bytes = usize::from(height.div_ceil(2));
+    let from = i32::from(width).saturating_sub(1).saturating_sub(column);
+    let start = usize::try_from(from).ok().and_then(|own| own.checked_mul(bytes));
+    let own = start.and_then(|own| points.get(own..own.checked_add(bytes)?)).unwrap_or_default();
+    own.iter().flat_map(|&pair| [pair & 0x0F, pair.wrapping_shr(4)]).skip(row.saturating_cast())
+}
+
+/// Get the points of a picture of a loop behind the colours.
+fn nth<'flash>(points: &'flash [u8], picture: &Picture<'_>, frame: i32) -> Option<&'flash [u8]> {
+    let height =
+        if picture.entry.format == Format::Mask { picture.entry.height.div_ceil(2) } else { picture.entry.height };
+    let length = usize::from(height).checked_mul(picture.entry.width.into())?;
+    points.get(length.checked_mul(usize::try_from(frame).ok()?)?..)?.get(..length)
+}
+
+/// Draw a colour that is multiplied with its alpha over a point.
+fn over(dot: &mut Dot, above: Dot) {
+    let [.., alpha] = above;
+    let rest = u8::MAX.saturating_sub(alpha);
+    for (below, own) in dot.iter_mut().zip(above) {
+        *below = own.saturating_add(scale(*below, rest));
+    }
+}
+
+/// Get how much of a place is inside of a `rim`, 255 for all.
+fn rim(rim: Option<Ellipse>, [x, y]: [i32; 2]) -> u8 {
+    let Some(own) = rim else { return u8::MAX };
+    let Some(arc) = own.arc(x) else { return 0 };
+    let down = y.saturating_mul(16).saturating_add(8).saturating_sub(own.down()).saturating_abs();
+    arc.saturating_sub(down).saturating_add(8).saturating_mul(16).clamp(0_i32, FULL).saturating_cast()
+}
+
+/// Get a byte multiplied with a share of 255.
+fn scale(byte: u8, share: u8) -> u8 {
+    let sum = u32::from(byte).saturating_mul(share.into()).saturating_add(128);
+    sum.saturating_mul(257).wrapping_shr(16).saturating_cast()
+}
+
+/// Get the colours of a picture and its points behind them.
+fn table<'flash>(picture: &Picture<'flash>, alpha: u8, dim: u8) -> Option<(Table, &'flash [u8])> {
+    let length = usize::from(picture.entry.colours).checked_mul(4)?;
+    let (colours, points) = picture.bytes.split_at_checked(length)?;
+    let mut table = [[0; 4]; 256];
+    for (into, &[blue, green, red, own]) in table.iter_mut().zip(colours.as_chunks::<4>().0) {
+        let share = if picture.entry.format == Format::Light { alpha } else { scale(own, alpha) };
+        let [b1, g1, r1] = [blue, green, red].map(|part| scale(scale(part, dim), share));
+        *into = [b1, g1, r1, scale(own, alpha)];
+    }
+    Some((table, points))
+}
+
+/// Get the strength of the glow at a `place` of a side with this `size`.
+fn weight(place: i32, middle: u16, size: u16, reach: u32) -> u8 {
+    let own: u16 = place.saturating_cast();
+    let edge = own.min(size.saturating_sub(1).saturating_sub(own)).saturating_sub(DARK);
+    // nonzero: constants.
+    let dawn = u32::from(edge).min(DAWN).saturating_mul(255).wrapping_div(DAWN);
+    let rise = dawn.saturating_mul(dawn).saturating_mul(765_u32.saturating_sub(dawn.saturating_mul(2)));
+    let share = rise.wrapping_div(65_025).min(255).saturating_cast();
+    let distance =
+        u32::from(own.abs_diff(middle)).saturating_mul(STEPS).saturating_mul(255).checked_div(reach).unwrap_or(0);
+    let (step, rest) = (distance.wrapping_div(255), distance.wrapping_rem(255));
+    let bell = |number: u32| BELL.get(number.saturating_cast::<usize>()).copied().unwrap_or_default();
+    scale(share, mix(bell(step), bell(step.saturating_add(1)), rest.saturating_cast()))
+}
+
+/// Get all of a picture.
+const fn whole(picture: &Picture<'_>) -> Window {
+    Window { from: [0; 2], size: [picture.entry.width, picture.entry.height] }
+}

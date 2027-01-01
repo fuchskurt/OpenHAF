@@ -83,16 +83,155 @@ pub struct Layer {
     pub window: Option<Window>,
 }
 
+/// Ellipse in 1/16 of a point: the edge of a level in a round vessel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Ellipse {
+    /// Half of the width and of the height.
+    pub axes:   [u16; 2],
+    /// Middle from the left and from the top of the display.
+    pub middle: [i16; 2],
+}
+
+/// Part with a byte for each point that decides what is drawn: only points
+/// whose byte is not above the limit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Veil {
+    /// Limit.
+    pub most: u8,
+    /// Part with the bytes, which hold for the place in its entry.
+    pub part: Part,
+}
+
+/// Content of a glass, drawn below the front half of the edge of its level.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Body {
+    /// Opacity, 255 for all of it.
+    pub alpha:   u8,
+    /// Edge of the level.
+    pub edge:    Ellipse,
+    /// Height in points in which it begins.
+    pub feather: u8,
+    /// Part, which is drawn at the place in its entry.
+    pub part:    Part,
+    /// Points that are drawn, `None` for all.
+    pub veil:    Option<Veil>,
+}
+
+/// Stored picture of a surface.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Stored {
+    /// Edge of its level.
+    pub edge: Ellipse,
+    /// Part. Its edge holds for the place in its entry.
+    pub part: Part,
+}
+
 /// Surface of a liquid: two pictures of neighbouring levels, scaled to the same
-/// ellipse and mixed.
+/// edge and mixed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Surface {
-    /// Half of the width and of the height in 1/16 of a point.
-    pub axes:   [u16; 2],
-    /// Middle in 1/16 of a point from the left and from the top of the display.
-    pub middle: [i16; 2],
+    /// Points above the back half of the edge in which it ends.
+    pub above:    u8,
+    /// Opacity, 255 for all of it.
+    pub alpha:    u8,
+    /// Points below the front half of the edge that belong to it.
+    pub below:    u8,
+    /// Edge of the level.
+    pub edge:     Ellipse,
+    /// Height in points in which it ends below.
+    pub feather:  u8,
     /// Pictures of the lower and of the higher level.
-    pub parts:  [Part; 2],
-    /// Share of the higher one, 255 for all.
+    pub pictures: [Stored; 2],
+    /// Rim of a cup, outside of which nothing is drawn.
+    pub rim:      Option<Ellipse>,
+    /// Share of the higher picture, 255 for all.
+    pub share:    u8,
+    /// Points that are drawn, `None` for all.
+    pub veil:     Option<Veil>,
+}
+
+/// Rings on a liquid, a mask with 4 bits: 0 to 6 are black, 7 is clear and 8 to
+/// 14 are white, the stronger the farther from 7. The picture is scaled to the
+/// edge of the level.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rings {
+    /// Opacity, 255 for all of it.
+    pub alpha: u8,
+    /// Edge of the level.
+    pub edge:  Ellipse,
+    /// Number of the picture in the loop.
+    pub frame: u16,
+    /// Part.
+    pub part:  Part,
+    /// Rim of a cup, outside of which nothing is drawn.
+    pub rim:   Option<Ellipse>,
+    /// Points that are drawn, `None` for all.
+    pub veil:  Option<Veil>,
+}
+
+/// Steam: two pictures of a loop, mixed and drawn with twice their size in
+/// white.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Steam {
+    /// Opacity, 255 for all of it.
+    pub alpha:  u8,
+    /// Numbers of both pictures.
+    pub frames: [u16; 2],
+    /// Part.
+    pub part:   Part,
+    /// Distance from the left and from the top of the display.
+    pub place:  [i16; 2],
+    /// Share of the second one, 255 for all.
     pub share:  u8,
+}
+
+/// Plane of a water level in a room that is seen by a parallel camera. A point
+/// is below it if `16 * y + depth * byte` is not below the edge.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Plane {
+    /// Weight of the byte of the depth, in 1/16 of a point.
+    pub depth: i16,
+    /// Edge in 1/16 of a point. `y` counts from the top of the picture.
+    pub edge:  i16,
+}
+
+/// Part of the machine with the depth of each point. It hides what is behind
+/// it, and is hidden by what is before it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Solid {
+    /// Opacity, 255 for all of it.
+    pub alpha:  u8,
+    /// Depth in the units of the format by which it may be behind and is still
+    /// drawn, 255 for always.
+    pub bias:   u8,
+    /// Part with the colours.
+    pub colour: Part,
+    /// Part with the depth.
+    pub depth:  Part,
+    /// Brightness, 255 for the full one.
+    pub dim:    u8,
+    /// Way to the back in the units of the format.
+    pub far:    i16,
+    /// Distance from the left and from the top of the display.
+    pub place:  [i16; 2],
+    /// Water level below which it is drawn, `None` for all of it.
+    pub wet:    Option<Plane>,
+}
+
+/// Character of a font in the flash.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Letter {
+    /// Opacity, 255 for all of it.
+    pub alpha:  u8,
+    /// Font.
+    pub font:   Part,
+    /// Colour as red, green and blue.
+    pub ink:    [u8; 3],
+    /// Distance of its mask from the begin of the font. The mask has 4 bits for
+    /// each point, and each line of the memory begins with a new byte.
+    pub offset: u32,
+    /// Distance from the left and from the top of the display.
+    pub place:  [i16; 2],
+    /// Width and height in points.
+    pub size:   [u8; 2],
 }

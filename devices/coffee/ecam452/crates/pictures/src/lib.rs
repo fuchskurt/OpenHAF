@@ -12,6 +12,8 @@
 
 #[cfg(test)] extern crate alloc;
 
+pub mod album;
+pub mod canvas;
 pub mod inbox;
 pub mod index;
 pub mod layer;
