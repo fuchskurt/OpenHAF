@@ -29,6 +29,9 @@ pub const CHANGES: Words = Words("Geänderte Rezepte", "Changed recipes");
 /// Title of the information.
 pub const INFORMATION: Words = Words("Information", "Information");
 
+/// Title of the menu.
+pub const MENU: Words = Words("Menü", "Menu");
+
 /// Title of the profiles.
 pub const PROFILES: Words = Words("Profile", "Profiles");
 

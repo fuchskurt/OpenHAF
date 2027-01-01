@@ -1,7 +1,11 @@
 //! Pages of the machine, which come by themselves.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
+#[cfg(not(feature = "surface"))]
+use super::handle;
 use super::{ABOVE, COLUMN, KEY, KEYS, key, round};
+#[cfg(not(feature = "surface"))]
+use crate::pages::drinks;
 use crate::{
     action::Action,
     client::Client,
@@ -13,8 +17,6 @@ use crate::{
     symbol::Sign,
     words::{self, Words},
 };
-#[cfg(not(feature = "surface"))]
-use crate::{action::Page, pages::drinks};
 #[cfg(feature = "surface")]
 use crate::{film, hand::room};
 use ecam_messages::{
@@ -279,9 +281,7 @@ pub fn silent(is_starting: bool, scene: &mut Scene) {
 /// Draw the standby without a time.
 #[cfg(not(feature = "surface"))]
 pub fn standby(now: Millis, client: &Client, scene: &mut Scene) {
-    let menu = Area::ALL.lines(0, 52).right(64);
-    let colour = scene.touch(menu, Action::Go(Page::Menu), Colour::FAINT);
-    scene.sign(menu, Sign::Menu, colour);
+    handle(scene);
     let style = Style::new(Type::State).at(Align::Middle).with(Colour::FAINT);
     let text = words::TURN_ON.tell(scene.language());
     scene.paragraph(Area::ALL.narrowed(60).lines(100, 220), style, Flow::Middle, text);

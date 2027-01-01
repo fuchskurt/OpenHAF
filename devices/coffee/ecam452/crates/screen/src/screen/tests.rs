@@ -605,7 +605,7 @@ fn the_display_goes_dark_in_the_standby() {
     bench.run(1_100);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 0, "dark");
     assert!(!bench.scene.offers(Action::Run(Function::SwitchOn)), "the machine has its own key");
-    let place = bench.place(Action::Go(Page::Menu));
+    let place = bench.place(Action::Go(Page::Panel));
     for event in [Event::Finger(place), Event::Gone] {
         bench.screen.touch(bench.now, event, &bench.scene, &mut bench.client);
     }
@@ -614,8 +614,8 @@ fn the_display_goes_dark_in_the_standby() {
     bench.press(place);
     assert_eq!(bench.screen.look.page, Page::Drinks, "and does nothing else, also with a double one");
     bench.run(700);
-    bench.tap(Action::Go(Page::Menu));
-    assert_eq!(bench.screen.look.page, Page::Menu, "the next one does");
+    bench.tap(Action::Go(Page::Panel));
+    assert_eq!(bench.screen.look.page, Page::Panel, "the next one does");
     bench.run(16_000);
     assert_eq!(bench.screen.brightness(bench.now, &bench.client), 0, "dark again");
     bench.state.function = Function::SwitchOn;
@@ -802,6 +802,136 @@ fn a_double_tap_does_one_thing() {
     assert_eq!(bench.heard, [], "more is not meant");
     bench.press([60, place[1]]);
     assert_eq!(bench.heard, [Request::Act(Act::Stop)], "the end always is");
+}
+
+#[test]
+fn the_menu_is_found_in_the_standby() {
+    for language in [Language::German, Language::English] {
+        let mut bench = Bench::new();
+        bench.speak(language);
+        bench.show(State { function: Function::Standby, ..ready() });
+        bench.check("the standby");
+        let own = Action::Go(Page::Panel);
+        for place in [[240, 0], [240, 51], [30, 26], [450, 26]] {
+            assert_eq!(bench.scene.action_at(place), Some(own), "the hint at {place:?}");
+        }
+        bench.swipe([240, 4], [240, 120]);
+        assert_eq!(bench.screen.look.page, Page::Panel, "from above");
+        bench.check("the quick settings in the standby");
+        assert!(!bench.scene.offers(Action::Run(Function::SwitchOff)), "it is off");
+        assert!(bench.scene.offers(Action::Go(Page::Settings)), "a way to the settings");
+        bench.tap(Action::Go(Page::Menu));
+        for page in [Page::Care, Page::Settings, Page::Profiles, Page::Beans, Page::Information] {
+            assert!(bench.scene.offers(Action::Go(page)), "{page:?}");
+        }
+        bench.swipe([240, 315], [240, 200]);
+        assert_eq!(bench.screen.look.page, Page::Drinks, "from below the standby");
+        bench.tap(own);
+        assert_eq!(bench.screen.look.page, Page::Panel, "a touch of the hint");
+        bench.swipe([5, 20], [120, 20]);
+        assert_eq!(bench.screen.look.page, Page::Drinks, "from the side");
+        for from in [5, 470] {
+            bench.swipe([from, 160], [240, 160]);
+            assert_eq!(bench.screen.look.page, Page::Drinks, "nothing beside it");
+        }
+        assert!(bench.heard.is_empty(), "nothing is asked for: {:?}", bench.heard);
+    }
+}
+
+#[test]
+fn the_brightness_of_the_standby_is_changed_while_it_is_off() {
+    let mut bench = Bench::new();
+    bench.show(State { function: Function::Standby, ..ready() });
+    bench.go(Page::Panel);
+    bench.run(750);
+    let places = [1, 7, 0].map(|number| bench.place(Action::Pick(Topic::Dim, number)));
+    assert!(places.is_sorted(), "that of the day is the brightest: {places:?}");
+    bench.press(places[0]);
+    bench.run(100);
+    assert_eq!(bench.screen.brightness(bench.now, &bench.client), 10, "seen at once");
+    bench.show(ready());
+    assert!(bench.scene.offers(Action::Pick(Topic::Brightness, 0)), "that of the day");
+    assert!(bench.scene.offers(Action::Run(Function::SwitchOff)), "the key");
+}
+
+/// Tell the display a tile with the longest texts.
+#[cfg(feature = "surface")]
+fn tell_tile(bench: &mut Bench, place: u8) {
+    let mut content = Vec::from([0xF6, 2, place, 1, 1, 0]);
+    for length in [24_u8, 16, 8] {
+        content.push(length);
+        content.extend(iter::repeat_n(b'i', length.into()));
+    }
+    let _has_changed = bench.client.receive(bench.now, &message(7, 9, &content));
+}
+
+/// Tell the display that Home Assistant is there.
+#[cfg(feature = "surface")]
+fn tell_look(bench: &mut Bench) {
+    let _has_changed = bench.client.receive(bench.now, &message(7, 9, &[0xF6, 1, 0, 1, 0xCE, 1, 4, 31, 12]));
+}
+
+#[test]
+#[cfg(feature = "surface")]
+fn a_swipe_shows_more_tiles() {
+    use ecam_talk::tile::{COUNT, Place as Spot};
+
+    /// Get the first of the places that are shown.
+    fn first(bench: &Bench) -> Option<u8> {
+        let shown = |own: &Spot| bench.scene.offers(Action::Press(*own));
+        (0..COUNT).filter_map(Spot::new).find(shown).map(Spot::get)
+    }
+
+    let mut bench = Bench::new();
+    bench.show(State { function: Function::Standby, ..ready() });
+    tell_tile(&mut bench, 0);
+    tell_look(&mut bench);
+    bench.run(20);
+    bench.swipe([300, 150], [100, 150]);
+    assert_eq!((first(&bench), bench.screen.look.at), (Some(0), 0_i32), "a single page stays");
+    tell_tile(&mut bench, 17);
+    bench.swipe([300, 150], [100, 150]);
+    assert_eq!((first(&bench), bench.screen.look.at), (Some(17), 480_i32), "an empty page is left out");
+    for place in 0..COUNT {
+        tell_tile(&mut bench, place);
+    }
+    tell_look(&mut bench);
+    bench.run(20);
+    assert_eq!(first(&bench), Some(6), "all three");
+    bench.check("the second page");
+    bench.swipe([5, 150], [200, 150]);
+    assert_eq!(first(&bench), Some(0), "also from the edge");
+    for (from, to, expected) in [(300, 100, 6), (300, 100, 12), (300, 100, 12), (100, 300, 6)] {
+        bench.swipe([from, 150], [to, 150]);
+        assert_eq!(first(&bench), Some(expected), "from {from} to {to}");
+    }
+    assert!(bench.heard.is_empty(), "nothing was switched");
+    tell_look(&mut bench);
+    bench.state.alarms.set(Alarm::Descale, true);
+    bench.run(200);
+    for event in [[300, 150], [240, 150], [180, 150], [60, 150]] {
+        bench.screen.touch(bench.now, Event::Finger(event), &bench.scene, &mut bench.client);
+        bench.run(20);
+        let count = bench.scene.shapes().len();
+        assert!(count < 512, "{count} shapes at {event:?}");
+    }
+    bench.screen.touch(bench.now, Event::Gone, &bench.scene, &mut bench.client);
+    bench.run(16_000);
+    assert_eq!(bench.screen.brightness(bench.now, &bench.client), 0, "dark");
+    tell_look(&mut bench);
+    bench.run(20);
+    bench.press([240, 150]);
+    assert_eq!(first(&bench), Some(0), "it begins with the first page");
+}
+
+#[test]
+#[cfg(feature = "surface")]
+fn the_standby_begins_at_its_first_page() {
+    let mut bench = Bench::new();
+    bench.swipe([300, 100], [100, 100]);
+    assert!(bench.screen.look.at > 0_i32, "other drinks");
+    bench.show(State { function: Function::Standby, ..ready() });
+    assert_eq!(bench.screen.look.at, 0_i32, "the first tiles");
 }
 
 #[test]
@@ -1144,7 +1274,7 @@ fn a_list_keeps_the_distance_of_its_lines() {
     }
     bench.show(State { alarms, ..ready() });
     bench.go(Page::Alarms);
-    let most = pages::reach(&bench.screen.look, &bench.client).most;
+    let most = pages::reach(&bench.screen.look, bench.now, &bench.client).most;
     for at in 0_i32..=most.into() {
         bench.screen.look.at = at;
         bench.screen.draw(bench.now.after(1_000), &bench.client, &mut bench.scene);

@@ -464,7 +464,8 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
     player.show("85-container", waiting)?;
     player.show("90-standby", State { alarms: alarms(&[Alarm::Descale]), function: Function::Standby, ..ready })?;
     for (place, name) in [
-        (Touch::Tap(450, 20), "87-menu-standby"),
+        (Touch::Swipe([240, 4], [240, 150], 750), "86-panel-standby"),
+        (Touch::Tap(360, 280), "87-menu-standby"),
         (Touch::Tap(80, 100), "88-care-due"),
         (Touch::Tap(400, 100), "89-ask-standby"),
     ] {
@@ -667,6 +668,19 @@ fn draw_updates(player: &mut Player, ready: State, language: Language) -> Done {
     player.show("99-standby-time", player.state)?;
     send_tiles(player, language);
     player.show("99-standby-tiles", player.state)?;
+    player.touch(Touch::Pull([240, 4], [240, 90]));
+    player.save("99-standby-gesture")?;
+    player.tell(Event::Gone);
+    player.touch(Touch::Key(Key::Hot));
+    player.touch(Touch::Swipe([300, 150], [200, 150], 90));
+    player.save("99-standby-tiles-moving")?;
+    player.run(700);
+    player.save("99-standby-tiles-2")?;
+    player.touch(Touch::Swipe([300, 150], [100, 150], 700));
+    player.show("99-standby-tiles-3", State { alarms: alarms(&[Alarm::Descale]), ..player.state })?;
+    for _ in 0..2_u8 {
+        player.touch(Touch::Swipe([200, 150], [400, 150], 700));
+    }
     player.touch(Touch::Tap(360, 170));
     player.save("99-standby-question")
 }
@@ -681,6 +695,15 @@ fn send_tiles(player: &mut Player, language: Language) {
         (3, 2, 0, 1, "Steckdose Werkstatt", "off", ""),
         (4, 0, 3, 2, "Fenster Bad", "offen", ""),
         (5, 1, 0, 7, "Abend", "Szene", ""),
+        (6, 1, 0, 8, "Rollladen Süd", "offen", ""),
+        (7, 0, 0, 10, "Solarleistung", "2840", "W"),
+        (8, 0, 0, 5, "Luftfeuchte Bad", "61", "%"),
+        (9, 1, 1, 9, "Lüfter", "on", ""),
+        (10, 0, 0, 12, "Flur", "ruhig", ""),
+        (11, 1, 0, 0, "Terrasse", "off", ""),
+        (12, 0, 1, 11, "Zuhause", "da", ""),
+        (13, 2, 0, 3, "Garage", "zu", ""),
+        (14, 0, 0, 13, "Müll", "morgen", ""),
     ];
     let english = [
         (0, 1, 1, 0, "Living room", "on", ""),
@@ -689,6 +712,15 @@ fn send_tiles(player: &mut Player, language: Language) {
         (3, 2, 0, 1, "Workshop socket", "off", ""),
         (4, 0, 3, 2, "Bathroom window", "open", ""),
         (5, 1, 0, 7, "Evening", "Scene", ""),
+        (6, 1, 0, 8, "South blind", "open", ""),
+        (7, 0, 0, 10, "Solar power", "2840", "W"),
+        (8, 0, 0, 5, "Bathroom humidity", "61", "%"),
+        (9, 1, 1, 9, "Fan", "on", ""),
+        (10, 0, 0, 12, "Hall", "clear", ""),
+        (11, 1, 0, 0, "Terrace", "off", ""),
+        (12, 0, 1, 11, "Home", "home", ""),
+        (13, 2, 0, 3, "Garage", "closed", ""),
+        (14, 0, 0, 13, "Waste", "tomorrow", ""),
     ];
     let tiles = if language == Language::German { german } else { english };
     for (place, touch, flags, symbol, name, value, unit) in tiles {

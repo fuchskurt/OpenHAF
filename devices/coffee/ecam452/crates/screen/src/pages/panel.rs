@@ -15,10 +15,12 @@ use ecam_messages::state::Function;
 /// Part with the values.
 const ROOM: Area = Area::ALL.narrowed(18);
 
-/// Draw brightness, tones, the profile and the key to switch off.
+/// Draw brightness, tones, the profile, and the key to switch off. A machine
+/// that is off has its own brightness, and a key to the menu.
 pub fn draw(client: &Client, scene: &mut Scene) {
     title(Words("Schnelleinstellungen", "Quick settings"), scene);
-    brightness(client, scene);
+    let is_off = client.state().is_some_and(|state| state.function == Function::Standby);
+    brightness(if is_off { Topic::Dim } else { Topic::Brightness }, client, scene);
     tones(client, scene);
     let area = ROOM.lines(190, 238);
     let colour = scene.touch(area, Action::Go(Page::Profiles), Colour::TEXT);
@@ -27,13 +29,16 @@ pub fn draw(client: &Client, scene: &mut Scene) {
     let name = drinks::name(client, choices(client).profile, scene);
     scene.text(area.without(130), style.at(Align::Right).with(colour), name.as_str());
     key(KEYS.left(218), Metal::Side, words::SETTINGS, Action::Go(Page::Settings), scene);
-    let off = Function::SwitchOff;
-    key(KEYS.right(218), Metal::Side, words::function(off), Action::Run(off), scene);
+    let (name_of, action) = if is_off {
+        (words::MENU, Action::Go(Page::Menu))
+    } else {
+        (words::function(Function::SwitchOff), Action::Run(Function::SwitchOff))
+    };
+    key(KEYS.right(218), Metal::Side, name_of, action, scene);
 }
 
-/// Draw the brightness, of which each step can be touched.
-fn brightness(client: &Client, scene: &mut Scene) {
-    let topic = Topic::Brightness;
+/// Draw a brightness, of which each step can be touched.
+fn brightness(topic: Topic, client: &Client, scene: &mut Scene) {
     let Some(chosen) = topic.chosen(client.store()) else { return };
     let language = scene.language();
     let area = ROOM.lines(56, 122);
@@ -41,11 +46,16 @@ fn brightness(client: &Client, scene: &mut Scene) {
     let value = topic.option(chosen, language);
     scene.text(area.lines(0, 30), Style::new(Type::State).at(Align::Right), value.as_str());
     let count = topic.count();
-    for number in 0..count {
-        let own = area.column(number.into(), count.into(), 0);
-        scene.touch(own, Action::Pick(topic, number), Colour::TEXT);
+    // The first one in the standby is that of the day, which is the brightest.
+    let first = u8::from(topic == Topic::Dim);
+    let mut place = 0_u8;
+    for (own, number) in (0..count).zip((first..count).chain(0..first)) {
+        scene.touch(area.column(own.into(), count.into(), 0), Action::Pick(topic, number), Colour::TEXT);
+        if number == chosen {
+            place = own;
+        }
     }
-    let share = u32::from(chosen).saturating_add(1).saturating_mul(1_000).checked_div(count.into()).unwrap_or(0);
+    let share = u32::from(place).saturating_add(1).saturating_mul(1_000).checked_div(count.into()).unwrap_or(0);
     recipe::rail(area.lines(34, 62), share, scene);
 }
 

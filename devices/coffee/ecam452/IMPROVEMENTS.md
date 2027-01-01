@@ -41,7 +41,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Gestures            | —                                                     | Back, home and quick settings from the edges, a long touch for a favourite |
 | Beans               | —                                                     | Four beans with roast, test espresso and advice for the dial   |
 | Help with the care  | —                                                     | A film of each hand movement                                   |
-| Display in standby  | —                                                     | Time and up to six tiles of Home Assistant, dark after 15 s to 5 min  |
+| Display in standby  | —                                                     | Time and up to 18 tiles of Home Assistant, dark after 15 s to 5 min   |
 | Stop                | Can get lost while another message waits              | Always acts, as soon as it can                                 |
 | Link to the display | Check value of 16 bits                                | Check value of 32 bits, a command never acts twice             |
 | Blocked for good    | Some faults wait without an end                       | The brew unit is parked, and the user takes it out             |

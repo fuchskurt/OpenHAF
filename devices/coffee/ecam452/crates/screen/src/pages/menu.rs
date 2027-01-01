@@ -1,5 +1,4 @@
 //! Menu.
-#![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
 use super::{place, title};
 use crate::{
@@ -14,7 +13,7 @@ use ecam_messages::state::Function;
 
 /// Draw the menu. The machine is only turned on with its own key.
 pub fn draw(client: &Client, scene: &mut Scene) {
-    title(Words("Menü", "Menu"), scene);
+    title(words::MENU, scene);
     let is_off = client.state().is_some_and(|state| state.function == Function::Standby);
     let count = if is_off { 5 } else { 6 };
     for (number, (symbol, name, action)) in (0..count).zip([
