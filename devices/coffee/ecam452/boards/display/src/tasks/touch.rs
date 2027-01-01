@@ -51,7 +51,7 @@ async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, wires: &Wir
     loop {
         match with_timeout(LOST, panel.next()).await {
             Ok(Some(event)) => {
-                wires.user.set(if matches!(event, Event::Finger(_) | Event::Key(Some(_))) {
+                wires.user.set(if matches!(event, Event::Finger(_) | Event::Keys(1..)) {
                     User::Active
                 } else {
                     User::Away
@@ -75,7 +75,7 @@ async fn follow(mut panel: Panel<'_>, trouble: &mut Option<Instant>, wires: &Wir
 /// Tell that the finger is lost, and the key, too.
 async fn lose(wires: &Wires) {
     wires.user.set(User::Away);
-    for event in [Event::Lost, Event::Key(None)] {
+    for event in [Event::Lost, Event::Keys(0)] {
         wires.touches.send(event).await;
     }
 }

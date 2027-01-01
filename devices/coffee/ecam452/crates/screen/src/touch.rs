@@ -1,7 +1,5 @@
 //! Messages of the touch controller, a maXTouch.
 
-use crate::action::Key;
-
 /// Bytes of the head of the controller, which ends with the number of objects.
 pub const HEAD: usize = 7;
 /// Bytes of an entry for an object.
@@ -29,8 +27,8 @@ pub enum Event {
     Finger([u16; 2]),
     /// It has left the display.
     Gone,
-    /// This key is touched, or none.
-    Key(Option<Key>),
+    /// The fields of the keys that are touched, a bit for each.
+    Keys(u8),
     /// Nothing more was heard of the finger.
     Lost,
 }
@@ -82,7 +80,7 @@ impl Objects {
             let place = [u16::from_le_bytes([x0, x1]), u16::from_le_bytes([y0, y1])];
             return Some(if is_touched { Event::Finger(place) } else { Event::Gone });
         }
-        (Some(report) == self.keys).then(|| Event::Key(if is_touched { key(x0) } else { None }))
+        (Some(report) == self.keys).then_some(Event::Keys(if is_touched { x0 } else { 0 }))
     }
 }
 
@@ -91,21 +89,9 @@ impl Default for Objects {
     fn default() -> Self { Self::new() }
 }
 
-/// Get the first key in the bits of a message.
-const fn key(bits: u8) -> Option<Key> {
-    match bits {
-        _ if bits & 0x04 != 0 => Some(Key::ToGo),
-        _ if bits & 0x01 != 0 => Some(Key::Cold),
-        _ if bits & 0x02 != 0 => Some(Key::Hot),
-        _ if bits & 0x80 != 0 => Some(Key::Favourites),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Event, Objects};
-    use crate::action::Key;
 
     /// Get the places of a small table.
     fn objects() -> Objects {
@@ -128,12 +114,9 @@ mod tests {
             ([6, 0xC4, 0x2C, 1, 0x40, 0], Some(Event::Finger([300, 64]))),
             ([6, 0x45, 0x2C, 1, 0x40, 0], Some(Event::Gone)),
             ([7, 0xC4, 0x2C, 1, 0x40, 0], None),
-            ([2, 0x80, 0x04, 0, 0, 0], Some(Event::Key(Some(Key::ToGo)))),
-            ([2, 0x80, 0x01, 0, 0, 0], Some(Event::Key(Some(Key::Cold)))),
-            ([2, 0x80, 0x02, 0, 0, 0], Some(Event::Key(Some(Key::Hot)))),
-            ([2, 0x80, 0x80, 0, 0, 0], Some(Event::Key(Some(Key::Favourites)))),
-            ([2, 0x80, 0x10, 0, 0, 0], Some(Event::Key(None))),
-            ([2, 0, 0x02, 0, 0, 0], Some(Event::Key(None))),
+            ([2, 0x80, 0x04, 0, 0, 0], Some(Event::Keys(0x04))),
+            ([2, 0x80, 0xA0, 0, 0, 0], Some(Event::Keys(0xA0))),
+            ([2, 0, 0x02, 0, 0, 0], Some(Event::Keys(0))),
             ([0xFF; 6], None),
         ] {
             assert_eq!(objects().read(message), event, "{message:X?}");

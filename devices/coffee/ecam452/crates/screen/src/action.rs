@@ -31,6 +31,18 @@ impl Key {
             Self::ToGo => Some(Deck::ToGo),
         }
     }
+
+    /// Get the key with all touched `fields`, `None` without one or for fields
+    /// of several keys. Each key has two fields.
+    pub(crate) const fn touched(fields: u8) -> Option<Self> {
+        match fields {
+            0x01 | 0x10 | 0x11 => Some(Self::Cold),
+            0x02 | 0x20 | 0x22 => Some(Self::Hot),
+            0x04 | 0x40 | 0x44 => Some(Self::ToGo),
+            0x08 | 0x80 | 0x88 => Some(Self::Favourites),
+            _ => None,
+        }
+    }
 }
 
 /// Page that the user has chosen.

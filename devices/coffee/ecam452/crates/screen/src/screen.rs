@@ -107,21 +107,23 @@ pub(crate) struct Look {
 #[derive(Debug)]
 pub struct Screen {
     /// Part of the drinks that is shown.
-    deck:     u16,
+    deck:       u16,
     /// Finger, `None` without one.
-    finger:   Option<Finger>,
+    finger:     Option<Finger>,
     /// End of the time in which a page that came by itself is new.
-    fresh:    Millis,
+    fresh:      Millis,
     /// Whether the user could have more at the last look.
-    had_more: bool,
+    had_more:   bool,
+    /// Whether a key has done its work and is still touched.
+    is_pressed: bool,
     /// Last touch.
-    last:     Option<Tap>,
+    last:       Option<Tap>,
     /// Light.
-    light:    Light,
+    light:      Light,
     /// What the pages need.
-    look:     Look,
+    look:       Look,
     /// What the program asked at the last look.
-    question: Option<Question>,
+    question:   Option<Question>,
 
     /// Tone to make.
     tone:    Option<Tone>,
@@ -426,6 +428,7 @@ impl Screen {
             finger: None,
             fresh: now,
             had_more: false,
+            is_pressed: false,
             last: None,
             light: Light::new(now),
             look,
@@ -463,6 +466,23 @@ impl Screen {
             | Page::Menu
             | Page::Profiles
             | Page::Settings => {},
+        }
+    }
+
+    /// Show the drinks of the key with the touched `fields`, once until it is
+    /// released.
+    fn press(&mut self, now: Millis, fields: u8, client: &Client) {
+        if self.is_pressed {
+            return;
+        }
+        let Some(key) = Key::touched(fields) else { return };
+        self.is_pressed = true;
+        if !self.light.touch(now, client) {
+            self.look.failure = None;
+            self.tone = Some(Tone::Click);
+            self.look.deck = key.deck();
+            self.go(Page::Drinks);
+            self.look.sheet = 0;
         }
     }
 
@@ -521,16 +541,8 @@ impl Screen {
                     self.apply(action, client);
                 }
             },
-            Event::Key(None) => {},
-            Event::Key(Some(key)) => {
-                if !self.light.touch(now, client) {
-                    self.look.failure = None;
-                    self.tone = Some(Tone::Click);
-                    self.look.deck = key.deck();
-                    self.go(Page::Drinks);
-                    self.look.sheet = 0;
-                }
-            },
+            Event::Keys(0) => self.is_pressed = false,
+            Event::Keys(fields) => self.press(now, fields, client),
             // Its end is not known, so it does nothing any more.
             Event::Lost => {
                 if let Some(ref mut finger) = self.finger {
