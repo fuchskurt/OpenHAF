@@ -162,7 +162,7 @@ mod tests {
                 assert_eq!(read.map(|(_, got)| got.content().len()), Some(length), "all of them");
             }
         }
-        assert_eq!(Message::new(1, 1, &[0; CONTENT + 1]), None, "too long");
+        assert_eq!(Message::new(1, 1, &[0; CONTENT.strict_add(1)]), None, "too long");
     }
 
     #[test]
