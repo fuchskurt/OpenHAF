@@ -16,7 +16,7 @@ firmware yet. Everything here comes from this board and its boot program.
 | Display | 480 x 320 in landscape, RGB565, scanned as 320 x 480 by the LTDC |
 | Touch | maXTouch with the family A6 and the variant 06, I2C address 0x4A |
 
-With 3.3 V alone the processor, the external flash and the touch panel work. Backlight, LEDs and buzzer stay off.
+With 3.3 V the processor, the external flash, the touch panel, the LEDs, the buzzer and the link to the power board work.
 
 ## Pins
 
@@ -30,10 +30,11 @@ With 3.3 V alone the processor, the external flash and the touch panel work. Bac
 | PA1 | Reset of the display, active low |
 | PB5 | Backlight, on with a high level |
 | PB6, PB2, PD11, PD12, PE2, PD13 | OCTOSPI1: chip select (AF10), clock, IO0 to IO3 (AF9) |
+| PB13, PB14, PB15 | SPI2 to the power board: clock, its answers, requests. The display is the master, mode 3, without a chip select |
 | PA8, PC9 | Touch: SCL and SDA |
 | PE1 | Touch: low while a message waits |
 | PA5 | Buzzer, TIM2 channel 1, 4 kHz |
-| PE4, PE5, PE6, PC13 | Outputs, on with a high level |
+| PE4, PE5, PE6, PC13 | LEDs, on with a high level |
 | PC12, PB12 | UART5: TX and RX of the service port |
 | PE3 | Speed of the service port, low for 115200 baud, else 921600 |
 | PA13, PA14 | SWDIO, SWCLK |
