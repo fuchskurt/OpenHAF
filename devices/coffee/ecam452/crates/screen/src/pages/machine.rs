@@ -232,10 +232,9 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     };
     let drink = state.drink.filter(|_| state.function == Function::Drink);
     let (line, unit, part, all) = match (drink, state.step) {
-        (Some(own), Step::Milk) if let Some(all) = milk::about(own, whole[1]) => {
-            let now = milk::volume(own, served).unwrap_or_default();
-            let line = Line::new().text(Words("von ca. ", "of about ").tell(language)).number(all).text(" ml");
-            (Line::new().number(now), "ml", share(served, whole[1]), line)
+        (Some(own), Step::Milk) if let Some(all) = milk::volume(own, whole[1]) => {
+            // It ends with the whole amount.
+            ml(served.saturating_mul(all).checked_div(whole[1]).unwrap_or_default(), all)
         },
         (Some(_), Step::Milk) => (
             Line::new().tenths(served, language),
@@ -248,7 +247,7 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
             (Line::new().number(coffee.saturating_add(water)), "ml", None, Line::new())
         },
         (Some(own), _) if own.has_coffee() && (coffee > 0 || state.step == Step::Brew) => ml(coffee, whole[0]),
-        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => milk::about(own, served).map_or_else(
+        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => milk::volume(own, served).map_or_else(
             || (Line::new().tenths(served, language), "s", None, Line::new()),
             |all| (Line::new().number(all), "ml", None, Line::new()),
         ),
