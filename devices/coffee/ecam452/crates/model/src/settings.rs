@@ -17,6 +17,9 @@ const TANKS: u8 = 4;
 /// Least and most learned content of the tank between both levels.
 const TANK: (u16, u16) = (560, 860);
 
+/// Water in counts of the scale until the descaling, for each hardness.
+pub const SCALE_LIVES: [u32; 4] = [5_000_000, 2_600_000, 1_400_000, 800_000];
+
 /// Distances in encoder edges that the brew unit moves on after its motor is
 /// off.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

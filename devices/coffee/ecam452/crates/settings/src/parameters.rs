@@ -20,7 +20,7 @@ use ecam_messages::{
 };
 use ecam_model::{
     record::Record,
-    settings::{Coasts, Contents, Grindings, Settings, Storage, Strokes},
+    settings::{Coasts, Contents, Grindings, SCALE_LIVES, Settings, Storage, Strokes},
     units::Milligrams,
 };
 
@@ -47,8 +47,6 @@ const MOST_PERCENT: u32 = 255;
 const PORTION: u32 = 59;
 /// Water in counts of the filter until it is used up.
 const FILTER_LIFE: u32 = 100_000;
-/// Water in counts of the scale until the descaling, by hardness.
-const SCALE_LIVES: [u32; 4] = [5_000_000, 2_600_000, 1_400_000, 800_000];
 
 /// Tolerance of the brew unit without a learned empty stroke.
 const TOLERANCE: u8 = 14;

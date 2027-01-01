@@ -4,16 +4,13 @@ pub mod parameter;
 
 use ecam_model::{
     record::{Parameter, Record},
-    settings::Settings,
+    settings::{SCALE_LIVES, Settings},
 };
 
 /// Most changes that wait. Changes of one value share a place.
 const CAPACITY: usize = 48;
 /// Counter of the water filter at its end.
 const FILTER_END: u32 = 100_000;
-/// Counters of the water at which the machine needs descaling, for each
-/// hardness.
-const SCALE_ENDS: [u32; 4] = [5_000_000, 2_600_000, 1_400_000, 800_000];
 /// Limescale of a pulse without a filter.
 const HARD: u32 = 10;
 /// Limescale of a pulse behind a filter.
@@ -158,7 +155,7 @@ impl Ledger {
 
     /// Get the limescale at which the machine needs descaling.
     fn limit(&self) -> u32 {
-        SCALE_ENDS.get(usize::from(self.hardness)).or(SCALE_ENDS.last()).copied().unwrap_or(u32::MAX)
+        SCALE_LIVES.get(usize::from(self.hardness)).or(SCALE_LIVES.last()).copied().unwrap_or(u32::MAX)
     }
 
     /// Create with the counters of `settings`.
