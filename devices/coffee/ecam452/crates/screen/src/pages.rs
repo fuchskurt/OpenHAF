@@ -36,6 +36,8 @@ const GAP: u16 = 8;
 /// Part of the display below the head.
 #[cfg(feature = "surface")]
 const BODY: Area = Area::ALL.narrowed(18).lines(52, 312);
+/// Line of light at the upper edge in the standby.
+const HANDLE: Area = Area::new([204, 5], [72, 4]);
 /// Keys at the bottom.
 const KEYS: Area = Area::ALL.narrowed(18).lines(250, 310);
 /// Key above another one, beside a film.
@@ -72,7 +74,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         _ if state.question.is_some() => machine::question(look, now, state, client, scene),
         Function::Ready => user(look, now, client, scene),
         Function::Standby if look.page != Page::Drinks => user(look, now, client, scene),
-        Function::Standby => standby(now, client, scene),
+        Function::Standby => standby(look, now, client, scene),
         Function::Blocked
         | Function::Cleaning
         | Function::Descaling
@@ -141,6 +143,13 @@ fn notice(text: &str, scene: &mut Scene) {
     scene.paragraph(area.without(64).left(352).lines(6, 90), Style::new(Type::State), Flow::Middle, text);
 }
 
+/// Draw the line of light at the upper edge, from which the quick settings
+/// come. A touch of the head opens them, too.
+fn handle(scene: &mut Scene) {
+    let colour = scene.touch(Area::ALL.lines(0, 52), Action::Go(Page::Panel), Colour::FAINT);
+    scene.rod(HANDLE, colour);
+}
+
 /// Draw a key with words.
 fn key(area: Area, metal: Metal, words: Words, action: Action, scene: &mut Scene) {
     scene.key(area, metal, action);
@@ -176,9 +185,11 @@ pub fn is_shown(look: &Look, client: &Client) -> bool {
 }
 
 /// Get the room of the page, in which a finger moves it.
-pub fn reach(look: &Look, client: &Client) -> Reach {
+pub fn reach(look: &Look, now: Millis, client: &Client) -> Reach {
     let is_off = client.state().is_none_or(|state| state.function == Function::Standby);
-    if look.page == Page::Drinks && !is_off {
+    if look.page == Page::Drinks && is_off {
+        room(now, client)
+    } else if look.page == Page::Drinks {
         drinks::reach(look, client)
     } else if look.page == Page::Alarms {
         care::reach(client)
@@ -193,13 +204,21 @@ pub fn reach(look: &Look, client: &Client) -> Reach {
     }
 }
 
+/// Get the room of the standby.
+#[cfg(feature = "surface")]
+fn room(now: Millis, client: &Client) -> Reach { home::reach(now, client) }
+
+/// The plain standby has no tiles.
+#[cfg(not(feature = "surface"))]
+const fn room(_now: Millis, _client: &Client) -> Reach { Reach::NONE }
+
 /// Draw the standby.
-fn standby(now: Millis, client: &Client, scene: &mut Scene) {
-    #[cfg(feature = "surface")]
-    home::draw(now, client, scene);
-    #[cfg(not(feature = "surface"))]
-    machine::standby(now, client, scene);
-}
+#[cfg(feature = "surface")]
+fn standby(look: &Look, now: Millis, client: &Client, scene: &mut Scene) { home::draw(look, now, client, scene); }
+
+/// Draw the standby.
+#[cfg(not(feature = "surface"))]
+fn standby(_look: &Look, now: Millis, client: &Client, scene: &mut Scene) { machine::standby(now, client, scene); }
 
 /// Get the background for some drinks.
 #[cfg(feature = "surface")]

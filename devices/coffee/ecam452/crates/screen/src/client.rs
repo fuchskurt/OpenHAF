@@ -28,6 +28,10 @@ use ecam_talk::{
 #[cfg(feature = "surface")]
 const TILES: usize = COUNT.saturating_cast();
 
+/// Most presses that wait.
+#[cfg(feature = "surface")]
+const PUSHES: usize = 6;
+
 /// Version and update that are not known.
 const EMPTY: Item = Item { offered: None, running: None, stage: Stage::None };
 
@@ -185,7 +189,7 @@ pub struct Client {
     /// Presses of tiles that the radio module has not taken, the first one
     /// first, and at most one for each tile.
     #[cfg(feature = "surface")]
-    pushes:       [Option<Push>; TILES],
+    pushes:       [Option<Push>; PUSHES],
     /// Recipe that the power board has.
     recipe:       Option<Order>,
     /// When the display restarts with new pictures.
@@ -321,7 +325,7 @@ impl Client {
             #[cfg(feature = "surface")]
             pushed: NonZeroU8::MIN,
             #[cfg(feature = "surface")]
-            pushes: [None; TILES],
+            pushes: [None; PUSHES],
             recipe: None,
             renewal: Renewal::None,
             resident: Resident::new(version),
@@ -406,16 +410,18 @@ impl Client {
         Glance { has_tiles: false, needs_plug, pictures, press: None, program }
     }
 
-    /// Press a tile.
+    /// Press a tile. Without room the press has failed.
     #[cfg(feature = "surface")]
     pub(crate) fn push(&mut self, now: Millis, place: Place) {
         if self.pushes.iter().flatten().any(|own| own.press.place == place) {
             return;
         }
+        let Some(free) = self.pushes.iter_mut().find(|own| own.is_none()) else {
+            self.failure = Some(Failure::Press);
+            return;
+        };
         self.pushed = self.pushed.checked_add(1).unwrap_or(NonZeroU8::MIN);
-        if let Some(free) = self.pushes.iter_mut().find(|own| own.is_none()) {
-            *free = Some(Push { press: Press { number: self.pushed, place }, since: now });
-        }
+        *free = Some(Push { press: Press { number: self.pushed, place }, since: now });
     }
 
     /// Take the `message` of a valid block. Returns whether the pages can have
@@ -508,7 +514,7 @@ impl Client {
     pub(crate) fn take_failure(&mut self, now: Millis) -> Option<Failure> {
         if self.pushes.iter().flatten().any(|own| now >= own.since.after(PRESS)) {
             // Nobody takes the later ones either.
-            self.pushes = [None; TILES];
+            self.pushes = [None; PUSHES];
             return Some(Failure::Press);
         }
         self.failure.take()

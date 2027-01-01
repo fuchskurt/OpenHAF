@@ -477,7 +477,7 @@ impl Screen {
         #[cfg(feature = "surface")]
         let share = {
             let time = now.since(self.look.begun).min(COMING);
-            let is_chosen = client.state().is_some_and(|state| state.function == Function::Ready);
+            let is_chosen = pages::is_shown(&self.look, client);
             // It comes to rest softly.
             let rest = COMING.saturating_sub(time).saturating_mul(255).wrapping_div(COMING);
             let left = if is_chosen { rest.saturating_mul(rest).wrapping_div(255) } else { 0 };
@@ -568,6 +568,9 @@ impl Screen {
         }
         if own.function == Function::Standby {
             self.is_begun = false;
+            if was.function != Function::Standby {
+                self.rewind(now);
+            }
         }
         if let Some(tone) = tone(was, own) {
             self.tone = Some(tone);
@@ -618,7 +621,6 @@ impl Screen {
 
     /// Get the page to which a gesture from an `edge` goes.
     fn goal(&self, edge: Edge, client: &Client) -> Option<Page> {
-        let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
         let page = self.look.page;
         if !pages::is_shown(&self.look, client) {
             return None;
@@ -626,7 +628,7 @@ impl Screen {
         match edge {
             Edge::Bottom => (page != Page::Drinks).then_some(Page::Drinks),
             Edge::Left | Edge::Right => (page != Page::Drinks).then(|| self.parent(client)),
-            Edge::Top => (is_ready && page != Page::Panel).then_some(Page::Panel),
+            Edge::Top => (page != Page::Panel).then_some(Page::Panel),
         }
     }
 
@@ -858,6 +860,14 @@ impl Screen {
         if matches!(self.look.page, Page::Ask(own) if !matches!(own, Function::Restore)) { WORK } else { HOME }
     }
 
+    /// Show the standby from its first tiles on.
+    const fn rewind(&mut self, now: Millis) {
+        self.deck = 0_i32;
+        if matches!(self.look.page, Page::Drinks) {
+            self.turn_to(now, 0);
+        }
+    }
+
     /// Move the slider of a recipe with the finger.
     fn slide(&mut self, value: Value, begin: u8, way: i32) {
         let Some(ref mut order) = self.look.order else { return };
@@ -932,7 +942,7 @@ impl Screen {
             Event::Finger(place) if self.finger.is_some() => self.touch_on(now, place, client),
             Event::Finger(place) => self.touch_down(now, place, scene, client),
             Event::Gone => {
-                let reach = pages::reach(&self.look, client);
+                let reach = pages::reach(&self.look, now, client);
                 let has_moved = self.finger.is_some_and(|own| own.action.is_none() && !own.wakes);
                 self.roll.release(now, reach);
                 let Some(finger) = self.finger.take().filter(|own| !own.wakes) else { return };
@@ -964,7 +974,7 @@ impl Screen {
             Event::Keys(_) => {},
             // Its end is not known, so it does nothing any more.
             Event::Lost => {
-                self.roll.release(now, pages::reach(&self.look, client));
+                self.roll.release(now, pages::reach(&self.look, now, client));
                 if let Some(ref mut finger) = self.finger {
                     finger.action = None;
                     finger.edge = None;
@@ -979,6 +989,9 @@ impl Screen {
     fn touch_down(&mut self, now: Millis, place: [u16; 2], scene: &Scene, client: &mut Client) {
         // The first touch of a dark display does nothing else.
         let was_dark = self.light.touch(now, client);
+        if was_dark {
+            self.rewind(now);
+        }
         // The same holds for a notice, which hides what is below. Stop always
         // acts.
         let has_notice = self.look.failure.take().is_some();
@@ -1041,7 +1054,7 @@ impl Screen {
             self.slide(value, begin, i32::from(to).saturating_sub(from.into()));
         } else if !finger.wakes
             && pages::is_shown(&self.look, client)
-            && self.roll.drag(now, place, pages::reach(&self.look, client))
+            && self.roll.drag(now, place, pages::reach(&self.look, now, client))
         {
             finger.action = None;
             self.look.at = self.roll.at();
@@ -1094,7 +1107,7 @@ impl Screen {
         if now >= self.touched.after(self.rest()) && self.look.page != Page::Drinks {
             self.go(now, Page::Drinks);
         }
-        self.roll.update(now, pages::reach(&self.look, client));
+        self.roll.update(now, pages::reach(&self.look, now, client));
         self.look.at = self.roll.at();
         #[cfg(feature = "surface")]
         if self.look.page == Page::Drinks

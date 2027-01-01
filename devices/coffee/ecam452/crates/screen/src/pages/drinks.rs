@@ -83,7 +83,7 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     let room = reach(look, client);
     let parts = room.most.checked_div(room.step).unwrap_or_default().saturating_add(1);
     let at = look.at.saturating_add(i32::from(room.step).wrapping_shr(1)).checked_div(room.step.into());
-    dots(parts, at.unwrap_or_default().saturating_cast(), colour(look.filter), scene);
+    dots(FOOT, [parts, at.unwrap_or_default().saturating_cast()], colour(look.filter), scene);
 }
 
 /// Draw title, profile and menu.
@@ -308,12 +308,13 @@ pub fn alarm(now: Millis, state: &State, area: Area, scene: &mut Scene) -> bool 
     true
 }
 
-/// Draw which part is shown, with a line for many parts.
-fn dots(count: u16, chosen: u16, ink: Colour, scene: &mut Scene) {
+/// Draw the number of parts and which one is shown into the line `foot`, with a
+/// line for many parts.
+pub fn dots(foot: Area, [count, chosen]: [u16; 2], ink: Colour, scene: &mut Scene) {
     if count < 2 {
         return;
     }
-    let row = FOOT.lines(12, 17);
+    let row = foot.lines(12, 17);
     if count > DOTS {
         let line = row.narrowed(108);
         scene.fill(line.lines(1, 4), Colour::GROOVE);
