@@ -6,23 +6,36 @@ page is a list of areas and masks, which the DMA2D of the display board draws.
 | Module   | Contents                                                                                         |
 | -------- | ------------------------------------------------------------------------------------------------ |
 | `action` | Keys beside the display, pages and what a touch does                                             |
-| `client` | Talk with the power board: Hello, requests with their answers, state and changed values          |
-| `face`   | Masks of the characters and symbols with their tables                                            |
-| `keys`   | Which touch key a finger means                                                                    |
+| `advice` | Advice for beans from the time and the taste of a test espresso, feature `surface`               |
+| `client` | Talk with the power board and the radio module: Hello, requests, state, changed values, tiles and news |
+| `face`   | Masks of the characters and symbols of the program itself                                        |
+| `film`   | Streams and levels that follow the measured amounts, feature `surface`                           |
+| `font`   | Kinds of texts with their fonts                                                                  |
+| `hand`   | Loops of the hand movements, drawn with the feature `surface`                                    |
+| `keys`   | Which touch key a finger means                                                                   |
 | `light`  | Brightness, and the dark display in the standby                                                  |
 | `line`   | Short texts with numbers                                                                         |
 | `pages`  | Drawing of each page                                                                             |
-| `scene`  | Colours, areas, texts, and the list of the shapes of a page with what can be touched             |
+| `paint`  | Place of each shape and its drawing into a strip, feature `surface`                              |
+| `roll`   | Movement of a page with the finger                                                               |
+| `scene`  | Colours, areas, texts, keys, and the list of the shapes of a page with what can be touched       |
 | `screen` | Page that is shown, and what a touch changes                                                     |
 | `store`  | Values that the power board has sent                                                             |
 | `symbol` | Names of the symbols, which `build/symbols.rs` draws                                             |
+| `tone`   | Notes of each tone                                                                               |
+| `topic`  | Settings with what can be chosen                                                                 |
 | `touch`  | Messages of the touch controller                                                                 |
-| `words`  | German words for alarms, questions, steps and settings                                           |
+| `vessel` | Pictures of the drinks, feature `surface`                                                        |
+| `words`  | Words in German and in English                                                                   |
+
+Without features it has all pages with plain areas. The feature `surface` adds the parts of the external flash, films, tiles and the test of the
+beans. A part that is not in the flash is drawn plainly.
 
 The build draws the masks from the font in `font`, which has its [licence](font/LICENSE) beside it, and from the lines of `build/symbols.rs`.
 
-This draws each page as a PNG into a folder, with the same shapes as on the display:
+This draws each page in both languages as a PNG into a folder, with the code of the display. The flash comes from
+`tools/pictures` with `--flash`, and without it the pages are plain:
 
 ```sh
-cargo run -p ecam-screen --example pages -- <folder>
+cargo run --release -p ecam-screen --features surface --example pages -- <folder> [flash.bin]
 ```

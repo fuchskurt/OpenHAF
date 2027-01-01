@@ -1,7 +1,9 @@
 //! Faces: characters and symbols as masks that the build has drawn.
 
-use crate::symbol::{Picture, Sign};
+use crate::symbol::Sign;
 use core::{iter, ops::Range};
+#[cfg(feature = "surface")]
+use ecam_pictures::part::{Family, Part};
 
 /// Bytes of an entry of a table.
 const ENTRY: usize = 10;
@@ -21,12 +23,8 @@ const UNKNOWN: u16 = 0x3F;
 /// Masks of the same kind.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Face {
-    /// Digits of a large amount.
-    Amount,
     /// Rounded corners.
     Corners,
-    /// Symbols of the tiles.
-    Pictures,
     /// Symbols of the lines.
     Signs,
     /// Small text.
@@ -39,9 +37,7 @@ impl Face {
     /// Get the table with the codes and places of the masks.
     const fn bytes(self) -> &'static [u8] {
         match self {
-            Self::Amount => include_bytes!(concat!(env!("OUT_DIR"), "/amount")),
             Self::Corners => include_bytes!(concat!(env!("OUT_DIR"), "/corners")),
-            Self::Pictures => include_bytes!(concat!(env!("OUT_DIR"), "/pictures")),
             Self::Signs => include_bytes!(concat!(env!("OUT_DIR"), "/signs")),
             Self::Small => include_bytes!(concat!(env!("OUT_DIR"), "/small")),
             Self::Text => include_bytes!(concat!(env!("OUT_DIR"), "/text")),
@@ -65,21 +61,11 @@ impl Face {
     /// Get the height of a line.
     pub(crate) const fn height(self) -> u16 {
         match self {
-            Self::Amount => 52,
             Self::Corners => 10,
-            Self::Pictures => 48,
             Self::Signs => 24,
             Self::Small => 20,
             Self::Text => 27,
         }
-    }
-
-    /// Get the width of a `text`.
-    pub(crate) fn width(self, text: &str) -> u16 {
-        text.chars()
-            .filter_map(|own| self.character(own))
-            .map(|glyph| u16::from(glyph.advance))
-            .fold(0, u16::saturating_add)
     }
 }
 
@@ -126,16 +112,100 @@ impl Glyph {
     pub const fn size(self) -> [u8; 2] { [self.width, self.height] }
 }
 
-impl Picture {
-    /// Get its mask.
-    #[expect(clippy::as_conversions, reason = "the discriminant is the number of the mask")]
-    pub(crate) fn glyph(self) -> Option<Glyph> { Face::Pictures.find(u16::from(self as u8)) }
-}
-
 impl Sign {
     /// Get its mask.
     #[expect(clippy::as_conversions, reason = "the discriminant is the number of the mask")]
     pub(crate) fn glyph(self) -> Option<Glyph> { Face::Signs.find(u16::from(self as u8)) }
+
+    /// Get its mask in the flash.
+    #[cfg(feature = "surface")]
+    pub(crate) const fn part(self) -> Option<Part> {
+        macro_rules! sign {
+            ($name:literal) => {
+                const { Part::named(Family::Sign, $name) }
+            };
+        }
+        match self {
+            Self::Back => sign!("back"),
+            Self::Bean => sign!("bean"),
+            Self::BeanEmpty => sign!("bean-empty"),
+            Self::Check => sign!("check"),
+            Self::Erase => sign!("erase"),
+            Self::Menu => sign!("menu"),
+            Self::Minus => sign!("minus"),
+            Self::Next => sign!("next"),
+            Self::Pencil => sign!("pencil"),
+            Self::Plus => sign!("plus"),
+            Self::Shift => sign!("shift"),
+            Self::Star => sign!("star-chosen"),
+            Self::StarEmpty => sign!("star"),
+            Self::Warning => sign!("warning"),
+        }
+    }
+}
+
+/// Symbol on a disc.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Disc {
+    /// Beans.
+    Beans,
+    /// Power board.
+    Board,
+    /// Care.
+    Care,
+    /// Descaling.
+    Descale,
+    /// Display.
+    Display,
+    /// Empty the water circuit.
+    Empty,
+    /// Water filter.
+    Filter,
+    /// Information.
+    Information,
+    /// Milk container.
+    Milk,
+    /// Radio module.
+    Module,
+    /// Power.
+    Power,
+    /// Profiles.
+    Profiles,
+    /// Rinse.
+    Rinse,
+    /// Settings.
+    Settings,
+    /// Brew unit.
+    Unit,
+}
+
+#[cfg(feature = "surface")]
+impl Disc {
+    /// Get its picture in the flash.
+    pub(crate) const fn part(self) -> Option<Part> {
+        macro_rules! symbol {
+            ($name:literal) => {
+                const { Part::named(Family::Symbol, $name) }
+            };
+        }
+        match self {
+            Self::Beans => symbol!("beans"),
+            Self::Board => symbol!("board"),
+            Self::Care => symbol!("care"),
+            Self::Descale => symbol!("descale"),
+            Self::Display => symbol!("display"),
+            Self::Empty => symbol!("empty"),
+            Self::Filter => symbol!("filter"),
+            Self::Information => symbol!("information"),
+            Self::Milk => symbol!("milk"),
+            Self::Module => symbol!("module"),
+            Self::Power => symbol!("power"),
+            Self::Profiles => symbol!("profiles"),
+            Self::Rinse => symbol!("rinse"),
+            Self::Settings => symbol!("settings"),
+            Self::Unit => symbol!("unit"),
+        }
+    }
 }
 
 /// Unpack the points of all masks: two in each byte, the first one in its low
@@ -159,12 +229,12 @@ pub fn unpack(into: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::{Face, POINTS, unpack};
-    use crate::symbol::{Picture, Sign};
+    use crate::symbol::Sign;
     use alloc::vec;
 
     #[test]
     fn each_mask_has_its_points() {
-        for face in [Face::Amount, Face::Corners, Face::Pictures, Face::Signs, Face::Small, Face::Text] {
+        for face in [Face::Corners, Face::Signs, Face::Small, Face::Text] {
             let count = (0..=u16::MAX).filter_map(|code| face.find(code)).inspect(|glyph| {
                 let expected = usize::from(glyph.width).strict_mul(glyph.height.into()).strict_div(2);
                 assert_eq!(glyph.points().len(), expected, "{glyph:?}");
@@ -179,10 +249,9 @@ mod tests {
     #[test]
     #[expect(clippy::as_conversions, reason = "the discriminant is the number of the mask")]
     fn each_symbol_is_drawn() {
-        let pictures = (0..=Picture::Water as u16).map(|code| Face::Pictures.find(code));
         let mut points = vec![0; POINTS];
         unpack(&mut points);
-        for glyph in pictures.chain((0..=Sign::Warning as u16).map(|code| Face::Signs.find(code))) {
+        for glyph in (0..=Sign::Warning as u16).map(|code| Face::Signs.find(code)) {
             let has_points = glyph.is_some_and(|own| {
                 points.get(own.points()).unwrap_or_default().iter().any(|&pair| pair & 0x0F == 0x0F)
             });

@@ -3,7 +3,10 @@
 use super::{Client, Failure, Peer, message};
 use alloc::vec::Vec;
 use core::{iter, ops::RangeInclusive};
-use ecam_display::exchange::{Message, Sender};
+use ecam_display::{
+    exchange::{Message, Sender},
+    update::REQUEST,
+};
 use ecam_messages::{
     drink::Drink,
     recipe::{Key, Order, Profile, Size},
@@ -101,10 +104,14 @@ fn a_request_has_the_same_tag_until_its_answer() {
     assert!(client.receive(at(140), &message(0x83, first.tag(), &[0])), "its answer");
     let second = client.next(at(150));
     assert_eq!((second.kind(), second.tag()), (4, first.tag().wrapping_add(1)), "the next one");
-    assert_eq!(client.take_failure(), None, "nothing failed");
+    assert_eq!(client.take_failure(at(0)), None, "nothing failed");
     assert!(client.receive(at(160), &message(0x84, second.tag(), &[6])), "refused");
-    assert_eq!(client.take_failure(), Some(Failure::Refused(Outcome::Unready, Request::Act(Act::Confirm))), "told");
-    assert_eq!(client.take_failure(), None, "once");
+    assert_eq!(
+        client.take_failure(at(0)),
+        Some(Failure::Refused(Outcome::Unready, Request::Act(Act::Confirm))),
+        "told"
+    );
+    assert_eq!(client.take_failure(at(0)), None, "once");
 }
 
 #[test]
@@ -115,7 +122,11 @@ fn a_request_without_an_answer_is_given_up() {
         assert_eq!(client.next(at(now)).kind(), 3, "at {now} ms");
         let _nothing = client.receive(at(now), &Message::NONE);
     }
-    assert_eq!((client.next(at(1_110)), client.take_failure()), (Message::NONE, Some(Failure::Silent)), "after 1 s");
+    assert_eq!(
+        (client.next(at(1_110)), client.take_failure(at(0))),
+        (Message::NONE, Some(Failure::Silent)),
+        "after 1 s"
+    );
 }
 
 #[test]
@@ -165,7 +176,7 @@ fn a_refused_drink_is_named() {
     let sent = client.next(at(110));
     assert!(client.receive(at(120), &message(0x88, sent.tag(), &[7])), "the answer");
     assert_eq!(
-        client.take_failure(),
+        client.take_failure(at(0)),
         Some(Failure::Refused(Outcome::Accessory, Request::Brew(Brew::Usual(key)))),
         "with its drink"
     );
@@ -222,7 +233,7 @@ fn it_talks_with_the_link_of_the_power_board() {
     client.ask(Request::Brew(Brew::Usual(key)));
     let commands = talk(&mut client, &mut link, &mut parameters, 1_510..=2_000);
     assert!(matches!(commands[..], [Command::Brew(_)]), "one drink: {commands:?}");
-    assert_eq!(client.take_failure(), None, "no failure");
+    assert_eq!(client.take_failure(at(0)), None, "no failure");
     let _pause = talk(&mut client, &mut link, &mut parameters, 3_000..=4_000);
     assert!(client.store().get(8_005).is_some(), "all values after a pause");
     for now in [5_000, 7_000] {
@@ -246,4 +257,78 @@ fn nothing_is_asked_without_a_touch_panel() {
     assert_eq!(client.next(at(120)).kind(), 0x87, "an update always works");
     client.find_panel();
     assert_eq!(client.next(at(200)).kind(), 1, "a Hello");
+}
+
+/// Send a request of the radio module, and get the answer.
+fn ask(client: &mut Client, now: u64, content: &[u8]) -> Message {
+    let _has_changed = client.receive(at(now), &message(REQUEST, 9, content));
+    client.next(at(now))
+}
+
+#[test]
+fn the_radio_module_gets_its_answers() {
+    let mut client = greeted();
+    let look = ask(&mut client, 200, &[0xF6, 1, 0, 1, 0xCE, 1, 4, 1, 1]);
+    assert_eq!(look.content(), [0xF6, 0x81, 0, 1, 2, 0, 0, 0, 0, 0, 0], "a Look");
+    assert_eq!(ask(&mut client, 210, &[0xF6, 9]).content(), [0xF6, 0x89, 2, 1], "an unknown command");
+    let news = [[0xF6, 3].as_slice(), &[1, 0, 0, 3, 0, 0, 4, 0], &[0; 24]].concat();
+    assert_eq!(ask(&mut client, 220, &news).content(), [0xF6, 0x83, 0, 1], "News");
+    assert_eq!(client.news().module.offered, Some([0, 4, 0]), "the version that waits");
+    assert!(!client.is_updating(at(230)), "it only waits");
+    let begun = [[0xF6, 3].as_slice(), &[0; 8], &[2, 0, 0, 3, 0, 0, 4, 0], &[0; 16]].concat();
+    let _answer = ask(&mut client, 240, &begun);
+    assert!(client.is_updating(at(250)) && !client.is_updating(at(121_000)), "for two minutes at most");
+}
+
+#[test]
+fn the_board_answers_what_is_for_the_flash() {
+    let mut client = greeted();
+    let sums = [0xF6, 4, 8, 0, 2];
+    assert_eq!(ask(&mut client, 200, &sums).kind(), 0, "no answer yet");
+    let errand = client.take_errand();
+    assert_eq!(errand.map(|own| (own.tag(), own.content().to_vec())), Some((9, sums.to_vec())), "for the board");
+    assert_eq!(client.take_errand(), None, "once");
+    client.reply(message(0x87, 9, &[1]));
+    assert_eq!(client.next(at(210)).tag(), 9, "its answer");
+}
+
+#[test]
+fn new_pictures_wait_for_the_standby() {
+    let mut client = greeted();
+    assert_eq!(ask(&mut client, 200, &[0xF6, 7]).content(), [0xF6, 0x87, 0, 1], "it is known");
+    let mut now = 210_u64;
+    let mut show = |function, own: &mut Client| {
+        now = now.strict_add(100);
+        let _has_changed = own.receive(at(now), &message(0x40, 1, &State { function, ..state() }.bytes()));
+        own.is_renewing()
+    };
+    assert!(!show(Function::Ready, &mut client) && !show(Function::Drink, &mut client), "not while it is used");
+    assert!(show(Function::Standby, &mut client), "now");
+    assert!(!show(Function::Ready, &mut client), "switched on again");
+    client.renew();
+    assert!(show(Function::Ready, &mut client), "with the key at once");
+}
+
+#[test]
+#[cfg(feature = "surface")]
+fn a_press_is_told_until_it_is_taken() {
+    use ecam_talk::tile::Place;
+
+    let mut client = greeted();
+    let Some(spot) = Place::new(3) else { return };
+    let standby = State { function: Function::Standby, ..state() };
+    let _has_changed = client.receive(at(200), &message(0x40, 1, &standby.bytes()));
+    let look = |taken: u8| [0xF6, 1, taken, 1, 0xFF, 0xFF, 0, 0, 0];
+    let _tile = ask(&mut client, 210, &[0xF6, 2, 3, 1, 1, 0, 1, 0x41, 2, 0x6F, 0x6E, 0]);
+    let _look = ask(&mut client, 220, &look(0));
+    assert!(client.has_tiles(at(230)) && !client.has_tiles(at(10_300)), "as long as Home Assistant is there");
+    client.push(at(300), spot);
+    for now in [400, 600] {
+        assert_eq!(ask(&mut client, now, &look(0)).content().get(9..), Some(&[2, 3][..]), "the press");
+    }
+    assert_eq!(ask(&mut client, 700, &look(2)).content().get(9..), Some(&[0, 0][..]), "it was taken");
+    client.push(at(1_000), spot);
+    assert_eq!(client.take_failure(at(5_900)), None, "it waits");
+    assert_eq!(client.take_failure(at(6_000)), Some(Failure::Press), "nobody took it");
+    assert_eq!(ask(&mut client, 6_100, &look(2)).content().get(9..), Some(&[0, 0][..]), "it is forgotten");
 }

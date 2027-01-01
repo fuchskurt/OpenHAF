@@ -1,0 +1,926 @@
+//! Films of the running programs: streams, and levels that follow the amounts
+//! that the power board measures.
+
+use crate::{
+    scene::{Scene, Shape},
+    screen::Look,
+    vessel,
+};
+use ecam_messages::{
+    drink::{Drink, Extra, Page},
+    state::{Function, State, Step},
+};
+use ecam_model::time::Millis;
+use ecam_pictures::{
+    layer::{Body, Ellipse, Layer, Paint, Rings, Side, Steam, Stored, Surface, Veil, Window},
+    part::{Family, Part, Size},
+};
+
+/// Get a part of a film.
+macro_rules! part {
+    ($name:literal) => {
+        const { Part::named(Family::Film, $name) }
+    };
+}
+
+/// Time in ms until the front of a stream lands.
+const LANDING: u32 = 360;
+
+/// Time in ms in which the tail of a stream lands.
+const TAIL: u32 = 420;
+
+/// Longest time in ms for which an amount goes on without news.
+const AHEAD: u32 = 1_500;
+
+/// Parts of an amount.
+const FINE: u32 = 1_000;
+
+/// Full share of a level.
+const FULL: u32 = 1_024;
+
+/// Time in ms in which the steam comes.
+const WARMING: u32 = 3_000;
+
+/// Bytes of a vessel in the table.
+const ENTRY: usize = 430;
+
+/// Bytes of it before the edges of its levels.
+const HEAD: usize = 40;
+
+/// Steps of its levels.
+const STEPS: u32 = 64;
+
+/// Place of its rim, of the places where streams land, and of the shares of its
+/// surfaces.
+const PLACES: [usize; 3] = [0, 8, 22];
+
+/// Small cup.
+const SMALL: Vessel = Vessel {
+    above:    16,
+    below:    0,
+    empty:    part!("esp_empty"),
+    feather:  6,
+    has_rim:  true,
+    number:   0,
+    split:    FULL,
+    surfaces: &[
+        part!("esp_s0"),
+        part!("esp_s1"),
+        part!("esp_s2"),
+        part!("esp_s3"),
+        part!("esp_s4"),
+        part!("esp_s5"),
+        part!("esp_s6"),
+        part!("esp_s7"),
+    ],
+};
+
+/// Cup that gets its milk first.
+const CUP: Vessel = Vessel {
+    above:    16,
+    below:    0,
+    empty:    part!("cap_empty"),
+    feather:  6,
+    has_rim:  true,
+    number:   1,
+    split:    726,
+    surfaces: &[
+        part!("cam_s0"),
+        part!("cam_s1"),
+        part!("cam_s2"),
+        part!("cam_s3"),
+        part!("cam_s4"),
+        part!("cam_s5"),
+        part!("cam_s6"),
+        part!("cam_s7"),
+    ],
+};
+
+/// Tall glass.
+const TALL: Vessel = Vessel {
+    above:    34,
+    below:    3,
+    empty:    part!("tall_empty"),
+    feather:  3,
+    has_rim:  false,
+    number:   2,
+    split:    782,
+    surfaces: &[
+        part!("tall_s0"),
+        part!("tall_s1"),
+        part!("tall_s2"),
+        part!("tall_s3"),
+        part!("tall_s4"),
+        part!("tall_s5"),
+    ],
+};
+
+/// Large cup for black coffee.
+const LARGE: Vessel = Vessel {
+    above:    16,
+    below:    0,
+    empty:    part!("cof_empty"),
+    feather:  6,
+    has_rim:  true,
+    number:   3,
+    split:    FULL,
+    surfaces: &[
+        part!("cof_s0"),
+        part!("cof_s1"),
+        part!("cof_s2"),
+        part!("cof_s3"),
+        part!("cof_s4"),
+        part!("cof_s5"),
+        part!("cof_s6"),
+        part!("cof_s7"),
+    ],
+};
+
+/// Travel mug with black coffee.
+const MUG: Vessel = Vessel {
+    above:    16,
+    below:    0,
+    empty:    part!("togo_empty"),
+    feather:  6,
+    has_rim:  true,
+    number:   4,
+    split:    FULL,
+    surfaces: &[
+        part!("togo_c0"),
+        part!("togo_c1"),
+        part!("togo_c2"),
+        part!("togo_c3"),
+        part!("togo_c4"),
+        part!("togo_c5"),
+        part!("togo_c6"),
+        part!("togo_c7"),
+    ],
+};
+
+/// Glass of water.
+const WATER: Vessel = Vessel {
+    above:    24,
+    below:    30,
+    empty:    part!("water_empty"),
+    feather:  14,
+    has_rim:  false,
+    number:   5,
+    split:    FULL,
+    surfaces: &[
+        part!("water_s0"),
+        part!("water_s1"),
+        part!("water_s2"),
+        part!("water_s3"),
+        part!("water_s4"),
+        part!("water_s5"),
+        part!("water_s6"),
+        part!("water_s7"),
+        part!("water_s8"),
+    ],
+};
+
+/// Cup that gets its coffee first.
+const WIDE: Vessel = Vessel {
+    above:    16,
+    below:    0,
+    empty:    part!("fw_empty"),
+    feather:  6,
+    has_rim:  true,
+    number:   6,
+    split:    379,
+    surfaces: &[
+        part!("fw_s0"),
+        part!("fw_s1"),
+        part!("fw_s2"),
+        part!("fw_s3"),
+        part!("fw_s4"),
+        part!("fw_s5"),
+        part!("fw_s6"),
+        part!("fw_s7"),
+    ],
+};
+
+/// Glass with ice.
+const ICE: Vessel = Vessel {
+    above:    10,
+    below:    2,
+    empty:    part!("cold_empty"),
+    feather:  2,
+    has_rim:  false,
+    number:   7,
+    split:    FULL,
+    surfaces: &[
+        part!("cold_s0"),
+        part!("cold_s1"),
+        part!("cold_s2"),
+        part!("cold_s3"),
+        part!("cold_s4"),
+        part!("cold_s5"),
+        part!("cold_s6"),
+        part!("cold_s7"),
+        part!("cold_s8"),
+    ],
+};
+
+/// Bowl for a rinse.
+const BOWL: Vessel = Vessel {
+    above:    14,
+    below:    22,
+    empty:    part!("bowl_empty"),
+    feather:  14,
+    has_rim:  false,
+    number:   8,
+    split:    FULL,
+    surfaces: &[
+        part!("bowl_s0"),
+        part!("bowl_s1"),
+        part!("bowl_s2"),
+        part!("bowl_s3"),
+        part!("bowl_s4"),
+        part!("bowl_s5"),
+    ],
+};
+
+/// Travel mug with milk.
+const MILK_MUG: Vessel = Vessel {
+    split: 256,
+    surfaces: &[
+        part!("togo_m0"),
+        part!("togo_m1"),
+        part!("togo_m2"),
+        part!("togo_m3"),
+        part!("togo_m4"),
+        part!("togo_m5"),
+        part!("togo_m6"),
+        part!("togo_m7"),
+    ],
+    ..MUG
+};
+
+/// Coffee into a small cup.
+const CREMA: Stream = Stream {
+    alphas:  [190, 127, 87],
+    bubbles: part!("schaum_crema"),
+    dark:    [74, 36, 15],
+    dent:    [part!("delle_crema"), part!("saum_crema")],
+    drop:    part!("tropfen_coffee"),
+    lines:   &[(part!("strahl_coffee1"), 0), (part!("strahl_coffee11"), 1)],
+    light:   [240, 200, 145],
+    rings:   part!("1-espresso/ringe"),
+};
+
+/// Coffee as the first one into a wide cup.
+const COFFEE: Stream = Stream { rings: part!("4-flat-white/ringe_kaffee"), ..CREMA };
+
+/// Coffee into a cup with milk.
+const COFFEE_LATER: Stream = Stream {
+    alphas: [190, 127, 70],
+    bubbles: part!("4b-cappuccino/schaum_kaffee"),
+    dark: [120, 66, 30],
+    dent: [part!("4b-cappuccino/delle_kaffee"), part!("4b-cappuccino/saum_kaffee")],
+    light: [250, 226, 190],
+    rings: part!("4b-cappuccino/ringe_kaffee"),
+    ..CREMA
+};
+
+/// Coffee into the tall glass.
+const COFFEE_TALL: Stream = Stream {
+    bubbles: part!("2-latte-macchiato/schaum_kaffee"),
+    dent: [part!("2-latte-macchiato/delle_kaffee"), part!("2-latte-macchiato/saum_kaffee")],
+    rings: part!("2-latte-macchiato/ringe"),
+    ..COFFEE_LATER
+};
+
+/// Milk into a cup.
+const MILK: Stream = Stream {
+    alphas:  [140, 66, 97],
+    bubbles: part!("2-latte-macchiato/schaum_milch"),
+    dark:    [168, 134, 100],
+    dent:    [part!("2-latte-macchiato/delle_milch"), part!("2-latte-macchiato/saum_milch")],
+    drop:    part!("tropfen_milk"),
+    lines:   &[(part!("strahl_milk3"), 2)],
+    light:   [255, 248, 232],
+    rings:   part!("4b-cappuccino/ringe_milch"),
+};
+
+/// Milk into coffee.
+const MILK_LATER: Stream = Stream {
+    bubbles: part!("4-flat-white/schaum_milch"),
+    dark: [150, 112, 78],
+    dent: [part!("4-flat-white/delle_milch"), part!("4-flat-white/saum_milch")],
+    rings: part!("4-flat-white/ringe_milch"),
+    ..MILK
+};
+
+/// Milk into the tall glass.
+const MILK_TALL: Stream = Stream { rings: part!("2-latte-macchiato/ringe"), ..MILK };
+
+/// Coffee that is brewed cold.
+const COLD: Stream = Stream {
+    alphas:  [200, 90, 130],
+    bubbles: part!("schaum_brew"),
+    dark:    [60, 18, 8],
+    dent:    [part!("delle_brew"), part!("saum_brew")],
+    drop:    part!("tropfen_brew"),
+    lines:   &[(part!("strahl_brew21"), 0)],
+    light:   [250, 170, 120],
+    rings:   part!("5-cold-brew/ringe"),
+};
+
+/// Hot water.
+const HOT: Stream = Stream {
+    alphas:  [240, 0, 140],
+    bubbles: part!("schaum"),
+    dark:    [0; 3],
+    dent:    [None, None],
+    drop:    part!("tropfen_water"),
+    lines:   &[(part!("strahl_water5"), 2)],
+    light:   [240, 248, 255],
+    rings:   part!("3-heisswasser/ringe"),
+};
+
+/// Hot water into coffee.
+const TEA: Stream = Stream { rings: part!("4-flat-white/ringe_kaffee"), ..HOT };
+
+/// Water of a rinse.
+const RINSE: Stream = Stream {
+    lines: &[(part!("strahl_rinse6"), 0), (part!("strahl_rinse16"), 1)],
+    rings: part!("8-spuelen/ringe"),
+    ..HOT
+};
+
+/// One of the liquids of a drink.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Flow {
+    /// Time of the last amount.
+    at:    Millis,
+    /// Last amount in 1/1000 of its unit.
+    heard: u32,
+    /// Speed in 1/1000 of the unit for each ms.
+    rate:  u32,
+    /// Amount that has landed, also in 1/1000.
+    shown: u32,
+    /// Begin of the stream.
+    since: Option<Millis>,
+    /// End of the stream.
+    until: Option<Millis>,
+}
+
+impl Flow {
+    /// Nothing has flowed.
+    const NONE: Self = Self { at: Millis::START, heard: 0, rate: 0, shown: 0, since: None, until: None };
+
+    /// Get how strongly it hits the surface, 255 for a stream.
+    fn impact(&self, now: Millis) -> u8 {
+        let Some(since) = self.since else { return 0 };
+        let rise = now.since(since).saturating_sub(LANDING).saturating_mul(255).wrapping_div(400);
+        let fall = self
+            .until
+            .map_or(255, |until| 650_u32.saturating_sub(now.since(until)).saturating_mul(255).wrapping_div(500));
+        rise.min(fall).min(255).saturating_cast()
+    }
+
+    /// Take the `amount` that has left the outlet.
+    fn update(&mut self, now: Millis, amount: u16, is_on: bool) {
+        let whole = u32::from(amount).saturating_mul(FINE);
+        if whole < self.heard {
+            *self = Self::NONE;
+        }
+        if is_on && (self.since.is_none() || self.until.is_some()) {
+            self.since = Some(now);
+            self.until = None;
+            self.rate = 0;
+            self.at = now;
+        } else if !is_on && self.since.is_some() {
+            self.until = self.until.or(Some(now));
+        } else {
+            // Nothing has changed.
+        }
+        if whole != self.heard {
+            let rate = whole.saturating_sub(self.heard).checked_div(now.since(self.at)).unwrap_or_default();
+            self.rate = if self.rate == 0 { rate } else { self.rate.saturating_add(rate).wrapping_shr(1) };
+            self.heard = whole;
+            self.at = now;
+        }
+        let ahead = if is_on { self.rate.saturating_mul(now.since(self.at).min(AHEAD)) } else { 0 };
+        let late = self
+            .until
+            .map_or(LANDING, |until| LANDING.saturating_mul(TAIL.saturating_sub(now.since(until))).wrapping_div(TAIL));
+        let landed = self.heard.saturating_add(ahead).saturating_sub(self.rate.saturating_mul(late));
+        self.shown = self.shown.max(landed);
+    }
+}
+
+/// What has flowed of the running program.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Film {
+    /// Coffee in ml.
+    coffee: Flow,
+    /// Milk in 0.1 s.
+    milk:   Flow,
+    /// Water in ml, or the progress of a program for the care.
+    water:  Flow,
+}
+
+impl Film {
+    /// Nothing has flowed.
+    pub const NONE: Self = Self { coffee: Flow::NONE, milk: Flow::NONE, water: Flow::NONE };
+
+    /// Get coffee in ml, milk in 0.1 s and water in ml.
+    pub fn flowed(&self) -> (u32, u32, u32) {
+        // nonzero: a constant.
+        let whole = |flow: &Flow| flow.shown.wrapping_div(FINE);
+        (whole(&self.coffee), whole(&self.milk), whole(&self.water))
+    }
+
+    /// Follow the machine.
+    pub fn update(&mut self, now: Millis, state: &State) {
+        let measures = &state.measures;
+        if state.function == Function::Drink {
+            self.coffee.update(now, measures.coffee, state.step == Step::Brew);
+            self.milk.update(now, measures.milk, state.step == Step::Milk);
+            self.water.update(now, measures.water, state.step == Step::Water);
+        } else {
+            *self = Self { water: self.water, ..Self::NONE };
+            self.water.update(now, state.progress.into(), state.step == Step::Rinse);
+        }
+    }
+}
+
+/// Vessel with its surfaces.
+struct Vessel {
+    /// Points above the back of a surface that belong to its picture.
+    above:    u8,
+    /// Points below its front.
+    below:    u8,
+    /// Vessel without a content.
+    empty:    Option<Part>,
+    /// Height in points in which a surface ends below.
+    feather:  u8,
+    /// Whether it is a cup, whose rim hides what is below it.
+    has_rim:  bool,
+    /// Place in the table of the vessels.
+    number:   usize,
+    /// Share at which the second liquid begins.
+    split:    u32,
+    /// Surfaces.
+    surfaces: &'static [Option<Part>],
+}
+
+/// Vessel with its entry of the table.
+#[derive(Clone, Copy)]
+struct Shaped {
+    /// Entry.
+    table:  &'static [u8; ENTRY],
+    /// Vessel.
+    vessel: &'static Vessel,
+}
+
+impl Shaped {
+    /// Get the edge of a level with a `share` of 1024.
+    fn edge(&self, share: u32) -> Ellipse {
+        let at = share.min(FULL).saturating_mul(STEPS);
+        // nonzero: constants.
+        let (step, rest) = (at.wrapping_div(FULL), at.wrapping_rem(FULL).saturating_cast::<i32>());
+        let first = step.saturating_mul(6).saturating_cast::<usize>().saturating_add(HEAD);
+        let [down, width, height] = [0, 2, 4].map(|offset| {
+            let place = first.saturating_add(offset);
+            let (one, next) = (self.number(place), self.number(place.saturating_add(6)));
+            let way =
+                if step == STEPS { 0_i32 } else { i32::from(next).saturating_sub(one.into()).saturating_mul(rest) };
+            i32::from(one).saturating_add(way.wrapping_shr(FULL.trailing_zeros()))
+        });
+        let [rim, ..] = PLACES;
+        Ellipse {
+            axes:   [width.saturating_cast(), height.saturating_cast()],
+            middle: [self.number(rim), down.saturating_cast()],
+        }
+    }
+
+    /// Find the table.
+    fn new(vessel: &'static Vessel, scene: &Scene) -> Option<Self> {
+        let part = const { Part::named(Family::Table, "vessels") }?;
+        let first = vessel.number.checked_mul(ENTRY)?;
+        Some(Self { table: scene.album()?.find(part)?.bytes.get(first..)?.first_chunk()?, vessel })
+    }
+
+    /// Get the number at a place of the entry.
+    fn number(&self, place: usize) -> i16 {
+        let bytes = self.table.get(place..).and_then(<[u8]>::first_chunk);
+        bytes.map_or(0, |&own| i16::from_le_bytes(own))
+    }
+
+    /// Get the rim of a cup.
+    fn rim(&self) -> Option<Ellipse> {
+        let [first, ..] = PLACES;
+        let [x, y, width, height] = [0, 2, 4, 6].map(|offset| self.number(first.saturating_add(offset)));
+        self.vessel.has_rim.then_some(Ellipse { axes: [width.unsigned_abs(), height.unsigned_abs()], middle: [x, y] })
+    }
+
+    /// Get the place where a stream lands from the middle of the surface, in
+    /// points.
+    fn spot(&self, number: usize) -> [i32; 2] {
+        let [_, first, _] = PLACES;
+        let place = number.saturating_mul(4).saturating_add(first);
+        [place, place.saturating_add(2)].map(|own| i32::from(self.number(own)).saturating_add(8).wrapping_shr(4))
+    }
+
+    /// Draw the surface at a `share` of 1024.
+    fn surface(&self, share: u32, alpha: u8, veil: Option<Veil>, scene: &mut Scene) {
+        let [.., first] = PLACES;
+        let places = (first..HEAD).step_by(2).map(|place| u32::from(self.number(place).unsigned_abs()));
+        let stored = || {
+            let parts = self.vessel.surfaces.iter().copied().flatten();
+            places.clone().zip(parts).map(|(own, part)| (own, Stored { edge: self.edge(own), part }))
+        };
+        let Some(above) = stored().find(|&(own, _)| own >= share).or_else(|| stored().last()) else { return };
+        let below = stored().take_while(|&(own, _)| own < share).last().unwrap_or(above);
+        let whole = above.0.saturating_sub(below.0);
+        let part = share.saturating_sub(below.0).saturating_mul(255).checked_div(whole).unwrap_or(255);
+        scene.add(Shape::Surface(Surface {
+            above: self.vessel.above,
+            alpha,
+            below: self.vessel.below,
+            edge: self.edge(share),
+            feather: self.vessel.feather,
+            pictures: [below.1, above.1],
+            rim: self.rim(),
+            share: part.min(255).saturating_cast(),
+            veil,
+        }));
+    }
+}
+
+/// Stream with what it does to the surface.
+struct Stream {
+    /// Alpha of the bubbles, the dent and the rings.
+    alphas:  [u8; 3],
+    /// Bubbles around the place of impact.
+    bubbles: Option<Part>,
+    /// Colour of the dent.
+    dark:    [u8; 3],
+    /// Dent and its light edge.
+    dent:    [Option<Part>; 2],
+    /// Drops at the end.
+    drop:    Option<Part>,
+    /// Colour of bubbles and edge.
+    light:   [u8; 3],
+    /// Streams, each with the number of its place in the table.
+    lines:   &'static [(Option<Part>, usize)],
+    /// Rings.
+    rings:   Option<Part>,
+}
+
+/// Content of a glass that is seen through its wall.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Inside {
+    /// Hidden by a cup.
+    Hidden,
+    /// Coffee with ice.
+    Ice,
+    /// Milk with its foam, and how much coffee is in it of 1000.
+    Layers(u32),
+    /// Water in a bowl.
+    Rinse,
+    /// Water.
+    Water,
+}
+
+/// How a drink is shown.
+struct Show {
+    /// Stream that comes first.
+    first:  &'static Stream,
+    /// Content.
+    inside: Inside,
+    /// Stream that follows.
+    second: Option<&'static Stream>,
+    /// Vessel.
+    vessel: &'static Vessel,
+}
+
+/// Get how a `drink` is shown. `None` for one that has no film.
+fn show(drink: Drink) -> Option<Show> {
+    let plain = |vessel, first| Show { first, inside: Inside::Hidden, second: None, vessel };
+    let both = |vessel, first, second| Show { second: Some(second), ..plain(vessel, first) };
+    Some(match drink.number() {
+        1 | 2 => plain(&SMALL, &CREMA),
+        3..=5 => plain(&LARGE, &CREMA),
+        6 => both(&LARGE, &CREMA, &TEA),
+        8 | 13 => both(&CUP, &MILK, &COFFEE_LATER),
+        9 => Show { inside: Inside::Layers(0), ..both(&TALL, &MILK_TALL, &COFFEE_TALL) },
+        11 | 14 => both(&WIDE, &COFFEE, &MILK_LATER),
+        17 | 18 => Show { inside: Inside::Water, ..plain(&WATER, &HOT) },
+        28 | 29 => Show { inside: Inside::Ice, ..plain(&ICE, &COLD) },
+        33 => both(&MUG, &CREMA, &TEA),
+        34 | 36 | 37 => both(&MILK_MUG, &MILK, &COFFEE_LATER),
+        35 | 38 => both(&MILK_MUG, &COFFEE, &MILK_LATER),
+        39 => plain(&MILK_MUG, &MILK),
+        _ => return None,
+    })
+}
+
+/// Draw the film of the running program. Returns whether there is one.
+pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool {
+    let film = &look.film;
+    match (state.function, state.step) {
+        (Function::Drink, Step::Grind) => mill(now, scene),
+        (Function::Drink, _) => state.drink.is_some_and(|drink| {
+            let shares = shares(film, look.recipe(state));
+            if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {
+                return true;
+            }
+            light_up(drink, shares, scene)
+        }),
+        (_, Step::Rinse) => {
+            let share = u32::from(state.progress.min(100)).saturating_mul(FULL).wrapping_div(100);
+            let Some(bowl) = Shaped::new(&BOWL, scene).filter(|own| scene.has_part(own.vessel.empty)) else {
+                return false;
+            };
+            scene.still(BOWL.empty, 0, Paint::Own(u8::MAX), u8::MAX);
+            fill(&bowl, share, Inside::Rinse, scene);
+            pour(&bowl, &RINSE, &film.water, share, now, scene);
+            steam(&bowl, share, now, 70, scene);
+            true
+        },
+        (Function::Descaling, Step::Descale | Step::Wait) => scale(state.progress, now, scene),
+        (Function::SwitchOn, _) | (_, Step::Heat) => heat(state, now, scene),
+        _ => false,
+    }
+}
+
+/// Draw the vessel of a drink with what has flowed. Returns whether it has a
+/// film.
+fn make(drink: Drink, film: &Film, shares: [u32; 3], warm: [u32; 2], now: Millis, scene: &mut Scene) -> bool {
+    let [coffee, milk, water] = shares;
+    let Some(Show { first, inside, second, vessel }) = show(drink) else { return false };
+    let Some(own) = Shaped::new(vessel, scene).filter(|_| scene.has_part(vessel.empty)) else { return false };
+    let (flow, share) = match drink.extra() {
+        Extra::Milk => (&film.milk, milk),
+        Extra::None | Extra::Water => (&film.water, water),
+    };
+    let is_coffee_first = drink.has_coffee() && (drink.extra() != Extra::Milk || drink.is_coffee_first());
+    let [one, next] =
+        if is_coffee_first { [(&film.coffee, coffee), (flow, share)] } else { [(flow, share), (&film.coffee, coffee)] };
+    let level = match second {
+        Some(_) if drink.extra() == Extra::Water => water.saturating_mul(3).saturating_add(coffee).wrapping_shr(2),
+        Some(_) => {
+            let split = if is_coffee_first { vessel.split } else { vessel.split.max(FULL.wrapping_shr(1)) };
+            let rest = FULL.saturating_sub(split).saturating_mul(next.1);
+            one.1.saturating_mul(split).saturating_add(rest).wrapping_div(FULL)
+        },
+        None => one.1,
+    };
+    scene.still(vessel.empty, 0, Paint::Own(u8::MAX), u8::MAX);
+    fill(&own, level, if let Inside::Layers(_) = inside { Inside::Layers(coffee) } else { inside }, scene);
+    pour(&own, first, one.0, level, now, scene);
+    if let Some(stream) = second {
+        pour(&own, stream, next.0, level, now, scene);
+    }
+    if drink.page() != Page::Cold {
+        let [time, most] = warm;
+        steam(&own, level, now, time.saturating_mul(most).wrapping_div(WARMING).saturating_cast(), scene);
+    }
+    true
+}
+
+/// Get the shares of coffee, milk and water of 1000. Amounts that end a little
+/// below the recipe fill the vessel.
+fn shares(film: &Film, whole: [u32; 3]) -> [u32; 3] {
+    let mut parts = [&film.coffee, &film.milk, &film.water].into_iter().zip(whole).map(|(flow, most)| {
+        let share = flow.shown.checked_div(most).unwrap_or_default().min(FULL);
+        if flow.until.is_some() && share >= 970 { FULL } else { share }
+    });
+    [(); 3].map(|()| parts.next().unwrap_or_default())
+}
+
+/// Draw the content of a vessel with a `level` of 1000.
+fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
+    if level == 0 {
+        return;
+    }
+    let edge = vessel.edge(level);
+    let alpha = level.saturating_mul(20).min(255).saturating_cast();
+    let plain = Body { alpha, edge, feather: 1, part: Part::PROGRAM, veil: None };
+    let mut veil = None;
+    let mut body = |part: Option<Part>, own: Body| {
+        if let Some(known) = part {
+            scene.add(Shape::Body(Body { part: known, ..own }));
+        }
+    };
+    match inside {
+        Inside::Hidden => {},
+        Inside::Ice => {
+            let limit = level.saturating_mul(142).wrapping_div(FULL).saturating_add(46).saturating_cast();
+            veil = part!("eis_hoehe").map(|part| Veil { limit, part, side: Side::Below });
+            body(part!("cold_full"), Body { veil, ..plain });
+        },
+        Inside::Layers(coffee) => {
+            body(part!("tall_foam"), plain);
+            let below = vessel.edge(level.saturating_mul(3).wrapping_shr(2));
+            let stages = [part!("tall_milk"), part!("tall_mix1"), part!("tall_mix2"), part!("tall_mix3")];
+            let place = coffee.saturating_mul(3);
+            // nonzero: constants.
+            let (stage, rest) = (
+                place.wrapping_div(FULL).min(2),
+                place.saturating_sub(place.wrapping_div(FULL).min(2).saturating_mul(FULL)),
+            );
+            let at = |number: u32| stages.get(number.saturating_cast::<usize>()).copied().flatten();
+            body(at(stage), Body { edge: below, feather: 4, ..plain });
+            let mixed = rest.saturating_mul(255).wrapping_div(FULL).min(255).saturating_cast::<u8>().min(alpha);
+            if mixed > 0 {
+                body(at(stage.saturating_add(1)), Body { alpha: mixed, edge: below, feather: 4, ..plain });
+            }
+        },
+        Inside::Rinse | Inside::Water => {
+            let [x, y] = edge.middle;
+            let lower = Ellipse { middle: [x, y.saturating_add(128)], ..edge };
+            let part = if inside == Inside::Water { part!("water_full") } else { part!("bowl_full") };
+            body(part, Body { edge: lower, feather: 16, ..plain });
+        },
+    }
+    vessel.surface(level, alpha, veil, scene);
+}
+
+/// Draw a stream, and what it does where it lands.
+fn pour(vessel: &Shaped, stream: &Stream, flow: &Flow, level: u32, now: Millis, scene: &mut Scene) {
+    let edge = vessel.edge(level);
+    let [middle, height] = edge.middle.map(|length| i32::from(length).wrapping_shr(4));
+    let impact = flow.impact(now);
+    let faded = |alpha: u8| u16::from(alpha).saturating_mul(impact.into()).wrapping_div(255).saturating_cast::<u8>();
+    let tick =
+        |rate: u64| now.get().saturating_mul(rate).wrapping_div(1_000).wrapping_rem(5_040).saturating_cast::<u16>();
+    let [bubbles, dent, ring] = stream.alphas.map(faded);
+    if level > 0 && ring > 0 {
+        let count = stream.rings.and_then(|part| scene.album()?.find(part)).map_or(1, |own| own.entry.count);
+        if let Some(part) = stream.rings {
+            let frame = tick(36).checked_rem(count).unwrap_or_default();
+            scene.add(Shape::Rings(Rings { alpha: ring, edge, frame, part, rim: vessel.rim(), veil: None }));
+        }
+    }
+    for (number, &(part, spot)) in (0_u16..).zip(stream.lines) {
+        let [across, down] = vessel.spot(spot);
+        let place = [middle.saturating_add(across), height.saturating_add(down)];
+        // The front wall of a cup hides what is below its rim.
+        let wall = vessel.rim().and_then(|rim| rim.front(place[0])).unwrap_or(i32::MAX);
+        if level > 0 && impact > 0 && place[1] < wall {
+            let [hollow, rim] = stream.dent;
+            scene.sprite(hollow, 0, Paint::Ink(stream.dark), dent, place);
+            scene.sprite(rim, 0, Paint::Ink(stream.light), dent, place);
+            let frame = tick(60).saturating_add(number.saturating_mul(9));
+            scene.sprite(stream.bubbles, frame, Paint::Ink(stream.light), bubbles, place);
+        }
+        line(part, [place[0], place[1], wall], flow, tick(60).saturating_add(number.saturating_mul(7)), now, scene);
+        drops(stream.drop, [place[0], place[1].min(wall)], flow, number.into(), now, scene);
+    }
+}
+
+/// Draw the last drops of a stream.
+fn drops(part: Option<Part>, [x, y]: [i32; 2], flow: &Flow, number: u32, now: Millis, scene: &mut Scene) {
+    let Some(until) = flow.until else { return };
+    for begin in
+        [550_u32.saturating_add(number.saturating_mul(160)), 1_000_u32.saturating_add(number.saturating_mul(270))]
+    {
+        let Some(time) = now.since(until).checked_sub(begin) else { continue };
+        let way = fallen(time, 950);
+        if way < y {
+            scene.sprite(part, 1, Paint::Own(u8::MAX), u8::MAX, [x, way]);
+        }
+    }
+}
+
+/// Get the way in points of something that has fallen for a `time` in ms.
+fn fallen(time: u32, pull: u32) -> i32 {
+    let own = time.min(1_000);
+    own.saturating_mul(own).wrapping_div(1_000).saturating_mul(pull).wrapping_div(1_000).saturating_cast()
+}
+
+/// Draw a stream from the upper edge of the display to its place of impact. It
+/// begins with a front that falls, and ends with a tail. Nothing is drawn below
+/// the `wall` of a cup.
+fn line(part: Option<Part>, [x, y, wall]: [i32; 3], flow: &Flow, frame: u16, now: Millis, scene: &mut Scene) {
+    let (Some(own), Some(since)) = (part, flow.since) else { return };
+    let Some(picture) = scene.album().and_then(|album| album.find(own)) else { return };
+    let (width, height) = (picture.entry.width, i32::from(picture.entry.height));
+    let front = fallen(now.since(since), 1_600).min(y.saturating_add(1)).min(wall);
+    let tail = flow.until.map_or(0_i32, |until| fallen(now.since(until), 750));
+    let top = y.saturating_add(2).saturating_sub(height);
+    let first = tail.max(top).max(0_i32);
+    if first >= front {
+        return;
+    }
+    let size = [width, front.saturating_sub(first).saturating_cast()];
+    let window = Window { from: [0, first.saturating_sub(top).saturating_cast()], size };
+    scene.picture(Layer {
+        alpha:  u8::MAX,
+        frame:  frame.checked_rem(picture.entry.count).unwrap_or_default(),
+        paint:  Paint::Own(u8::MAX),
+        part:   own,
+        place:  [x.saturating_sub(i32::from(width).wrapping_shr(1)), first].map(i32::saturating_cast),
+        window: Some(window),
+    });
+}
+
+/// Draw steam above a level.
+fn steam(vessel: &Shaped, level: u32, now: Millis, alpha: u8, scene: &mut Scene) {
+    let own = if vessel.rim().is_some() { part!("dampf_cup") } else { part!("dampf_water") };
+    let Some(part) = own.filter(|_| alpha > 0) else { return };
+    let Some(picture) = scene.album().and_then(|album| album.find(part)) else { return };
+    let edge = vessel.rim().unwrap_or_else(|| vessel.edge(level));
+    let [x, y] = edge.middle.map(|length| length.wrapping_shr(4));
+    // 10 pictures for a second, 255 steps between two.
+    let time = now.get().checked_rem(u64::from(picture.entry.count).saturating_mul(100)).unwrap_or_default();
+    let first = time.wrapping_div(100).saturating_cast::<u16>();
+    let share = time.wrapping_rem(100).saturating_mul(255).wrapping_div(100).saturating_cast();
+    let next = first.saturating_add(1).checked_rem(picture.entry.count).unwrap_or_default();
+    let place = [
+        x.saturating_sub_unsigned(picture.entry.width).saturating_sub(4),
+        y.saturating_sub_unsigned(picture.entry.height.saturating_mul(2)),
+    ];
+    scene.add(Shape::Steam(Steam { alpha, frames: [first, next], part, place, share }));
+}
+
+/// Draw the grinder.
+fn mill(now: Millis, scene: &mut Scene) -> bool {
+    let part = part!("mahlwerk");
+    let Some(count) = part.and_then(|own| scene.album()?.find(own)).map(|own| own.entry.count) else { return false };
+    // 75 ms for each picture.
+    let time = now.get().checked_rem(u64::from(count).saturating_mul(75)).unwrap_or_default();
+    let first = time.wrapping_div(75).saturating_cast::<u16>();
+    let share = time.wrapping_rem(75).saturating_mul(255).wrapping_div(75).saturating_cast();
+    scene.still(part, first, Paint::Own(u8::MAX), u8::MAX);
+    scene.still(part, first.saturating_add(1).checked_rem(count).unwrap_or_default(), Paint::Own(u8::MAX), share);
+    true
+}
+
+/// Draw a cup that gets warm with the measured temperature.
+fn heat(state: &State, now: Millis, scene: &mut Scene) -> bool {
+    let (own, target) = (u32::from(state.measures.boiler), u32::from(state.measures.target));
+    let share =
+        own.saturating_sub(200).saturating_mul(255).checked_div(target.saturating_sub(200)).unwrap_or(0).min(255);
+    let dim = share.saturating_mul(77).wrapping_div(255).saturating_add(178).saturating_cast();
+    if !scene.still(SMALL.empty, 0, Paint::Own(dim), u8::MAX) {
+        return false;
+    }
+    if let Some(cup) = Shaped::new(&SMALL, scene) {
+        steam(&cup, 0, now, share.saturating_sub(140).min(80).saturating_cast(), scene);
+    }
+    true
+}
+
+/// Draw the limescale that vanishes with the progress of the program.
+fn scale(progress: u8, now: Millis, scene: &mut Scene) -> bool {
+    if !scene.still(part!("coil_cold"), 0, Paint::Own(u8::MAX), u8::MAX) {
+        return false;
+    }
+    let limit = u16::from(progress.min(100)).saturating_mul(255).wrapping_div(100).saturating_cast();
+    if let Some((part, order)) = part!("coil_lime").zip(part!("loesung")) {
+        let veil = Some(Veil { limit, part: order, side: Side::Above });
+        // All of it is below this edge.
+        let edge = Ellipse { axes: [7_680, 16], middle: [3_840, -64] };
+        scene.add(Shape::Body(Body { alpha: u8::MAX, edge, feather: 1, part, veil }));
+    }
+    for number in 0..24_u32 {
+        // Bubbles that rise, spread by the golden ratio.
+        let phase = number.saturating_mul(618).wrapping_rem(1_000);
+        let time = now.get().wrapping_div(5).saturating_add(phase.into()).wrapping_rem(1_000).saturating_cast::<u32>();
+        let across = number.saturating_mul(382).wrapping_rem(176).saturating_cast::<i32>().saturating_sub(88);
+        let size = [part!("perle0"), part!("perle1"), part!("perle2")];
+        let bubble = size.get(number.wrapping_rem(3).saturating_cast::<usize>()).copied().flatten();
+        let height = 282_i32.saturating_sub(time.saturating_mul(246).wrapping_div(1_000).saturating_cast());
+        let alpha = time.min(1_000_u32.saturating_sub(time)).saturating_mul(2).min(200).saturating_cast();
+        scene.sprite(bubble, 0, Paint::Ink([226, 238, 250]), alpha, [350_i32.saturating_add(across), height]);
+    }
+    true
+}
+
+/// Draw the picture of a drink without a film. It lights up from below with the
+/// share that has flowed.
+fn light_up(drink: Drink, [coffee, milk, water]: [u32; 3], scene: &mut Scene) -> bool {
+    let Some(part) = vessel::part(drink, Size::Large) else { return false };
+    let place = [258, 46];
+    let dark = Layer { alpha: 255, frame: 0, paint: Paint::Own(70), part, place, window: None };
+    if !scene.picture(dark) {
+        return false;
+    }
+    let count = u32::from(drink.has_coffee()).saturating_add(u32::from(drink.extra() != Extra::None)).max(1);
+    let extra = match drink.extra() {
+        Extra::Milk => milk,
+        Extra::None => 0,
+        Extra::Water => water,
+    };
+    let share =
+        (if drink.has_coffee() { coffee } else { 0 }).saturating_add(extra).checked_div(count).unwrap_or_default();
+    let lines = share.saturating_mul(238).wrapping_div(FULL).min(238).saturating_cast::<u16>();
+    if lines > 0 {
+        let first = 238_u16.saturating_sub(lines);
+        let window = Window { from: [0, first], size: [200, lines.saturating_add(22)] };
+        let [x, y] = place;
+        scene.picture(Layer {
+            paint: Paint::Own(255),
+            place: [x, y.saturating_add_unsigned(first)],
+            window: Some(window),
+            ..dark
+        });
+    }
+    true
+}

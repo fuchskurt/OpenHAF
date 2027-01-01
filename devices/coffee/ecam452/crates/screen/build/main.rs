@@ -17,7 +17,7 @@ mod symbols;
 use crate::{
     face::{Face, Mask, Points},
     shape::Shape,
-    symbols::{PICTURES, SIGNS},
+    symbols::SIGNS,
 };
 use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont as _, point};
 use core::error::Error;
@@ -28,9 +28,6 @@ const FONT: &str = "font/DejaVuSans.ttf";
 
 /// Characters of a text beside those of ASCII.
 const OTHERS: &str = "ÄÖÜäöüßé°–…·×−";
-
-/// Characters of a large amount.
-const AMOUNT: &str = "0123456789,−";
 
 /// Centres of the four corners with a radius of 10 points in their squares: top
 /// left, top right, bottom left and bottom right.
@@ -77,8 +74,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (name, face) in [
         ("small", draw(&font, 20.0, text(), &mut points)?),
         ("text", draw(&font, 27.0, text(), &mut points)?),
-        ("amount", draw(&font, 52.0, AMOUNT.chars(), &mut points)?),
-        ("pictures", square(48, PICTURES.map(symbols::picture).into_iter(), &mut points)?),
         ("signs", square(24, SIGNS.map(symbols::sign).into_iter(), &mut points)?),
         ("corners", square(10, CORNERS.map(|centre| vec![Shape::disc(centre, 10.0)]).into_iter(), &mut points)?),
     ] {

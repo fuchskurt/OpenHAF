@@ -9,16 +9,24 @@
 #[cfg(test)] extern crate alloc;
 
 pub mod action;
+#[cfg(feature = "surface")] mod advice;
 pub mod client;
 pub mod face;
+#[cfg(feature = "surface")] mod film;
+mod font;
+mod hand;
 pub mod keys;
 mod light;
 mod line;
 mod pages;
 #[cfg(feature = "surface")] pub mod paint;
+mod roll;
 pub mod scene;
 pub mod screen;
 mod store;
 mod symbol;
+pub mod tone;
+mod topic;
 pub mod touch;
+#[cfg(feature = "surface")] mod vessel;
 mod words;

@@ -2,7 +2,8 @@
 
 mod beans;
 mod care;
-mod drinks;
+pub mod drinks;
+#[cfg(feature = "surface")] mod home;
 mod information;
 mod letters;
 mod list;
@@ -11,37 +12,36 @@ mod menu;
 mod profiles;
 mod recipe;
 mod settings;
+pub mod update;
 
 use crate::{
-    action::{Action, Page},
+    action::{Action, Filter, Page},
     client::{Client, Panel, Peer},
-    scene::{Align, Area, Colour, Scene, Style},
+    font::Type,
+    roll::Reach,
+    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
     screen::Look,
-    symbol::{Picture, Sign},
-    words,
+    symbol::Sign,
+    words::{self, Words},
 };
-use ecam_messages::state::Function;
+use ecam_messages::{drink::Page as Deck, state::Function};
 use ecam_model::time::Millis;
+#[cfg(feature = "surface")]
+use ecam_pictures::layer::{Glow, Tint};
 
 /// Space between two areas.
 const GAP: u16 = 8;
-/// Height of the head of a page.
-const HEAD: u16 = 40;
 /// Part of the display below the head.
-const BODY: Area = Area::ALL.narrowed(GAP).lines(HEAD.strict_add(4), 312);
+#[cfg(feature = "surface")]
+const BODY: Area = Area::ALL.narrowed(18).lines(52, 312);
+/// Keys at the bottom.
+const KEYS: Area = Area::ALL.narrowed(18).lines(250, 310);
+/// Words beside a picture.
+const COLUMN: Area = Area::ALL.without(18).left(200);
+/// Width of a key beside a picture.
+const KEY: u16 = 162;
 /// Time in ms for which the display waits for the power board after a start.
 const STARTING: u32 = 15_000;
-
-/// Look of a button.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Button<'text> {
-    /// What it does.
-    action: Action,
-    /// Colour.
-    colour: Colour,
-    /// Text.
-    text:   &'text str,
-}
 
 /// Draw the page that fits to the machine and to what the user has chosen.
 pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
@@ -55,15 +55,20 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         return;
     }
     let Some(state) = client.state().filter(|_| client.is_linked(now)) else {
-        machine::silent(now < look.linked.after(STARTING), scene);
+        if !update::running(look, now, client, scene) {
+            machine::silent(now < look.linked.after(STARTING), scene);
+        }
         return;
     };
-    let page = look.page;
+    let is_waiting = matches!(state.function, Function::Ready | Function::Standby) && state.question.is_none();
+    if is_waiting && update::running(look, now, client, scene) {
+        return;
+    }
     match state.function {
-        _ if state.question.is_some() => machine::question(state, scene),
+        _ if state.question.is_some() => machine::question(look, now, state, scene),
         Function::Ready => user(look, now, client, scene),
-        Function::Standby if !matches!(page, Page::Drinks | Page::Recipe(_)) => user(look, now, client, scene),
-        Function::Standby => machine::standby(now, state, scene),
+        Function::Standby if look.page != Page::Drinks => user(look, now, client, scene),
+        Function::Standby => standby(now, client, scene),
         Function::Blocked
         | Function::Cleaning
         | Function::Descaling
@@ -78,82 +83,150 @@ pub fn draw(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         | Function::Rinse
         | Function::Start
         | Function::SwitchOff
-        | Function::SwitchOn => machine::running(state, scene),
+        | Function::SwitchOn => machine::running(look, now, state, scene),
     }
     if let Some((failure, _)) = look.failure {
-        notice(words::failure(failure), scene);
+        let text = words::failure(failure).tell(scene.language());
+        notice(text, scene);
     }
+}
+
+/// Get the background of a page.
+#[cfg(feature = "surface")]
+pub fn glow(look: &Look, client: &Client) -> Glow {
+    let state = client.state();
+    let function = state.map(|own| own.function);
+    let (middle, tint) = if function == Some(Function::Drink) {
+        let drink = state.and_then(|own| own.drink);
+        (345, drink.map_or(Tint::Hot, |own| tint(Filter::Deck(own.page()))))
+    } else if function == Some(Function::Standby) {
+        (240, if look.page == Page::Drinks { Tint::Standby } else { Tint::Care })
+    } else if function != Some(Function::Ready) {
+        (345, Tint::Care)
+    } else if let Page::Recipe(drink) = look.page {
+        (112, tint(Filter::Deck(drink.page())))
+    } else {
+        (240, if look.page == Page::Drinks { tint(look.filter) } else { Tint::Care })
+    };
+    Glow { middle, tint }
 }
 
 /// Draw the head of a page with its `title`, and a way back.
 fn head(title: &str, scene: &mut Scene) {
-    let area = Area::ALL.lines(0, HEAD);
+    let area = Area::ALL.lines(0, 52);
     let back = area.left(64);
     let colour = scene.touch(back, Action::Back, Colour::TEXT);
-    scene.sign(back, Sign::Back, colour);
-    scene.text(area.without(64).narrowed(GAP), Style::TEXT, title);
+    scene.sign(back.left(52), Sign::Back, colour);
+    scene.text(area.without(54).left(340), Style::new(Type::Title), title);
 }
+
+/// Draw the head of a page with words.
+fn title(words: Words, scene: &mut Scene) { head(words.tell(scene.language()), scene); }
 
 /// Draw a message in front of a page.
 fn notice(text: &str, scene: &mut Scene) {
     let area = Area::new([24, 112], [432, 96]);
-    scene.panel(area, Colour::GOLD);
-    scene.panel(area.narrowed(3).lines(3, 93), Colour::TILE);
-    scene.sign(area.left(64), Sign::Warning, Colour::GOLD);
-    scene.paragraph(area.without(64).left(352), Style::TEXT, text);
+    scene.panel(area, Colour::AMBER);
+    scene.panel(area.narrowed(2).lines(2, 94), Colour::TILE);
+    scene.sign(area.left(64), Sign::Warning, Colour::AMBER);
+    scene.paragraph(area.without(64).left(352).lines(6, 90), Style::new(Type::State), Flow::Middle, text);
 }
 
-/// Draw a button with a text.
-fn button(area: Area, own: Button<'_>, scene: &mut Scene) {
-    let colour = scene.touch(area, own.action, own.colour);
-    scene.panel(area, colour);
-    scene.paragraph(area.narrowed(GAP), Style::TEXT.at(Align::Middle), own.text);
+/// Draw a key with words.
+fn key(area: Area, metal: Metal, words: Words, action: Action, scene: &mut Scene) {
+    scene.key(area, metal, action);
+    // The red light has its own room.
+    let free =
+        if metal == Metal::Stop { area.without(46).left(area.width.saturating_sub(62)) } else { area.narrowed(12) };
+    let style = Style::new(Type::Key).at(Align::Middle).with(metal.ink());
+    let text = words.tell(scene.language());
+    scene.paragraph(free.lines(2, area.height.saturating_sub(2)), style, Flow::Middle, text);
 }
 
-/// Draw a tile with a symbol and a name.
-fn tile(area: Area, picture: Picture, colour: Colour, name: &str, action: Action, scene: &mut Scene) {
-    let back = scene.touch(area, action, Colour::TILE);
-    scene.panel(area, back);
-    scene.picture(area.lines(GAP, 64), picture, colour);
-    scene.paragraph(area.lines(66, area.height).narrowed(4), Style::SMALL.at(Align::Middle), name);
+/// Draw a small key with a symbol.
+fn round([x, y]: [u16; 2], sign: Sign, action: Action, scene: &mut Scene) {
+    let area = Area::new([x, y], [60, 60]);
+    scene.key(area, Metal::Round, action);
+    scene.sign(area, sign, Colour::TEXT);
 }
 
 /// Get the area of the tile `number` of six.
 const fn place(number: u16) -> Area {
     // nonzero: a constant.
-    BODY.lines(0, 248).row(number.wrapping_div(3), 2, GAP).column(number.wrapping_rem(3), 3, GAP)
+    let (row, column) = (number.wrapping_div(3), number.wrapping_rem(3));
+    Area::ALL.narrowed(8).lines(44, 296).row(row, 2, 0).column(column, 3, GAP)
 }
 
-/// Draw the line at the bottom that turns the page, and get its middle.
-fn turner(sheet: u16, count: u16, scene: &mut Scene) -> Area {
-    let area = Area::ALL.lines(296, 320);
-    let side = 72;
-    for (own, sign, action, is_there) in [
-        (area.left(side), Sign::Back, Action::Previous, sheet > 0),
-        (area.right(side), Sign::Next, Action::Next, sheet.saturating_add(1) < count),
-    ] {
-        if is_there {
-            let colour = scene.touch(own.taller(6), action, Colour::TEXT);
-            scene.sign(own, sign, colour);
-        }
+/// Get the room of the page, in which a finger moves it.
+pub fn reach(look: &Look, client: &Client) -> Reach {
+    let is_off = client.state().is_none_or(|state| state.function == Function::Standby);
+    if look.page == Page::Drinks && !is_off {
+        drinks::reach(look, client)
+    } else if look.page == Page::Alarms {
+        care::reach(client)
+    } else if look.page == Page::Information {
+        information::reach(client)
+    } else if look.page == Page::Settings {
+        settings::reach()
+    } else {
+        Reach::NONE
     }
-    area.narrowed(side)
+}
+
+/// Draw the standby.
+fn standby(now: Millis, client: &Client, scene: &mut Scene) {
+    #[cfg(feature = "surface")]
+    home::draw(now, client, scene);
+    #[cfg(not(feature = "surface"))]
+    machine::standby(now, client, scene);
+}
+
+/// Get the background for some drinks.
+#[cfg(feature = "surface")]
+const fn tint(filter: Filter) -> Tint {
+    match filter {
+        Filter::All => Tint::Care,
+        Filter::Deck(Deck::Cold) => Tint::Cold,
+        Filter::Deck(Deck::Hot) => Tint::Hot,
+        Filter::Deck(Deck::ToGo) => Tint::ToGo,
+        Filter::Favourites => Tint::Favourites,
+    }
+}
+
+/// Get the colour for some drinks.
+const fn colour(filter: Filter) -> Colour {
+    match filter {
+        Filter::All => Colour::TEXT,
+        Filter::Deck(Deck::Cold) => Colour::ICE,
+        Filter::Deck(Deck::Hot) => Colour::AMBER,
+        Filter::Deck(Deck::ToGo) => Colour::SILVER,
+        Filter::Favourites => Colour::GOLD,
+    }
 }
 
 /// Draw the page that the user has chosen.
 fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
     match look.page {
         Page::Alarms => care::alarms(look, client, scene),
-        Page::Ask(function) => care::ask(function, client, scene),
+        Page::Ask(function) => care::ask(look, now, function, client, scene),
         Page::Beans => beans::choice(client, scene),
-        Page::Blend(place) => beans::blend(place, client, scene),
-        Page::Care => care::programs(scene),
+        Page::Blend(place) => beans::blend(look, place, client, scene),
+        Page::Care => care::programs(client, scene),
         Page::Drinks => drinks::draw(look, now, client, scene),
         Page::Information => information::draw(look, client, scene),
         Page::Letters(_) => letters::draw(look, scene),
         Page::Menu => menu::draw(client, scene),
         Page::Profiles => profiles::draw(client, scene),
+        #[cfg(feature = "surface")]
+        Page::Quick => settings::quick(look, now, scene),
         Page::Recipe(drink) => recipe::draw(look, drink, client, scene),
         Page::Settings => settings::draw(look, client, scene),
+        #[cfg(feature = "surface")]
+        Page::Sounds => settings::sounds(scene),
+        #[cfg(feature = "surface")]
+        Page::Switch(spot) => home::ask(spot, client, scene),
+        #[cfg(feature = "surface")]
+        Page::Test(place) => beans::test(look, place, client, scene),
+        Page::Topic(topic) => settings::topic(topic, client, scene),
     }
 }

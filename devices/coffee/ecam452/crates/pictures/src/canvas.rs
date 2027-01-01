@@ -5,7 +5,23 @@
 use crate::{
     album::{Album, Picture},
     index::Format,
-    layer::{Body, Ellipse, Glow, Layer, Letter, Paint, Rings, Solid, Steam, Stored, Surface, Tint, Veil, Window},
+    layer::{
+        Body,
+        Ellipse,
+        Glow,
+        Layer,
+        Letter,
+        Paint,
+        Rings,
+        Side,
+        Solid,
+        Steam,
+        Stored,
+        Surface,
+        Tint,
+        Veil,
+        Window,
+    },
 };
 
 /// Width of the display in points.
@@ -37,7 +53,7 @@ const FADE: i32 = 40;
 /// Largest byte.
 const FULL: i32 = 255;
 /// Steps of a byte of a veil in which a point appears.
-const SOFT: u8 = 2;
+const SOFT: u8 = 3;
 
 /// Order in which the 8 x 8 points of a pattern get the next brighter colour.
 const BAYER: [[u8; 8]; 8] = [
@@ -159,14 +175,15 @@ impl<'memory> Strip<'memory> {
         });
     }
 
-    /// Draw the background, and forget all depths.
+    /// Draw the background of an `area`, and forget all depths.
     #[inline]
-    pub fn glow(&mut self, own: Glow) {
+    pub fn glow(&mut self, own: Glow, area: Window) {
         self.depth.fill(EMPTY);
         let table = colours(own.tint);
         let weights = [(own.middle, WIDTH, REACH[0]), (LEVEL, HEIGHT, REACH[1])];
         let [across, down] = weights.map(|(middle, size, reach)| move |place| weight(place, middle, size, reach));
-        self.columns([0; 2], Window { from: [0; 2], size: [WIDTH, HEIGHT] }, |column| {
+        let part = Window { from: [0; 2], size: area.size };
+        self.columns(area.from.map(u16::saturating_cast), part, |column| {
             let most = across(column.x);
             for (dot, y) in column.dots.iter_mut().zip(column.y..) {
                 *dot = look(&table, scale(most, down(y)));
@@ -399,7 +416,12 @@ impl<'flash> Mesh<'flash> {
         let points = line(picture.bytes, &picture, x.saturating_sub(left), y.saturating_sub(top));
         let Some(&byte) = points.and_then(<[u8]>::first) else { return u8::MAX };
         // nonzero: a constant.
-        u8::MAX.wrapping_div(SOFT).saturating_mul(veil.most.saturating_add(SOFT).saturating_sub(byte).min(SOFT))
+        let below =
+            u8::MAX.wrapping_div(SOFT).saturating_mul(veil.limit.saturating_add(SOFT).saturating_sub(byte).min(SOFT));
+        match veil.side {
+            Side::Above => u8::MAX.saturating_sub(below),
+            Side::Below => below,
+        }
     }
 
     /// Find the bytes of a `veil`.
@@ -483,6 +505,12 @@ impl Ellipse {
         let more = u16::from(above).saturating_add(below.into());
         ([left, top], [width.saturating_mul(2), height.saturating_mul(2).saturating_add(more)])
     }
+
+    /// Get the front of the ellipse in the column `x` in points from the top,
+    /// `None` beside it.
+    #[inline]
+    #[must_use = "the place is only computed"]
+    pub fn front(self, x: i32) -> Option<i32> { Some(self.arc(x)?.saturating_add(self.down()).wrapping_shr(4)) }
 }
 
 /// Get a colour channel with this many `bits` for a point of the pattern.
@@ -617,4 +645,193 @@ fn weight(place: i32, middle: u16, size: u16, reach: u32) -> u8 {
 /// Get all of a picture.
 const fn whole(picture: &Picture<'_>) -> Window {
     Window { from: [0; 2], size: [picture.entry.width, picture.entry.height] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Dot, EMPTY, Strip};
+    use crate::{
+        album::Album,
+        index::{Entry, Format, write},
+        layer::{Body, Ellipse, Glow, Layer, Paint, Side, Solid, Tint, Veil, Window},
+        part::{Family, Part},
+        sector::LENGTH,
+    };
+    use alloc::{boxed::Box, vec, vec::Vec};
+    use ecam_model::checksum::{Checksum as _, Software};
+
+    /// Part of the display that is drawn.
+    const AREA: Window = Window { from: [100, 50], size: [4, 2] };
+
+    /// Dark and bright red, then four columns from the right to the left.
+    const PICTURE: [u8; 16] = [0, 0, 50, 255, 0, 0, 200, 255, 1, 0, 0, 0, 0, 1, 1, 1];
+
+    /// Get a part with this place in its family.
+    fn part(family: Family, place: u16) -> Part {
+        let first = Part::named(family, if family == Family::Film { "esp_empty" } else { "back" });
+        Part::new(first.map_or(0, Part::get).strict_add(place))
+    }
+
+    /// Make a flash with small pictures of 4 x 2 points and 2 colours.
+    fn album(parts: &[(Part, Format, [i16; 2], &[u8])]) -> Option<Album<'static>> {
+        let mut flash = vec![0xFF; LENGTH.strict_mul(8)];
+        let mut entries = Vec::new();
+        for &(own, format, [x, y], bytes) in parts {
+            entries.push(Entry {
+                colours: if format == Format::Colours { 2 } else { 0 },
+                count: 1,
+                format,
+                height: 2,
+                length: bytes.len().saturating_cast(),
+                part: own,
+                place: flash.len().saturating_cast(),
+                sum: Software.crc32(bytes),
+                width: 4,
+                x,
+                y,
+            });
+            flash.extend_from_slice(bytes);
+            flash.resize(flash.len().next_multiple_of(LENGTH), 0xFF);
+        }
+        entries.sort_by_key(|own| own.part);
+        let is_right = flash.first_chunk_mut().is_some_and(|room| write(room, [1, 0, 0], &entries, &mut Software));
+        assert!(is_right, "the index");
+        Album::open(Box::leak(flash.into_boxed_slice()), Box::leak(Box::new(Software)))
+    }
+
+    /// Draw into a dark strip, and get the red of its points line by line of
+    /// the display.
+    fn red(draw: impl FnOnce(&mut Strip<'_>)) -> [[u8; 4]; 2] {
+        let (mut dots, mut depth): ([Dot; 8], _) = ([[0, 0, 0, 255]; 8], [EMPTY; 8]);
+        draw(&mut Strip::new(AREA, &mut dots, &mut depth));
+        let mut lines = [[0; 4]; 2];
+        for (number, &[.., own, _]) in dots.iter().enumerate() {
+            // The rightmost column comes first.
+            let (x, y) = (3_usize.strict_sub(number.strict_div(2)), number.strict_rem(2));
+            if let Some(into) = lines.get_mut(y).and_then(|line| line.get_mut(x)) {
+                *into = own;
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn a_picture_is_turned_and_cut() {
+        let own = part(Family::Film, 0);
+        let Some(known) = album(&[(own, Format::Colours, [0; 2], &PICTURE)]) else { return };
+        let layer =
+            |place, window, dim| Layer { alpha: 255, frame: 0, paint: Paint::Own(dim), part: own, place, window };
+        let whole = red(|strip| assert_eq!(strip.layer(&layer([100, 50], None, 255), &known), Some(()), "it is there"));
+        assert_eq!(whole, [[200, 50, 50, 200], [200, 200, 50, 50]], "all of it");
+        let shifted = red(|strip| assert_eq!(strip.layer(&layer([102, 49], None, 255), &known), Some(()), "beside"));
+        assert_eq!(shifted, [[0, 0, 200, 200], [0; 4]], "partly outside");
+        let window = Some(Window { from: [1, 0], size: [2, 1] });
+        let cut = red(|strip| assert_eq!(strip.layer(&layer([100, 51], window, 255), &known), Some(()), "cut"));
+        assert_eq!(cut, [[0; 4], [50, 50, 0, 0]], "a window");
+        let dim = red(|strip| assert_eq!(strip.layer(&layer([100, 50], None, 102), &known), Some(()), "dim"));
+        assert_eq!(dim, [[80, 20, 20, 80], [80, 80, 20, 20]], "with two fifths of the brightness");
+        let missing = Layer { part: part(Family::Film, 1), ..layer([100, 50], None, 255) };
+        assert_eq!(red(|strip| assert_eq!(strip.layer(&missing, &known), None, "not there")), [[0; 4]; 2], "nothing");
+    }
+
+    #[test]
+    fn a_damaged_part_is_not_drawn() {
+        let own = part(Family::Film, 0);
+        let mut flash = vec![0xFF; LENGTH.strict_mul(9)];
+        let entry = Entry {
+            colours: 2,
+            count:   1,
+            format:  Format::Colours,
+            height:  2,
+            length:  16,
+            part:    own,
+            place:   LENGTH.strict_mul(8).saturating_cast(),
+            sum:     Software.crc32(&PICTURE),
+            width:   4,
+            x:       0,
+            y:       0,
+        };
+        assert!(flash.first_chunk_mut().is_some_and(|room| write(room, [1, 0, 0], &[entry], &mut Software)), "index");
+        let album = Album::open(Box::leak(flash.into_boxed_slice()), Box::leak(Box::new(Software)));
+        assert!(album.is_some_and(|known| known.find(own).is_none()), "its bytes are others");
+    }
+
+    #[test]
+    fn a_veil_and_a_level_hide_points() {
+        let (own, order) = (part(Family::Film, 0), part(Family::Film, 1));
+        let bytes = [90, 90, 60, 60, 30, 30, 0, 0];
+        let Some(known) =
+            album(&[(own, Format::Colours, [100, 50], &PICTURE), (order, Format::Haze, [100, 50], &bytes)])
+        else {
+            return;
+        };
+        let above = Ellipse { axes: [7_680, 16], middle: [1_616, -64] };
+        let body = Body { alpha: 255, edge: above, feather: 1, part: own, veil: None };
+        for (side, expected) in [(Side::Below, [200, 50, 0, 0]), (Side::Above, [0, 0, 50, 200])] {
+            let veil = Some(Veil { limit: 40, part: order, side });
+            let found = red(|strip| assert_eq!(strip.body(&Body { veil, ..body }, &known), Some(()), "drawn"));
+            assert_eq!(found[0], expected, "{side:?}");
+        }
+        let level = Ellipse { axes: [800, 16], middle: [1_616, 800] };
+        let found = red(|strip| assert_eq!(strip.body(&Body { edge: level, ..body }, &known), Some(()), "drawn"));
+        assert!(found[0].iter().all(|&own| own < 16), "above the level: {found:?}");
+        assert!(found[1][0] > 150, "below it: {found:?}");
+    }
+
+    #[test]
+    fn the_nearer_part_hides_the_other_one() {
+        let (own, near) = (part(Family::Film, 0), part(Family::Film, 1));
+        let depth = [EMPTY, EMPTY, 40, 40, 40, 40, 40, 40];
+        let Some(known) = album(&[(own, Format::Colours, [0; 2], &PICTURE), (near, Format::Depth, [0; 2], &depth)])
+        else {
+            return;
+        };
+        let solid = Solid {
+            alpha:  255,
+            bias:   1,
+            colour: own,
+            depth:  near,
+            dim:    255,
+            far:    0,
+            place:  [100, 50],
+            wet:    None,
+        };
+        let draw = |far: i16| {
+            red(|strip| {
+                assert_eq!(strip.solid(&solid, &known), Some(()), "the first one");
+                let second = Solid { dim: 102, far, ..solid };
+                assert_eq!(strip.solid(&second, &known), Some(()), "the second one");
+            })
+        };
+        assert_eq!(draw(-10)[0], [80, 20, 20, 80], "it is nearer, and the empty point is drawn, too");
+        assert_eq!(draw(10)[0], [200, 50, 50, 80], "it is behind");
+    }
+
+    #[test]
+    fn exact_colours_stay_and_others_get_a_pattern() {
+        let (mut dots, mut depth) = ([[0; 4]; 64], [0; 64]);
+        let area = Window { from: [0; 2], size: [8, 8] };
+        let mut strip = Strip::new(area, &mut dots, &mut depth);
+        strip.fill(area, [0xFF, 0x82, 0x08]);
+        assert!(strip.points().all(|point| point == 0xFC01), "an exact one");
+        strip.fill(area, [12, 0, 0]);
+        let count = strip.points().filter(|&point| point == 0x1000).count();
+        let rest = strip.points().filter(|&point| point == 0x0800).count();
+        assert_eq!(count.strict_add(rest), 64, "the two neighbours");
+        assert!((25..40).contains(&count), "about half of them: {count}");
+    }
+
+    #[test]
+    fn the_glow_ends_before_the_edges() {
+        let at = |from: [u16; 2]| {
+            let (mut dots, mut depth) = ([[0; 4]; 1], [0; 1]);
+            let area = Window { from, size: [1, 1] };
+            Strip::new(area, &mut dots, &mut depth).glow(Glow { middle: 240, tint: Tint::Hot }, area);
+            dots
+        };
+        for place in [[0, 150], [479, 150], [240, 0], [240, 319], [24, 24]] {
+            assert_eq!(at(place), [[16, 11, 8, 255]], "{place:?}");
+        }
+        assert_eq!(at([240, 150]), [[18, 25, 34, 255]], "its middle");
+    }
 }

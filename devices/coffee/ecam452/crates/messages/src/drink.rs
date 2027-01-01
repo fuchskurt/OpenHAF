@@ -272,7 +272,9 @@ impl Drink {
     pub fn has_temperature(self) -> bool { self.code() == TEA }
 
     /// Whether the coffee comes before the milk.
-    pub(crate) fn is_coffee_first(self) -> bool { self.row().traits & COFFEE_FIRST != 0 }
+    #[inline]
+    #[must_use = "the order is only read"]
+    pub fn is_coffee_first(self) -> bool { self.row().traits & COFFEE_FIRST != 0 }
 
     /// Whether it is brewed with cold water.
     #[inline]

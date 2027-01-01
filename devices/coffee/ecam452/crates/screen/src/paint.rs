@@ -20,8 +20,7 @@ impl Shape {
                 let entry = album?.find(own.part)?.entry;
                 ([entry.x, entry.y], [entry.width, entry.height])
             },
-            Self::Fill(area, _) => return Some(area),
-            Self::Glow(_) => return Some(Area::ALL),
+            Self::Fill(area, _) | Self::Glow(_, area) => return area.visible(),
             Self::Layer(own) => (own.place, own.window.map_or_else(|| size(own.part), |window| Some(window.size))?),
             Self::Letter(own) => (own.place, own.size.map(u16::from)),
             Self::Mask(place, glyph, _) => (place.map(u16::saturating_cast), glyph.size().map(u16::from)),
@@ -47,7 +46,7 @@ impl Shape {
         match *self {
             Self::Body(own) => strip.body(&own, album?)?,
             Self::Fill(area, colour) => strip.fill(area.into(), colour.parts()),
-            Self::Glow(own) => strip.glow(own),
+            Self::Glow(own, area) => strip.glow(own, area.into()),
             Self::Layer(own) => strip.layer(&own, album?)?,
             Self::Letter(own) => strip.letter(&own, album?)?,
             Self::Mask(place, glyph, colour) => {

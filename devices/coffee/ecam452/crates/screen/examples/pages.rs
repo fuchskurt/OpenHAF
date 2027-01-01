@@ -1,104 +1,119 @@
 //! Draws each page of the display into a PNG: `pages <folder>`.
 #![expect(clippy::non_ascii_literal, reason = "the display shows German texts")]
-#![feature(const_trait_impl)]
+#![feature(const_trait_impl, integer_casts)]
 
 use core::error::Error;
-use ecam_display::exchange::Message;
+use ecam_display::{exchange::Message, trial::Program, update::REQUEST};
 use ecam_messages::{
-    drink::Drink,
+    drink::{Drink, Extra},
     name::Name,
-    recipe::{Key as Recipe, Order, Profile, Shift},
+    recipe::{Key as Recipe, Order, Profile, Shift, Size},
     request::{ANSWER, Greeting, Outcome, STATE, VALUES, VERSION},
-    setting::{Beans, Choices, Favourites, Level, Radio, Roast, Setting, Switches as Flags, User},
+    setting::{Beans, Choices, Comfort, Favourites, Language, Level, Radio, Roast, Setting, Switches as Flags, User},
     state::{Display, Function, Measures, State, Step, Switches},
     values::Values,
 };
 use ecam_model::{
+    checksum::Software,
     observation::Accessory,
     time::Millis,
     view::{Alarm, Alarms, Question},
 };
+use ecam_pictures::{album::Album, canvas::Strip, layer::Window};
 use ecam_screen::{
     action::Key,
-    client::Client,
+    client::{Client, Vitals},
     face::{POINTS, unpack},
-    scene::{HEIGHT, Scene, Shape, WIDTH},
+    scene::{Colour, HEIGHT, Scene, WIDTH},
     screen::Screen,
     touch::Event,
 };
 use std::{
     env,
-    fs::{File, create_dir_all},
+    fs::{self, File, create_dir_all},
     io::BufWriter,
     path::PathBuf,
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 65] = [
-    (Touch::Key(Key::Hot), "02-hot-1"),
-    (Touch::Tap(450, 308), "03-hot-2"),
-    (Touch::Tap(450, 308), "04-hot-3"),
-    (Touch::Key(Key::Cold), "05-cold-1"),
-    (Touch::Tap(450, 308), "06-cold-2"),
-    (Touch::Tap(450, 308), "07-cold-3"),
-    (Touch::Key(Key::ToGo), "08-to-go-1"),
-    (Touch::Tap(450, 308), "09-to-go-2"),
-    (Touch::Tap(450, 308), "10-to-go-3"),
-    (Touch::Key(Key::Favourites), "11-favourites"),
+const TOUR: [(Touch, &str); 78] = [
+    (Touch::Key(Key::Hot), "02-hot"),
+    (Touch::Swipe([300, 150], [140, 150], 60), "03-hot-moving"),
+    (Touch::Swipe([300, 150], [60, 150], 700), ""),
+    (Touch::Tap(392, 26), "04-hot-six"),
+    (Touch::Swipe([300, 150], [200, 150], 90), "05-hot-six-moving"),
+    (Touch::Swipe([300, 150], [200, 150], 700), "06-hot-six-2"),
+    (Touch::Key(Key::Hot), "07-all"),
+    (Touch::Key(Key::Cold), "08-cold-six"),
+    (Touch::Key(Key::ToGo), "09-to-go-six"),
+    (Touch::Key(Key::Favourites), "10-favourites-six"),
+    (Touch::Tap(392, 26), "11-favourites"),
+    (Touch::Key(Key::Cold), "12-cold"),
+    (Touch::Key(Key::ToGo), "13-to-go"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(80, 240), "12-recipe-coffee"),
-    (Touch::Tap(240, 110), ""),
-    (Touch::Tap(240, 110), ""),
-    (Touch::Tap(240, 110), ""),
-    (Touch::Tap(240, 110), "18-recipe-powder"),
+    (Touch::Tap(240, 150), "14-recipe-coffee"),
+    (Touch::Tap(40, 220), ""),
+    (Touch::Tap(40, 220), ""),
+    (Touch::Tap(40, 220), ""),
+    (Touch::Tap(40, 220), ""),
+    (Touch::Tap(40, 220), "15-recipe-powder"),
+    (Touch::Key(Key::Favourites), ""),
+    (Touch::Swipe([300, 150], [150, 150], 700), ""),
+    (Touch::Tap(240, 150), "16-recipe-milk"),
+    (Touch::Swipe([300, 210], [360, 210], 700), "17-recipe-edited"),
+    (Touch::Tap(120, 280), "18-failure"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(450, 308), ""),
-    (Touch::Tap(240, 100), "13-recipe-milk"),
-    (Touch::Tap(440, 170), ""),
-    (Touch::Tap(400, 66), ""),
-    (Touch::Tap(440, 170), "14-recipe-edited"),
-    (Touch::Tap(400, 280), "15-failure"),
+    (Touch::Tap(392, 26), ""),
+    (Touch::Swipe([300, 150], [60, 150], 700), ""),
+    (Touch::Swipe([300, 150], [60, 150], 700), "19-hot-six-3"),
+    (Touch::Tap(392, 230), "20-recipe-tea"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(450, 308), ""),
-    (Touch::Tap(450, 308), ""),
-    (Touch::Tap(400, 240), "16-recipe-tea"),
+    (Touch::Swipe([300, 150], [60, 150], 700), ""),
+    (Touch::Tap(80, 100), "21-recipe-pot"),
     (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(450, 308), ""),
-    (Touch::Tap(80, 100), "17-recipe-pot"),
-    (Touch::Key(Key::Hot), ""),
-    (Touch::Tap(450, 20), "20-menu"),
-    (Touch::Tap(80, 100), "21-care"),
-    (Touch::Tap(80, 100), "22-ask-rinse"),
+    (Touch::Tap(392, 26), ""),
+    (Touch::Tap(450, 20), "22-menu"),
+    (Touch::Tap(80, 100), "23-care"),
+    (Touch::Tap(80, 100), "24-ask-rinse"),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(240, 100), "23-ask-cleaning"),
+    (Touch::Tap(240, 100), "25-ask-cleaning"),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(400, 100), "24-ask-descaling"),
+    (Touch::Tap(400, 100), "26-ask-descaling"),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(80, 240), "25-ask-filter"),
+    (Touch::Tap(80, 240), "27-ask-filter"),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(240, 240), "26-ask-emptying"),
+    (Touch::Tap(240, 240), "28-ask-emptying"),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(400, 240), "27-ask-removal"),
+    (Touch::Tap(400, 240), "29-ask-removal"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(240, 100), "30-settings-1"),
-    (Touch::Tap(450, 308), "31-settings-2"),
-    (Touch::Tap(240, 215), "32-ask-restore"),
+    (Touch::Tap(240, 100), "30-settings"),
+    (Touch::Tap(240, 80), "31-temperature"),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Swipe([240, 280], [240, 100], 2_500), "32-settings-end"),
+    (Touch::Tap(240, 130), "33-rate"),
+    (Touch::Tap(440, 200), "34-rate-question"),
+    (Touch::Tap(400, 280), ""),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Swipe([240, 280], [240, 100], 2_500), ""),
+    (Touch::Tap(240, 180), "35-tones"),
+    (Touch::Tap(120, 280), "36-sounds"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(400, 100), "33-profiles"),
-    (Touch::Tap(440, 60), "34-letters"),
-    (Touch::Tap(60, 300), "35-signs"),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Tap(400, 100), "37-profiles"),
+    (Touch::Tap(440, 80), "38-letters"),
+    (Touch::Tap(60, 300), "39-signs"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(80, 240), "36-beans"),
-    (Touch::Tap(440, 120), "37-blend"),
+    (Touch::Tap(80, 240), "40-beans"),
+    (Touch::Tap(440, 130), "41-blend"),
+    (Touch::Tap(120, 280), "42-test"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
-    (Touch::Tap(240, 240), "38-information-1"),
-    (Touch::Tap(450, 308), "39-information-2"),
-    (Touch::Tap(450, 308), "40-information-3"),
-    (Touch::Tap(450, 308), "41-information-4"),
+    (Touch::Tap(20, 20), ""),
+    (Touch::Tap(240, 240), "43-information"),
+    (Touch::Swipe([240, 280], [240, 60], 2_500), "44-information-more"),
     (Touch::Key(Key::Hot), ""),
 ];
 
@@ -123,23 +138,27 @@ const ALARMS: [Alarm; 17] = [
     Alarm::Module,
 ];
 
+/// Columns of a strip.
+const STRIP: u16 = 48;
+
 /// Result of a step.
 type Done = Result<(), Box<dyn Error>>;
-
-/// Red, green and blue.
-type Rgb = [u8; 3];
 
 /// Touch of the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Touch {
     /// Key beside it.
     Key(Key),
+    /// Way of a finger, and the time in ms after which the page is drawn.
+    Swipe([u16; 2], [u16; 2], u32),
     /// Place.
     Tap(u16, u16),
 }
 
 /// Display with a machine that is played.
 struct Player {
+    /// Parts of the flash.
+    album:  Option<&'static Album<'static>>,
     /// Client.
     client: Client,
     /// Folder of the pictures.
@@ -185,7 +204,7 @@ impl Player {
 
     /// Write the display into a file.
     fn save(&self, name: &str) -> Result<(), Box<dyn Error>> {
-        let points = paint(&self.scene);
+        let points = paint(&self.scene, self.album);
         let file = BufWriter::new(File::create(self.folder.join(name).with_extension("png"))?);
         let mut encoder = png::Encoder::new(file, WIDTH.into(), HEIGHT.into());
         encoder.set_color(png::ColorType::Rgb);
@@ -204,65 +223,71 @@ impl Player {
     fn show(&mut self, name: &str, state: State) -> Result<(), Box<dyn Error>> {
         self.state = state;
         self.run(750);
-        self.save(name)
+        if name.is_empty() { Ok(()) } else { self.save(name) }
     }
+
+    /// Send a request of the radio module.
+    fn talk(&mut self, content: &[u8]) {
+        let _has_changed = self.client.receive(self.now, &message(REQUEST, 7, content));
+    }
+
+    /// Tell the display a touch.
+    fn tell(&mut self, event: Event) { self.screen.touch(self.now, event, &self.scene, &mut self.client); }
 
     /// Touch the display or a key beside it.
     fn touch(&mut self, touch: Touch) {
-        let events = match touch {
-            Touch::Key(key) => [Event::Key(key), Event::Keys(0)],
-            Touch::Tap(x, y) => [Event::Finger([x, y]), Event::Gone],
-        };
-        for event in events {
-            self.screen.touch(self.now, event, &self.scene, &mut self.client);
+        match touch {
+            Touch::Key(key) => self.tell(Event::Key(key)),
+            Touch::Swipe(from, to, after) => {
+                for step in 0..=6_u16 {
+                    let place = from.into_iter().zip(to).map(|(one, next)| {
+                        let way = i32::from(next).saturating_sub(one.into()).saturating_mul(step.into());
+                        one.saturating_add_signed(way.checked_div(6).unwrap_or_default().saturating_cast())
+                    });
+                    let mut own = place.clone();
+                    self.tell(Event::Finger([(); 2].map(|()| own.next().unwrap_or_default())));
+                    self.run(10);
+                }
+                self.tell(Event::Gone);
+                self.run(after);
+                return;
+            },
+            Touch::Tap(x, y) => {
+                self.tell(Event::Finger([x, y]));
+                self.tell(Event::Gone);
+            },
         }
         // A touch right after another one can be meant for the page before.
         self.run(750);
     }
 }
 
-/// Draw the shapes as the DMA2D does, and turn the picture back.
-fn paint(scene: &Scene) -> Vec<u8> {
-    let [width, height] = [usize::from(WIDTH), usize::from(HEIGHT)];
-    let mut picture = vec![vec![Rgb::default(); height]; width];
-    let mut all = vec![0; POINTS];
-    unpack(&mut all);
-    for shape in scene.shapes() {
-        match *shape {
-            Shape::Fill(area, colour) => {
-                let lines = picture.iter_mut().rev().skip(area.x.into()).take(area.width.into());
-                for point in lines.flat_map(|line| line.iter_mut().skip(area.y.into()).take(area.height.into())) {
-                    *point = colour.parts();
-                }
-            },
-            Shape::Mask([left, top], glyph, colour) => {
-                let [columns, lines] = glyph.size().map(usize::from);
-                let first = width.saturating_sub(columns).saturating_sub(left.into());
-                let mut cover = all
-                    .get(glyph.points())
-                    .unwrap_or_default()
-                    .iter()
-                    .flat_map(|&pair| [pair & 15, pair.wrapping_shr(4)]);
-                for line in picture.iter_mut().skip(first).take(columns) {
-                    for (point, own) in line.iter_mut().skip(top.into()).take(lines).zip(&mut cover) {
-                        *point = blend(*point, colour.parts(), own.into());
-                    }
-                }
-            },
+/// Draw the shapes as the board does, strip by strip, and turn the picture
+/// back. Returns red, green and blue.
+fn paint(scene: &Scene, album: Option<&Album<'_>>) -> Vec<u8> {
+    let mut masks = vec![0; POINTS];
+    unpack(&mut masks);
+    let (width, height) = (usize::from(WIDTH), usize::from(HEIGHT));
+    let mut columns = vec![Vec::new(); width];
+    for left in (0..WIDTH).step_by(STRIP.into()) {
+        let area = Window { from: [left, 0], size: [STRIP, HEIGHT] };
+        let size = usize::from(STRIP).saturating_mul(height);
+        let (mut dots, mut depth) = (vec![[0; 4]; size], vec![0; size]);
+        let mut strip = Strip::new(area, &mut dots, &mut depth);
+        for shape in scene.shapes() {
+            let _is_drawn = shape.draw(&mut strip, &masks, album);
+        }
+        let points: Vec<u16> = strip.points().collect();
+        let places = (left..left.saturating_add(STRIP)).rev().map(usize::from);
+        for (x, column) in places.zip(points.chunks(height)) {
+            if let Some(into) = columns.get_mut(x) {
+                *into = column.iter().flat_map(|&point| Colour::from_bits(point).parts()).collect();
+            }
         }
     }
-    (0..height).flat_map(|y| picture.iter().rev().filter_map(move |line| line.get(y)).flatten()).copied().collect()
-}
-
-/// Blend a colour over a point with a coverage of 15 steps.
-fn blend(below: Rgb, colour: Rgb, coverage: u16) -> Rgb {
-    let mut parts = colour.into_iter().zip(below).map(|(above, under)| {
-        let sum = u16::from(above).saturating_mul(coverage);
-        let whole = sum.saturating_add(u16::from(under).saturating_mul(15_u16.saturating_sub(coverage)));
-        // nonzero: a constant.
-        u8::try_from(whole.wrapping_div(15)).unwrap_or(u8::MAX)
-    });
-    [(); 3].map(|()| parts.next().unwrap_or_default())
+    let lines = (0..height)
+        .flat_map(|y| columns.iter().filter_map(move |column: &Vec<u8>| column.as_chunks::<3>().0.get(y)).flatten());
+    lines.copied().collect()
 }
 
 /// Create a message.
@@ -286,7 +311,7 @@ fn draw_alarms(player: &mut Player, ready: State) -> Done {
     player.touch(Touch::Tap(240, 308));
     for name in ["52-alarms-1", "53-alarms-2", "54-alarms-3", "55-alarms-4", "56-alarms-5", "57-alarms-6"] {
         player.save(name)?;
-        player.touch(Touch::Tap(450, 308));
+        player.touch(Touch::Swipe([240, 280], [240, 120], 2_500));
     }
     player.touch(Touch::Key(Key::Hot));
     Ok(())
@@ -361,19 +386,38 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
 
 /// Draw the pages.
 fn main() -> Done {
-    let folder = PathBuf::from(env::args_os().nth(1).ok_or("pages <folder>")?);
+    let usage = "pages <folder> [flash.bin]";
+    let folder = PathBuf::from(env::args_os().nth(1).ok_or(usage)?);
+    let album = match env::args_os().nth(2) {
+        None => None,
+        Some(path) => {
+            let flash: &'static [u8] = Box::leak(fs::read(path)?.into_boxed_slice());
+            let own = Album::open(flash, Box::leak(Box::new(Software))).ok_or("no whole index")?;
+            Some(&*Box::leak(Box::new(own)))
+        },
+    };
+    for (name, language) in [("de", Language::German), ("en", Language::English)] {
+        draw_all(folder.join(name), language, album)?;
+    }
+    Ok(())
+}
+
+/// Draw all pages in a `language` into a `folder`.
+fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'static>>) -> Done {
     create_dir_all(&folder)?;
     let now = Millis::new(1_000);
     let measures = Measures {
         boiler: 954,
-        coffee: 42,
+        coffee: 0,
         flow: 38,
         frequency: 50,
         heater: 64,
-        milk: 125,
+        milk: 0,
+        target: 1_050,
+        thickness: 96,
         until_off: 1_500,
         voltage: 231,
-        water: 110,
+        water: 0,
         ..Measures::default()
     };
     let ready = State {
@@ -384,26 +428,126 @@ fn main() -> Done {
         switches: Switches { has_container: true, has_tank: true, ..Switches::default() },
         ..State::default()
     };
-    let mut client = Client::new([1, 0, 0]);
+    let mut client = Client::new([0, 4, 0]);
     client.find_panel();
-    let mut player = Player { client, folder, now, scene: Box::default(), screen: Screen::new(now), state: ready };
+    client.tell(Vitals {
+        frame:      Some(92),
+        heat:       Some(61),
+        needs_plug: false,
+        pictures:   album.map(Album::version),
+        program:    Program::Fast,
+        rate:       50,
+    });
+    let mut screen = Screen::new(now);
+    screen.open(album);
+    let mut player = Player { album, client, folder, now, scene: Box::default(), screen, state: ready };
     player.screen.draw(now, &player.client, &mut player.scene);
     player.save("01-connecting")?;
     player.run(200);
-    send_values(&mut player);
+    send_values(&mut player, language);
+    player.run(200);
     for (touch, name) in TOUR {
         player.touch(touch);
         if !name.is_empty() {
             player.save(name)?;
         }
     }
+    draw_films(&mut player, ready)?;
     draw_alarms(&mut player, ready)?;
     draw_programs(&mut player, ready)?;
+    draw_updates(&mut player, ready)?;
     draw_others(&mut player)
 }
 
+/// Show the films of some drinks at several times.
+fn draw_films(player: &mut Player, ready: State) -> Done {
+    for (number, name) in [(8, "cappuccino"), (9, "latte"), (11, "flat-white"), (1, "espresso"), (3, "coffee")]
+        .into_iter()
+        .chain([(17, "water"), (28, "cold-brew"), (34, "to-go"), (6, "americano"), (16, "hot-milk")])
+    {
+        let Some(drink) = Drink::new(number) else { continue };
+        let recipe = drink.given(Size::Medium);
+        let (milk, water) = match drink.extra() {
+            Extra::Milk => (u16::from(recipe.extra).saturating_mul(5), 0),
+            Extra::None => (0, 0),
+            Extra::Water => (0, u16::from(recipe.extra).saturating_mul(5)),
+        };
+        let whole = [(Step::Brew, u16::from(recipe.coffee)), (Step::Milk, milk), (Step::Water, water)];
+        let mut state = State { drink: Some(drink), function: Function::Drink, step: Step::Grind, ..ready };
+        player.show(&format!("film-{name}-0"), state)?;
+        let order: [usize; 3] = if drink.is_coffee_first() { [0, 2, 1] } else { [1, 0, 2] };
+        for (count, (step, most)) in (1_u8..).zip(order.into_iter().filter_map(|place| whole.get(place).copied())) {
+            if most == 0 {
+                continue;
+            }
+            state.step = step;
+            for part in 0..=40_u16 {
+                let amount = most.saturating_mul(part).checked_div(40).unwrap_or_default();
+                if step == Step::Brew {
+                    state.measures.coffee = amount;
+                } else if step == Step::Milk {
+                    state.measures.milk = amount;
+                } else {
+                    state.measures.water = amount;
+                }
+                state.progress = part.saturating_mul(2).saturating_cast();
+                player.state = state;
+                player.run(200);
+                if part == 20 {
+                    player.save(&format!("film-{name}-{count}"))?;
+                }
+            }
+        }
+        player.show(&format!("film-{name}-4"), State { step: Step::Finish, ..state })?;
+        player.show(&format!("film-{name}-5"), State { step: Step::More, ..state })?;
+        player.show("", ready)?;
+    }
+    Ok(())
+}
+
+/// Show the updates and the tiles.
+fn draw_updates(player: &mut Player, ready: State) -> Done {
+    let entry = |stage: u8, percent: u8| [stage, percent, 0, 3, 0, 0, 4, 0];
+    for (name, place, own) in [
+        ("95-update-announced", 1_u8, entry(2, 0)),
+        ("96-update-module", 0, entry(3, 42)),
+        ("97-update-done", 1, entry(4, 0)),
+        ("98-update-failed", 2, entry(5, 0)),
+    ] {
+        let mut content = vec![0xF6, 3];
+        content.extend((0..4_u8).flat_map(|number| if number == place { own } else { [0; 8] }));
+        player.talk(&content);
+        player.show(name, ready)?;
+    }
+    player.touch(Touch::Tap(80, 280));
+    player.talk(&[[0xF6, 3].as_slice(), &[0; 32]].concat());
+    player.touch(Touch::Key(Key::Hot));
+    player.state = State { function: Function::Standby, ..ready };
+    player.talk(&[0xF6, 1, 0, 1, 0xCE, 1, 4, 1, 1]);
+    player.show("99-standby-time", player.state)?;
+    for (place, touch, flags, symbol, name, value, unit) in [
+        (0, 1, 1, 0, "Wohnzimmer", "on", ""),
+        (1, 0, 0, 4, "Außen", "4,2", "°C"),
+        (2, 0, 0, 6, "Waschmaschine", "23", "min"),
+        (3, 2, 0, 1, "Steckdose Werkstatt", "off", ""),
+        (4, 0, 3, 2, "Fenster Bad", "on", ""),
+        (5, 1, 0, 7, "Abend", "Szene", ""),
+    ] {
+        let mut content = vec![0xF6, 2, place, touch, flags, symbol];
+        for text in [name, value, unit] {
+            content.push(u8::try_from(text.len())?);
+            content.extend(text.bytes());
+        }
+        player.talk(&content);
+    }
+    player.talk(&[0xF6, 1, 0, 1, 0xCE, 1, 4, 1, 1]);
+    player.show("99-standby-tiles", player.state)?;
+    player.touch(Touch::Tap(360, 170));
+    player.save("99-standby-question")
+}
+
 /// Send settings and counters.
-fn send_values(player: &mut Player) {
+fn send_values(player: &mut Player, language: Language) {
     let name = |text: &str| Name::new(text).unwrap_or_default();
     let drinks = [1, 8, 9, 18, 22, 34, 50].into_iter().filter_map(Drink::new);
     let favourites = drinks.fold(Favourites::default(), Favourites::toggled);
@@ -419,7 +563,11 @@ fn send_values(player: &mut Player) {
     };
     let beans = [roast, Beans { name: name("Brasil Santos"), ..Beans::default() }, Beans::default(), Beans::default()];
     for setting in places.into_iter().zip(beans).map(|(place, own)| Setting::Beans(place, own)).chain([
-        Setting::Choices(Choices { beans: Level::new(0), ..Choices::default() }),
+        Setting::Choices(Choices {
+            beans: Level::new(0),
+            comfort: Comfort { language, ..Comfort::default() },
+            ..Choices::default()
+        }),
         Setting::User(first, User { favourites, name: name("Jürgen") }),
         Setting::User(second, User { favourites, name: name("Großmütterchen") }),
         Setting::User(third, User::default()),

@@ -1,10 +1,5 @@
 //! Shapes of the symbols and how much they cover of a point.
 
-use core::f32::consts::TAU;
-
-/// Parts of a full circle.
-const PARTS: u8 = 48;
-
 /// Place with its distance from the left and from the top.
 pub type Place = [f32; 2];
 
@@ -31,17 +26,6 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// Create a part of a circle as a line: centre, radius, its begin and end
-    /// in full turns from the right clockwise, and the width.
-    pub fn arc([x, y]: Place, radius: f32, [begin, end]: [f32; 2], width: f32) -> Self {
-        let share = minus(end, begin).mul_add(f32::from(PARTS).recip(), 0.0);
-        let places = (0..=PARTS).map(|step| {
-            let (sine, cosine) = f32::from(step).mul_add(share, begin).mul_add(TAU, 0.0).sin_cos();
-            [cosine.mul_add(radius, x), sine.mul_add(radius, y)]
-        });
-        Self { is_cut: false, kind: Kind::Line(width), places: places.collect() }
-    }
-
     /// Get it as one that is taken away from those before it.
     pub fn cut(self) -> Self { Self { is_cut: true, ..self } }
 

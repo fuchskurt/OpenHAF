@@ -92,14 +92,24 @@ pub struct Ellipse {
     pub middle: [i16; 2],
 }
 
-/// Part with a byte for each point that decides what is drawn: only points
-/// whose byte is not above the limit.
+/// Side of a limit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Side {
+    /// Above it.
+    Above,
+    /// Not above it.
+    Below,
+}
+
+/// Part with a byte for each point that decides whether it is drawn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Veil {
     /// Limit.
-    pub most: u8,
+    pub limit: u8,
     /// Part with the bytes, which hold for the place in its entry.
-    pub part: Part,
+    pub part:  Part,
+    /// Side of the bytes whose points are drawn.
+    pub side:  Side,
 }
 
 /// Content of a glass, drawn below the front half of the edge of its level.

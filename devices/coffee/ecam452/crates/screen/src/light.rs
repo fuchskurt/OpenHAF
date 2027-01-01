@@ -4,8 +4,9 @@ use crate::client::Client;
 use ecam_messages::{setting::Brightness, state::Function};
 use ecam_model::time::Millis;
 
-/// Time in ms until the light goes out in the standby.
-const STAY: u32 = 30_000;
+/// Times in ms until the light goes out in the standby, which the user
+/// chooses.
+const STAYS: [u32; 4] = [30_000, 60_000, 300_000, 1_800_000];
 
 /// Light of the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,7 +26,12 @@ impl Light {
         if self.is_dark(now, client) {
             return 0;
         }
-        client.store().choices().unwrap_or_default().brightness.get()
+        let own = client.store().choices().unwrap_or_default();
+        if self.function == Some(Function::Standby) && !client.is_updating(now) {
+            own.comfort.standby(own.brightness).get()
+        } else {
+            own.brightness.get()
+        }
     }
 
     /// Follow what the machine does.
@@ -39,7 +45,12 @@ impl Light {
 
     /// Whether the display is dark.
     pub fn is_dark(&self, now: Millis, client: &Client) -> bool {
-        client.is_linked(now) && self.function == Some(Function::Standby) && now >= self.last.after(STAY)
+        let step = client.store().choices().unwrap_or_default().comfort.dark.get();
+        let stay = STAYS.get(usize::from(step)).copied().unwrap_or_default();
+        client.is_linked(now)
+            && self.function == Some(Function::Standby)
+            && !client.is_updating(now)
+            && now >= self.last.after(stay)
     }
 
     /// Create a light that is on.

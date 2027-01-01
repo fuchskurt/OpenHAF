@@ -1,23 +1,46 @@
 //! What the display shows, and what a touch of it does.
 
 use crate::{
-    action::{Action, Key, Letter, Owner, Page, Value, Way},
-    client::{Client, Failure},
+    action::{Action, Filter, Key, Letter, Owner, Page, Value, Way},
+    client::{Client, Failure, NO_NEWS},
     light::Light,
     line::Line,
-    pages,
-    scene::Scene,
+    pages::{self, update::Target},
+    roll::Roll,
+    scene::{Frame, Scene},
+    tone::{Sound, Tone},
+    topic::Topic,
     touch::Event,
+};
+#[cfg(feature = "surface")]
+use crate::{
+    advice::{Advice, Taste},
+    film::Film,
+};
+#[cfg(feature = "surface")]
+use core::num::NonZeroU16;
+#[cfg(feature = "surface")]
+use ecam_messages::{
+    drink::Drink,
+    recipe::Recipe as Contents,
+    setting::{Comfort, Cup},
 };
 use ecam_messages::{
     drink::{Extra, Page as Deck},
     name::Name,
-    recipe::{COFFEE, Key as Recipe, MILK, Order, Shift, Size, Strength, Tea, WATER},
+    recipe::{COFFEE, Key as Recipe, MILK, Order, STEP, Shift, Size, Strength, Tea, WATER},
     request::{Act, Brew, Request, Stock},
-    setting::{Beans, Brightness, Choices, Favourites, Level, Place, Radio, Setting, Switches, User},
+    setting::{Beans, Choices, Favourites, Level, Place, Roast, Setting, Switches, User},
     state::{Function, State, Step},
 };
-use ecam_model::{time::Millis, view::Question};
+use ecam_model::{
+    observation::Accessory,
+    time::Millis,
+    view::{Alarm, Question},
+};
+#[cfg(feature = "surface")]
+use ecam_pictures::album::Album;
+use ecam_talk::news::News;
 
 /// Time in ms without a touch after which the drinks come back.
 const HOME: u32 = 60_000;
@@ -31,23 +54,24 @@ const REPEAT: u32 = 120;
 const CALM: u32 = 700;
 /// Most distance in points between two touches of the same place.
 const NEAR: u16 = 40;
-/// Least way in points of a finger that turns a page.
-const SWIPE: u16 = 60;
+/// Points that a finger has to move before a slider follows it.
+const SLACK: u16 = 10;
+/// Width of a slider in points.
+const SLIDER: i32 = 248;
 /// Steps of the coffee in ml.
 const COFFEE_STEP: u8 = 5;
-/// Steps of the brightness in percent.
-const BRIGHTNESS_STEP: u8 = 10;
-
-/// Tones of the buzzer.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tone {
-    /// The user has to do something.
-    Attention,
-    /// Something was touched.
-    Click,
-    /// A drink or a program is done.
-    Done,
-}
+/// Time in ms in which a page comes.
+#[cfg(feature = "surface")]
+const COMING: u32 = 200;
+/// Time in ms in which the user has to tell that 60 pictures are good.
+#[cfg(feature = "surface")]
+pub(crate) const QUICK: u32 = 15_000;
+/// Coffee in ml of a test espresso.
+#[cfg(feature = "surface")]
+const TEST: u8 = 40;
+/// Most difference in ml of an espresso that is compared with the good one.
+#[cfg(feature = "surface")]
+const TOLERANCE: u16 = 3;
 
 /// Finger on the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,9 +84,22 @@ struct Finger {
     last:   [u16; 2],
     /// Time of the next repeated change.
     repeat: Millis,
+    /// Amount of the slider that it moves, with the number at its begin.
+    slide:  Option<(Value, u8)>,
     /// Whether it does nothing, because it has only turned the light on or
     /// closed a notice, or was lost.
     wakes:  bool,
+}
+
+/// What the keyboard shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Caps {
+    /// Large letters.
+    Large,
+    /// Digits and signs.
+    Signs,
+    /// Small letters.
+    Small,
 }
 
 /// Touch that a second one can repeat by mistake.
@@ -76,19 +113,49 @@ struct Tap {
     place:  [u16; 2],
 }
 
+/// Test espresso.
+#[cfg(feature = "surface")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Tasting {
+    /// It is done after this time of the flow, and the taste is asked for.
+    Asked(NonZeroU16),
+    /// Time and advice.
+    Known(NonZeroU16, Advice),
+    /// There is none.
+    None,
+    /// It is being made with the beans of this place.
+    Running(Place),
+}
+
 /// What the pages need beside the state of the machine.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Look {
-    /// Page of the drinks, `None` for the favourites.
-    pub deck:      Option<Deck>,
+    /// Place of a page that moves, in points.
+    pub at:        i32,
+    /// Time at which the page, its question or its step began.
+    pub begun:     Millis,
+    /// What the keyboard shows.
+    pub caps:      Caps,
+    /// Last three espressos of the chosen beans.
+    #[cfg(feature = "surface")]
+    pub cups:      [Option<Cup>; 3],
+    /// Time in 0.1 s in which the coffee of this drink has flowed.
+    #[cfg(feature = "surface")]
+    pub cups_time: Option<NonZeroU16>,
+    /// Update that has ended, until the user closes it.
+    pub ended:     Option<(Target, bool)>,
     /// Failure of a request with the time at which it goes.
     pub failure:   Option<(Failure, Millis)>,
-    /// Whether the keyboard shows digits and signs.
-    pub has_signs: bool,
+    /// What has flowed.
+    #[cfg(feature = "surface")]
+    pub film:      Film,
+    /// Which drinks are shown.
+    pub filter:    Filter,
     /// Whether the user has changed the recipe.
     pub is_edited: bool,
-    /// Whether the keyboard shows large letters.
-    pub is_large:  bool,
+    /// Whether one large drink is shown, and not six small ones.
+    #[cfg(feature = "surface")]
+    pub is_single: bool,
     /// Last time with a link.
     pub linked:    Millis,
     /// Name on the keyboard.
@@ -97,23 +164,95 @@ pub(crate) struct Look {
     pub order:     Option<Order>,
     /// Page.
     pub page:      Page,
-    /// Part of the page.
-    pub sheet:     u16,
+    /// End of the time in which the user can keep 60 pictures for a second.
+    #[cfg(feature = "surface")]
+    pub quick:     Option<Millis>,
     /// Size of the recipe.
     pub size:      Size,
+    /// Recipe of the last drink that was started here.
+    pub started:   Option<Order>,
+    /// Test espresso.
+    #[cfg(feature = "surface")]
+    pub tasting:   Tasting,
+}
+
+impl Look {
+    /// Get what has flowed: coffee in ml, milk in 0.1 s and water in ml.
+    #[cfg(feature = "surface")]
+    pub(crate) fn flowed(&self, _state: &State) -> (u32, u32, u32) { self.film.flowed() }
+
+    /// Get what has flowed: coffee in ml, milk in 0.1 s and water in ml.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::unused_self, reason = "the surface has measured it")]
+    pub(crate) fn flowed(&self, state: &State) -> (u32, u32, u32) {
+        let own = &state.measures;
+        (own.coffee.into(), own.milk.into(), own.water.into())
+    }
+
+    /// Get coffee in ml, milk in 0.1 s and water in ml of the drink that is
+    /// made. It is the one that was started here, or the usual one.
+    pub(crate) fn recipe(&self, state: &State) -> [u32; 3] {
+        let Some(drink) = state.drink else { return [0; 3] };
+        let order = self.started.filter(|own| own.key.drink == drink);
+        let size = order.map_or(Size::Medium, |own| own.key.size);
+        let recipe = order.map_or_else(|| drink.given(size), |own| own.recipe);
+        let coffee = u32::from(recipe.coffee).saturating_mul(drink.cups(size).into());
+        let extra = u32::from(recipe.extra).saturating_mul(STEP.into());
+        match drink.extra() {
+            Extra::Milk => [coffee, extra, 0],
+            Extra::None => [coffee, 0, 0],
+            Extra::Water => [coffee, 0, extra],
+        }
+    }
+}
+
+/// What the machine did at the last look.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Past {
+    /// Accessory.
+    accessory: Accessory,
+    /// Alarm that the user has to remove at once.
+    alarm:     Option<Alarm>,
+    /// Tank, grounds container.
+    fittings:  [bool; 2],
+    /// Function.
+    function:  Function,
+    /// Question.
+    question:  Option<Question>,
+    /// Step.
+    step:      Step,
+}
+
+impl Past {
+    /// Get it from a `state`.
+    fn of(state: &State) -> Self {
+        let urgent = [Alarm::BoilerSensor, Alarm::Service, Alarm::BrewUnit, Alarm::WaterCircuit];
+        Self {
+            alarm:     urgent.into_iter().find(|&own| state.alarms.contains(own)),
+            accessory: state.accessory,
+            fittings:  [state.switches.has_container, state.switches.has_tank],
+            function:  state.function,
+            question:  state.question,
+            step:      state.step,
+        }
+    }
 }
 
 /// What the display shows.
 #[derive(Debug)]
 pub struct Screen {
-    /// Part of the drinks that is shown.
-    deck:     u16,
+    /// Parts of the flash.
+    #[cfg(feature = "surface")]
+    album:    Option<&'static Album<'static>>,
+    /// Begin of the flow of the coffee.
+    #[cfg(feature = "surface")]
+    brewed:   Option<Millis>,
+    /// Place of the drinks that is shown.
+    deck:     i32,
     /// Finger, `None` without one.
     finger:   Option<Finger>,
     /// End of the time in which a page that came by itself is new.
     fresh:    Millis,
-    /// Whether the user could have more at the last look.
-    had_more: bool,
     /// Whether the first drinks after the start or a standby were chosen.
     is_begun: bool,
     /// Last touch.
@@ -122,28 +261,50 @@ pub struct Screen {
     light:    Light,
     /// What the pages need.
     look:     Look,
-    /// What the program asked at the last look.
-    question: Option<Question>,
-
+    /// Last news of the updates.
+    news:     News,
+    /// What the machine did at the last look.
+    past:     Option<Past>,
+    /// Movement of the page.
+    roll:     Roll,
     /// Tone to make.
-    tone:    Option<Tone>,
+    tone:     Option<Tone>,
     /// Last touch.
-    touched: Millis,
-    /// Function at the last look.
-    was:     Option<Function>,
+    touched:  Millis,
 }
 
 impl Screen {
+    /// Take the advice, and go on with the next test or keep the good cup.
+    #[cfg(feature = "surface")]
+    fn adopt(&mut self, now: Millis, client: &mut Client) {
+        let (Page::Test(place), Tasting::Known(time, advice)) = (self.look.page, self.look.tasting) else { return };
+        self.look.tasting = Tasting::None;
+        let Some(beans) = client.store().beans(place) else { return };
+        let thickness = client.state().map_or(0, |state| state.measures.thickness);
+        let next = if advice == Advice::Keep {
+            self.go(now, Page::Blend(place));
+            Some(Beans { cup: Some(Cup { thickness, time }), ..beans })
+        } else {
+            advice.changed(&beans, client.store().temperature().unwrap_or_default())
+        };
+        if let Some(own) = next {
+            client.ask(Request::Set(Setting::Beans(place, own)));
+        }
+    }
+
     /// Do what was touched.
-    fn apply(&mut self, action: Action, client: &mut Client) {
+    fn apply(&mut self, now: Millis, action: Action, client: &mut Client) {
         match action {
             Action::Act(act) => client.ask(Request::Act(act)),
-            Action::Back => self.leave(client),
+            #[cfg(feature = "surface")]
+            Action::Adopt => self.adopt(now, client),
+            Action::Back => self.leave(now, client),
             Action::Change(value, way) => self.change(value, way, client),
-            Action::Choose(beans) => Self::choose(client, |choices| Choices { beans, ..choices }),
+            Action::Choose(beans) => self.choose_beans(beans, client),
+            Action::Close => self.look.ended = None,
             Action::Delete(place) => {
                 client.ask(Request::Set(Setting::Beans(place, Beans::default())));
-                self.go(Page::Beans);
+                self.go(now, Page::Beans);
             },
             Action::Favour => {
                 if let Page::Recipe(drink) = self.look.page
@@ -156,7 +317,7 @@ impl Screen {
             },
             Action::Filled => client.ask(Request::Beans(Stock::Enough)),
             Action::Go(page) => {
-                self.go(page);
+                self.go(now, page);
                 self.prepare(client);
             },
             // The changes stay until the power board has them.
@@ -165,18 +326,31 @@ impl Screen {
                     client.ask(Request::Keep(Brew::Own(order)));
                 }
             },
-            Action::Name => self.keep_name(client),
-            Action::Next => self.look.sheet = self.look.sheet.saturating_add(1),
+            Action::Name => self.keep_name(now, client),
             Action::Original => {
                 if let Some(key) = self.key(client) {
                     client.ask(Request::Keep(Brew::Usual(key)));
                     self.look.is_edited = false;
                 }
             },
-            Action::Previous => self.look.sheet = self.look.sheet.saturating_sub(1),
+            Action::Pick(topic, number) => self.pick(now, topic, number, client),
+            #[cfg(feature = "surface")]
+            Action::Play(tone) => self.tone = Some(tone),
+            #[cfg(feature = "surface")]
+            Action::Press(spot) => {
+                client.push(now, spot);
+                self.go(now, Page::Drinks);
+            },
+            #[cfg(feature = "surface")]
+            Action::Quick => {
+                self.look.quick = None;
+                Self::choose(client, |own| Choices { comfort: Comfort { is_quick: true, ..own.comfort }, ..own });
+                self.go(now, Page::Topic(Topic::Rate));
+            },
+            Action::Renew => client.renew(),
             Action::Run(function) => {
                 client.ask(Request::Run(function));
-                self.go(Page::Drinks);
+                self.go(now, Page::Drinks);
             },
             Action::Size(size) => {
                 self.look.size = size;
@@ -186,28 +360,39 @@ impl Screen {
             Action::Start => {
                 let own = self.look.order.filter(|_| self.look.is_edited).map(Brew::Own);
                 if let Some(brew) = own.or_else(|| self.key(client).map(Brew::Usual)) {
+                    self.look.started = self.look.order;
                     client.ask(Request::Brew(brew));
                 }
             },
+            #[cfg(feature = "surface")]
+            Action::Taste(taste) => self.judge(taste, client),
+            #[cfg(feature = "surface")]
+            Action::Test(place) => self.test(place, client),
             Action::Type(letter) => self.write(letter),
             Action::Unfit => {
                 if let Some(own) = client.store().switches() {
                     client.ask(Request::Set(Setting::Switches(Switches { has_filter: false, ..own })));
                 }
-                self.go(Page::Care);
+                self.go(now, Page::Care);
             },
             Action::User(profile) => Self::choose(client, |choices| Choices { profile, ..choices }),
+            #[cfg(feature = "surface")]
+            Action::View => {
+                self.look.is_single = !self.look.is_single;
+                self.turn_to(now, 0);
+            },
         }
     }
 
     /// Begin with the favourites, or with the hot drinks if the user has none.
-    fn begin(&mut self, client: &Client) {
+    fn begin(&mut self, now: Millis, client: &Client) {
         let store = client.store();
         let Some(user) = store.choices().and_then(|choices| store.user(choices.profile)) else { return };
-        self.look.deck = (user.favourites == Favourites::default()).then_some(Deck::Hot);
-        self.deck = 0;
+        let has_favourites = user.favourites != Favourites::default();
+        self.look.filter = if has_favourites { Filter::Favourites } else { Filter::Deck(Deck::Hot) };
+        self.deck = 0_i32;
         if self.look.page == Page::Drinks {
-            self.look.sheet = 0;
+            self.turn_to(now, 0);
         }
         self.is_begun = true;
     }
@@ -220,45 +405,36 @@ impl Screen {
     /// Change a value by one step.
     fn change(&mut self, value: Value, way: Way, client: &mut Client) {
         let store = client.store();
-        let setting = match value {
-            Value::AutoOff => store.auto_off().map(|own| Setting::AutoOff(level(own, way))),
+        let changed = match value {
             Value::BeanHeat(place) => store.beans(place).map(|own| {
                 let heat = own.temperature.map_or(0, |temperature| temperature.get().saturating_add(1));
                 let next = stepped(heat, way).checked_sub(1).map(|number| Level::new(number).or(own.temperature));
-                Setting::Beans(place, Beans { temperature: next.flatten(), ..own })
+                (place, Beans { temperature: next.flatten(), ..own })
+            }),
+            Value::BeanRoast(place) => store.beans(place).map(|own| {
+                let all = [Roast::Unknown, Roast::Light, Roast::Medium, Roast::Dark];
+                let roast = neighbour(&all, own.roast, way);
+                // A roast sets the temperature to begin with.
+                let temperature = match roast {
+                    Roast::Dark => Level::new(0),
+                    Roast::Light => Level::new(2),
+                    Roast::Medium => Level::new(1),
+                    Roast::Unknown => own.temperature,
+                };
+                (place, Beans { roast, temperature, ..own })
             }),
             Value::BeanShift(place) => store.beans(place).map(|own| {
                 let shift = neighbour(&[Shift::Weaker, Shift::None, Shift::Stronger], own.shift, way);
-                Setting::Beans(place, Beans { shift, ..own })
-            }),
-            Value::Brightness => store.choices().map(|own| {
-                let percent = match way {
-                    Way::Less => own.brightness.get().saturating_sub(BRIGHTNESS_STEP),
-                    Way::More => own.brightness.get().saturating_add(BRIGHTNESS_STEP),
-                };
-                Setting::Choices(Choices { brightness: Brightness::new(percent).unwrap_or(own.brightness), ..own })
+                (place, Beans { shift, ..own })
             }),
             Value::Coffee | Value::Extra | Value::Strength | Value::Tea => {
                 self.edit(value, way);
                 return;
             },
-            Value::Dial(place) => {
-                store.beans(place).map(|own| Setting::Beans(place, Beans { dial: level(own.dial, way), ..own }))
-            },
-            Value::Hardness => store.hardness().map(|own| Setting::Hardness(level(own, way))),
-            Value::Radio => {
-                store.radio().map(|own| Setting::Radio(neighbour(&[Radio::Off, Radio::On, Radio::Remote], own, way)))
-            },
-            Value::Saving => {
-                store.switches().map(|own| Setting::Switches(Switches { is_saving: way == Way::More, ..own }))
-            },
-            Value::Temperature => store.temperature().map(|own| Setting::Temperature(level(own, way))),
-            Value::Tones => {
-                store.switches().map(|own| Setting::Switches(Switches { has_tones: way == Way::More, ..own }))
-            },
+            Value::Dial(place) => store.beans(place).map(|own| (place, Beans { dial: level(own.dial, way), ..own })),
         };
-        if let Some(own) = setting {
-            client.ask(Request::Set(own));
+        if let Some((place, own)) = changed {
+            client.ask(Request::Set(Setting::Beans(place, own)));
         }
     }
 
@@ -272,10 +448,41 @@ impl Screen {
         }
     }
 
+    /// Choose beans, whose last cups are not known.
+    #[cfg_attr(
+        not(feature = "surface"),
+        expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "only the surface keeps cups")
+    )]
+    fn choose_beans(&mut self, beans: Option<Place>, client: &mut Client) {
+        #[cfg(feature = "surface")]
+        if choices(client).beans != beans {
+            self.look.cups = [None; 3];
+        }
+        Self::choose(client, |choices| Choices { beans, ..choices });
+    }
+
     /// Draw the page.
     #[inline]
     pub fn draw(&self, now: Millis, client: &Client, scene: &mut Scene) {
-        scene.begin(self.finger.and_then(|finger| finger.action));
+        #[cfg(feature = "surface")]
+        let share = {
+            let time = now.since(self.look.begun).min(COMING);
+            let is_chosen = client.state().is_some_and(|state| state.function == Function::Ready);
+            // It comes to rest softly.
+            let rest = COMING.saturating_sub(time).saturating_mul(255).wrapping_div(COMING);
+            let left = if is_chosen { rest.saturating_mul(rest).wrapping_div(255) } else { 0 };
+            255_u32.saturating_sub(left).saturating_cast()
+        };
+        scene.begin(Frame {
+            #[cfg(feature = "surface")]
+            album: self.album,
+            #[cfg(feature = "surface")]
+            glow: pages::glow(&self.look, client),
+            language: choices(client).comfort.language,
+            pressed: self.finger.and_then(|finger| finger.action),
+            #[cfg(feature = "surface")]
+            share,
+        });
         pages::draw(&self.look, now, client, scene);
     }
 
@@ -306,51 +513,90 @@ impl Screen {
                 recipe.strength = neighbour(fitting.get(..count).unwrap_or_default(), recipe.strength, way);
             },
             Value::Tea => recipe.tea = neighbour(&Tea::ALL, recipe.tea, way),
-            Value::AutoOff
-            | Value::BeanHeat(_)
-            | Value::BeanShift(_)
-            | Value::Brightness
-            | Value::Dial(_)
-            | Value::Hardness
-            | Value::Radio
-            | Value::Saving
-            | Value::Temperature
-            | Value::Tones => return,
+            Value::BeanHeat(_) | Value::BeanRoast(_) | Value::BeanShift(_) | Value::Dial(_) => return,
         }
         self.look.is_edited = true;
     }
 
-    /// Follow what the machine does.
-    fn follow(&mut self, now: Millis, state: &State) {
-        let has_more = state.step == Step::More;
-        if (self.was, self.question, self.had_more) != (Some(state.function), state.question, has_more) {
-            self.fresh = now.after(CALM);
+    /// Keep what a drink has told when it has ended.
+    #[cfg(feature = "surface")]
+    fn finish(&mut self, state: &State) {
+        let time = self.look.cups_time.take();
+        let coffee = state.measures.coffee;
+        let is_whole = coffee.abs_diff(TEST.into()) <= TOLERANCE;
+        let thickness = state.measures.thickness;
+        if let Some(own) = time.filter(|_| is_whole) {
+            let [_, second, third] = self.look.cups;
+            self.look.cups = [second, third, Some(Cup { thickness, time: own })];
         }
-        self.had_more = has_more;
-        let was = self.was.replace(state.function);
-        if state.question.is_some() && state.question != self.question {
-            self.tone = Some(Tone::Attention);
-        }
-        self.question = state.question;
-        if state.function == Function::Standby {
-            self.is_begun = false;
-        }
-        if was == Some(Function::Drink) && state.function != Function::Drink {
-            self.tone = Some(Tone::Done);
-        }
-        // After a program the drinks come back.
-        if state.function == Function::Drink {
-            self.go(Page::Drinks);
+        if let Tasting::Running(_) = self.look.tasting {
+            self.look.tasting = time.filter(|_| is_whole).map_or(Tasting::None, Tasting::Asked);
         }
     }
 
+    /// Keep what a drink has told when it has ended.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::unused_self, reason = "only the surface tests beans")]
+    const fn finish(&self, _state: &State) {}
+
+    /// Follow what the machine does.
+    fn follow(&mut self, now: Millis, state: &State) {
+        let own = Past::of(state);
+        let Some(was) = self.past.replace(own) else {
+            self.look.begun = now;
+            return;
+        };
+        let has_changed = (was.function, was.question) != (own.function, own.question);
+        if has_changed || (was.step == Step::More) != (own.step == Step::More) {
+            self.fresh = now.after(CALM);
+            self.look.begun = now;
+        }
+        if own.function == Function::Standby {
+            self.is_begun = false;
+        }
+        if let Some(tone) = tone(was, own) {
+            self.tone = Some(tone);
+        }
+        if was.function == Function::Drink && own.function != Function::Drink {
+            self.finish(state);
+        }
+        // After a program the drinks come back.
+        if own.function == Function::Drink {
+            self.go_drinks(now);
+        }
+    }
+
+    /// Forget a test espresso and a question of the page.
+    #[cfg(feature = "surface")]
+    const fn forget(&mut self) {
+        self.look.quick = None;
+        self.look.tasting = Tasting::None;
+    }
+
     /// Show a page from its begin on, and the drinks where they were left.
-    const fn go(&mut self, page: Page) {
+    fn go(&mut self, now: Millis, page: Page) {
+        if self.look.page == page {
+            return;
+        }
         if matches!(self.look.page, Page::Drinks) {
-            self.deck = self.look.sheet;
+            self.deck = self.look.at;
         }
         self.look.page = page;
-        self.look.sheet = if matches!(page, Page::Drinks) { self.deck } else { 0 };
+        self.look.begun = now;
+        self.turn_to(now, if matches!(page, Page::Drinks) { self.deck } else { 0 });
+    }
+
+    /// Show the drinks while one is made. A test comes back to its page.
+    fn go_drinks(&mut self, now: Millis) {
+        #[cfg(feature = "surface")]
+        if matches!(self.look.tasting, Tasting::Running(_)) {
+            return;
+        }
+        if self.look.page != Page::Drinks {
+            let begun = self.look.begun;
+            self.go(now, Page::Drinks);
+            self.look.begun = begun;
+        }
     }
 
     /// Whether a touch was meant for the page before: the machine has changed
@@ -371,8 +617,47 @@ impl Screen {
     #[must_use = "the state is only read"]
     pub fn is_held(&self) -> bool { self.finger.is_some_and(|finger| finger.action.is_some()) }
 
+    /// Whether the page is different with each picture: it moves, or has a
+    /// film.
+    #[cfg(feature = "surface")]
+    #[inline]
+    #[must_use = "the state is only read"]
+    pub fn is_moving(&self, now: Millis, client: &Client) -> bool {
+        let has_film = client.state().is_some_and(|state| {
+            state.question.is_some() || !matches!(state.function, Function::Ready | Function::Standby)
+        });
+        let is_coming = now < self.look.begun.after(COMING);
+        let is_asked = matches!(self.look.page, Page::Ask(_));
+        has_film || is_coming || is_asked || self.finger.is_some() || self.roll.is_moving()
+    }
+
+    /// Whether the display should have 60 pictures for a second.
+    #[cfg(feature = "surface")]
+    #[inline]
+    #[must_use = "the rate is only read"]
+    pub fn is_quick(&self, client: &Client) -> bool { self.look.quick.is_some() || choices(client).comfort.is_quick }
+
+    /// Whether the page waits for the machine and must not be left.
+    #[cfg(feature = "surface")]
+    const fn is_waiting(&self) -> bool { !matches!(self.look.tasting, Tasting::None) }
+
+    /// Whether the page waits for the machine and must not be left.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::unused_self, reason = "only the surface tests beans")]
+    const fn is_waiting(&self) -> bool { false }
+
+    /// Take the taste of the test espresso.
+    #[cfg(feature = "surface")]
+    fn judge(&mut self, taste: Taste, client: &Client) {
+        let (Page::Test(place), Tasting::Asked(time)) = (self.look.page, self.look.tasting) else { return };
+        let Some(beans) = client.store().beans(place) else { return };
+        let is_too_fine = client.state().is_some_and(|state| state.alarms.contains(Alarm::TooFine));
+        let temperature = client.store().temperature().unwrap_or_default();
+        self.look.tasting = Tasting::Known(time, Advice::of(taste, time, is_too_fine, &beans, temperature));
+    }
+
     /// Keep the name of the keyboard. New beans are used at once.
-    fn keep_name(&mut self, client: &mut Client) {
+    fn keep_name(&mut self, now: Millis, client: &mut Client) {
         let Page::Letters(owner) = self.look.page else { return };
         let name = Name::new(self.look.name.as_str()).unwrap_or_default();
         let setting = match owner {
@@ -383,16 +668,16 @@ impl Screen {
             },
         };
         let Some(own) = setting else {
-            self.leave(client);
+            self.leave(now, client);
             return;
         };
         client.ask(Request::Set(own));
         if let Owner::Beans(place) = owner
             && is_free(place, client)
         {
-            Self::choose(client, |choices| Choices { beans: Some(place), ..choices });
+            self.choose_beans(Some(place), client);
         }
-        self.go(self.look.page.parent());
+        self.go(now, self.look.page.parent());
     }
 
     /// Get the key of the recipe on the page.
@@ -402,10 +687,12 @@ impl Screen {
     }
 
     /// Go back. Beans without a name have no page.
-    fn leave(&mut self, client: &Client) {
+    fn leave(&mut self, now: Millis, client: &Client) {
         let page = self.look.page;
+        #[cfg(feature = "surface")]
+        self.forget();
         let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
-        self.go(if is_new { Page::Beans } else { page.parent() });
+        self.go(now, if is_new { Page::Beans } else { page.parent() });
     }
 
     /// Get the key beside the display whose light is on.
@@ -413,12 +700,22 @@ impl Screen {
     #[must_use = "the key is only read"]
     pub fn lit(&self, now: Millis, client: &Client) -> Option<Key> {
         let is_shown = client.state().is_some_and(|state| state.function == Function::Ready) && client.is_linked(now);
-        (is_shown && self.look.page == Page::Drinks).then_some(match self.look.deck {
-            None => Key::Favourites,
-            Some(Deck::Cold) => Key::Cold,
-            Some(Deck::Hot) => Key::Hot,
-            Some(Deck::ToGo) => Key::ToGo,
-        })
+        self.look.filter.key().filter(|_| is_shown && self.look.page == Page::Drinks)
+    }
+
+    /// Measure the films and the time in which an espresso flows.
+    #[cfg(feature = "surface")]
+    fn measure(&mut self, now: Millis, state: &State) {
+        self.look.film.update(now, state);
+        let is_espresso = state.function == Function::Drink && state.drink.is_some_and(|own| own.number() == 1);
+        if is_espresso && state.step == Step::Brew {
+            self.brewed = self.brewed.or(Some(now));
+        } else if let Some(begin) = self.brewed.take() {
+            // nonzero: a constant.
+            self.look.cups_time = NonZeroU16::new(now.since(begin).wrapping_div(100).saturating_cast());
+        } else {
+            // No espresso flows.
+        }
     }
 
     /// Create the display after a start.
@@ -426,81 +723,152 @@ impl Screen {
     #[must_use = "the display is only made"]
     pub const fn new(now: Millis) -> Self {
         let look = Look {
-            deck:      Some(Deck::Hot),
-            failure:   None,
-            has_signs: false,
+            at: 0,
+            begun: now,
+            #[cfg(feature = "surface")]
+            cups: [None; 3],
+            #[cfg(feature = "surface")]
+            cups_time: None,
+            ended: None,
+            failure: None,
+            #[cfg(feature = "surface")]
+            film: Film::NONE,
+            filter: Filter::Deck(Deck::Hot),
             is_edited: false,
-            is_large:  true,
-            linked:    now,
-            name:      Line::new(),
-            order:     None,
-            page:      Page::Drinks,
-            sheet:     0,
-            size:      Size::Medium,
+            caps: Caps::Large,
+            #[cfg(feature = "surface")]
+            is_single: true,
+            linked: now,
+            name: Line::new(),
+            order: None,
+            page: Page::Drinks,
+            #[cfg(feature = "surface")]
+            quick: None,
+            size: Size::Medium,
+            started: None,
+            #[cfg(feature = "surface")]
+            tasting: Tasting::None,
         };
         Self {
+            #[cfg(feature = "surface")]
+            album: None,
+            #[cfg(feature = "surface")]
+            brewed: None,
             deck: 0,
             finger: None,
             fresh: now,
-            had_more: false,
             is_begun: false,
             last: None,
             light: Light::new(now),
             look,
-            question: None,
+            news: NO_NEWS,
+            past: None,
+            roll: Roll::new(now, 0),
             tone: None,
             touched: now,
-            was: None,
+        }
+    }
+
+    /// Use the parts of the flash, or none while they are changed.
+    #[cfg(feature = "surface")]
+    #[inline]
+    pub const fn open(&mut self, album: Option<&'static Album<'static>>) { self.album = album; }
+
+    /// Choose something for a setting. 60 pictures for a second come for a
+    /// while, until the user has seen them.
+    #[cfg_attr(
+        not(feature = "surface"),
+        expect(
+            clippy::needless_pass_by_ref_mut,
+            clippy::unused_self,
+            unused_variables,
+            reason = "only the surface has 60 pictures"
+        )
+    )]
+    fn pick(&mut self, now: Millis, topic: Topic, number: u8, client: &mut Client) {
+        #[cfg(feature = "surface")]
+        if topic == Topic::Rate && number > 0 && !choices(client).comfort.is_quick {
+            self.look.quick = Some(now.after(QUICK));
+            self.go(now, Page::Quick);
+            return;
+        }
+        for setting in topic.settings(number, client.store()).into_iter().flatten() {
+            client.ask(Request::Set(setting));
         }
     }
 
     /// Prepare a page that the user has chosen.
     fn prepare(&mut self, client: &Client) {
-        match self.look.page {
-            Page::Letters(owner) => {
-                let name = match owner {
-                    Owner::Beans(place) => client.store().beans(place).map(|own| own.name),
-                    Owner::User(profile) => client.store().user(profile).map(|own| own.name),
-                };
-                self.look.name = Line::new().text(name.unwrap_or_default().as_str());
-                self.look.has_signs = false;
-                self.look.is_large = self.look.name.as_str().is_empty();
-            },
-            Page::Recipe(_) => {
-                self.look.size = Size::Medium;
-                self.look.order = None;
-                self.look.is_edited = false;
-            },
-            Page::Alarms
-            | Page::Ask(_)
-            | Page::Beans
-            | Page::Blend(_)
-            | Page::Care
-            | Page::Drinks
-            | Page::Information
-            | Page::Menu
-            | Page::Profiles
-            | Page::Settings => {},
+        if let Page::Letters(owner) = self.look.page {
+            let name = match owner {
+                Owner::Beans(place) => client.store().beans(place).map(|own| own.name),
+                Owner::User(profile) => client.store().user(profile).map(|own| own.name),
+            };
+            self.look.name = Line::new().text(name.unwrap_or_default().as_str());
+            self.look.caps = if self.look.name.as_str().is_empty() { Caps::Large } else { Caps::Small };
+        } else if let Page::Recipe(_) = self.look.page {
+            self.look.size = Size::Medium;
+            self.look.order = None;
+            self.look.is_edited = false;
+        } else {
+            // The others need nothing.
         }
     }
 
-    /// Show the drinks of `key`.
+    /// Show the drinks of `key`, or all of them if its light is on already.
     fn press(&mut self, now: Millis, key: Key, client: &Client) {
         if !self.light.touch(now, client) {
             self.look.failure = None;
             self.tone = Some(Tone::Click);
-            self.look.deck = key.deck();
+            let is_lit = self.lit(now, client) == Some(key);
+            self.look.filter = if is_lit { Filter::All } else { key.filter() };
+            self.go(now, Page::Drinks);
+            self.look.begun = now;
+            self.turn_to(now, 0);
             self.is_begun = true;
-            self.go(Page::Drinks);
-            self.look.sheet = 0;
+        }
+    }
+
+    /// Move the slider of a recipe with the finger.
+    fn slide(&mut self, value: Value, begin: u8, way: i32) {
+        let Some(ref mut order) = self.look.order else { return };
+        let (room, step) = if value == Value::Coffee {
+            (COFFEE, COFFEE_STEP)
+        } else {
+            (if order.key.drink.extra() == Extra::Milk { MILK } else { WATER }, 1)
+        };
+        let whole = i32::from(room.end().saturating_sub(*room.start()));
+        let moved = way.saturating_mul(whole).checked_div(SLIDER).unwrap_or_default();
+        let free = i32::from(begin).saturating_add(moved).clamp((*room.start()).into(), (*room.end()).into());
+        let next =
+            free.saturating_cast::<u8>().checked_div(step).unwrap_or_default().saturating_mul(step).max(*room.start());
+        let into = if value == Value::Coffee { &mut order.recipe.coffee } else { &mut order.recipe.extra };
+        if *into != next {
+            *into = next;
+            self.look.is_edited = true;
         }
     }
 
     /// Get the tone that is due, once.
     #[inline]
-    pub fn take_tone(&mut self, client: &Client) -> Option<Tone> {
+    pub fn take_tone(&mut self, client: &Client) -> Option<Sound> {
         let has_tones = client.store().switches().is_some_and(|own| own.has_tones);
-        self.tone.take().filter(|_| has_tones)
+        let is_soft = choices(client).comfort.is_soft;
+        let tone = self.tone.take().filter(|_| has_tones)?;
+        Some(Sound { is_soft: is_soft && tone != Tone::Alarm, tone })
+    }
+
+    /// Make a test espresso of the beans, which are used from now on.
+    #[cfg(feature = "surface")]
+    fn test(&mut self, place: Place, client: &mut Client) {
+        let Some(drink) = Drink::new(1) else { return };
+        self.choose_beans(Some(place), client);
+        let key = Recipe { drink, profile: choices(client).profile, size: Size::Medium };
+        let usual = drink.given(Size::Medium);
+        let order = Order { key, recipe: Contents { coffee: TEST, ..usual } };
+        self.look.started = Some(order);
+        self.look.tasting = Tasting::Running(place);
+        client.ask(Request::Brew(Brew::Own(order)));
     }
 
     /// Follow a touch on the page that `scene` shows.
@@ -510,70 +878,103 @@ impl Screen {
             self.touched = now;
         }
         match event {
-            Event::Finger(place) => {
-                if let Some(ref mut finger) = self.finger {
-                    finger.last = place;
-                    return;
-                }
-                // The first touch of a dark display does nothing else.
-                let was_dark = self.light.touch(now, client);
-                // The same holds for a notice, which hides what is below. Stop
-                // always acts.
-                let has_notice = self.look.failure.take().is_some();
-                let below = scene.action_at(place);
-                let is_hasty = self.is_hasty(now, place, below);
-                let wakes = was_dark || has_notice && below != Some(Action::Act(Act::Stop));
-                let action = below.filter(|_| !wakes && !is_hasty);
-                if !is_hasty && (action.is_some() || wakes) {
-                    self.last = Some(Tap { action, at: now, place });
-                }
-                self.finger = Some(Finger { action, first: place, last: place, repeat: now.after(HOLD), wakes });
-                if action.is_some() {
-                    self.tone = Some(Tone::Click);
-                }
-                // These do not wait for the end of the touch.
-                if let Some(own) = action.filter(|&own| is_quick(own)) {
-                    self.apply(own, client);
-                }
-            },
+            Event::Finger(place) if self.finger.is_some() => self.touch_on(now, place, client),
+            Event::Finger(place) => self.touch_down(now, place, scene, client),
             Event::Gone => {
+                let reach = pages::reach(&self.look, client);
+                let has_moved = self.finger.is_some_and(|own| own.action.is_none() && !own.wakes);
+                self.roll.release(now, reach);
                 let Some(finger) = self.finger.take().filter(|own| !own.wakes) else { return };
-                if finger.action.is_some_and(is_quick) {
+                if finger.slide.is_some() || finger.action.is_some_and(is_quick) {
                     return;
                 }
-                if self.turn(&finger, scene, client) {
+                if has_moved {
                     self.last = None;
                     return;
                 }
                 if let Some(action) = finger.action
                     && scene.action_at(finger.last) == Some(action)
                 {
-                    self.apply(action, client);
+                    self.apply(now, action, client);
                 }
             },
             Event::Key(key) => self.press(now, key, client),
-            // Only the chosen key counts.
+            // The fields are made to a key before.
             Event::Keys(_) => {},
             // Its end is not known, so it does nothing any more.
             Event::Lost => {
+                self.roll.release(now, pages::reach(&self.look, client));
                 if let Some(ref mut finger) = self.finger {
                     finger.action = None;
+                    finger.slide = None;
                     finger.wakes = true;
                 }
             },
         }
     }
 
-    /// Turn the page after a swipe, if it has another part. Returns whether it
-    /// was a swipe.
-    fn turn(&mut self, finger: &Finger, scene: &Scene, client: &mut Client) -> bool {
-        let ([from, _], [to, _]) = (finger.first, finger.last);
-        let action = if to < from { Action::Next } else { Action::Previous };
-        let is_swipe = from.abs_diff(to) >= SWIPE;
-        if is_swipe && scene.offers(action) {
-            self.apply(action, client);
+    /// Take a finger that comes to the display.
+    fn touch_down(&mut self, now: Millis, place: [u16; 2], scene: &Scene, client: &mut Client) {
+        // The first touch of a dark display does nothing else.
+        let was_dark = self.light.touch(now, client);
+        // The same holds for a notice, which hides what is below. Stop always
+        // acts.
+        let has_notice = self.look.failure.take().is_some();
+        // A touch of a page that moves only stops it.
+        let has_moved = self.roll.hold(now, place);
+        let below = scene.action_at(place).filter(|&own| !has_moved || own == Action::Act(Act::Stop));
+        let is_hasty = self.is_hasty(now, place, below);
+        let wakes = was_dark || has_notice && below != Some(Action::Act(Act::Stop));
+        let action = below.filter(|_| !wakes && !is_hasty);
+        if !is_hasty && (action.is_some() || wakes) {
+            self.last = Some(Tap { action, at: now, place });
         }
-        is_swipe
+        // A finger beside all keys can move the page, too.
+        self.finger = Some(Finger {
+            action,
+            first: place,
+            last: place,
+            repeat: now.after(HOLD),
+            slide: None,
+            wakes: wakes || is_hasty,
+        });
+        if action.is_some() {
+            self.tone = Some(Tone::Click);
+        }
+        // These do not wait for the end of the touch.
+        if let Some(own) = action.filter(|&own| is_quick(own)) {
+            self.apply(now, own, client);
+        }
+    }
+
+    /// Follow a finger that moves.
+    fn touch_on(&mut self, now: Millis, place: [u16; 2], client: &Client) {
+        let Some(mut finger) = self.finger else { return };
+        finger.last = place;
+        let ([from, _], [to, _]) = (finger.first, place);
+        if let Some(Action::Change(value @ (Value::Coffee | Value::Extra), _)) = finger.action
+            && from.abs_diff(to) >= SLACK
+            && let Some(order) = self.look.order
+        {
+            let begin = if value == Value::Coffee { order.recipe.coffee } else { order.recipe.extra };
+            finger.slide = finger.slide.or(Some((value, begin)));
+            finger.action = None;
+        }
+        if let Some((value, begin)) = finger.slide {
+            self.slide(value, begin, i32::from(to).saturating_sub(from.into()));
+        } else if !finger.wakes && self.roll.drag(now, place, pages::reach(&self.look, client)) {
+            finger.action = None;
+            self.look.at = self.roll.at();
+        } else {
+            // It has not moved far enough.
+        }
+        self.finger = Some(finger);
+    }
+
+    /// Show the page from another place on.
+    const fn turn_to(&mut self, now: Millis, at: i32) {
+        self.roll = Roll::new(now, at);
+        self.look.at = at;
     }
 
     /// Follow the time and the machine.
@@ -583,19 +984,43 @@ impl Screen {
         if client.is_linked(now) {
             self.look.linked = now;
         }
-        if let Some(failure) = client.take_failure() {
+        if let Some(failure) = client.take_failure(now) {
             self.look.failure = Some((failure, now.after(NOTICE)));
-            self.tone = Some(Tone::Attention);
+            self.tone = Some(Tone::Question);
         }
         self.look.failure = self.look.failure.filter(|&(_, until)| now < until);
         if let Some(state) = client.state().copied() {
             self.follow(now, &state);
+            #[cfg(feature = "surface")]
+            self.measure(now, &state);
+            if state.function != Function::Standby && !self.is_begun {
+                self.begin(now, client);
+            }
         }
-        if !self.is_begun && client.state().is_some_and(|state| state.function != Function::Standby) {
-            self.begin(client);
+        if *client.news() != self.news {
+            self.news = *client.news();
+            self.look.ended = pages::update::ended(&self.news);
+            if let Some((_, has_worked)) = self.look.ended {
+                self.tone = Some(if has_worked { Tone::Updated } else { Tone::Question });
+            }
         }
-        if now >= self.touched.after(HOME) && self.look.page != Page::Drinks {
-            self.go(Page::Drinks);
+        #[cfg(feature = "surface")]
+        if self.look.quick.is_some_and(|until| now >= until) {
+            self.look.quick = None;
+            self.go(now, Page::Topic(Topic::Rate));
+        }
+        if now >= self.touched.after(HOME) && self.look.page != Page::Drinks && !self.is_waiting() {
+            self.go(now, Page::Drinks);
+        }
+        self.roll.update(now, pages::reach(&self.look, client));
+        self.look.at = self.roll.at();
+        #[cfg(feature = "surface")]
+        if self.look.page == Page::Drinks
+            && self.look.is_single
+            && !self.roll.is_moving()
+            && let Some(drink) = pages::drinks::middle(&self.look, client)
+        {
+            let _order = client.recipe(Recipe { drink, profile: choices(client).profile, size: Size::Medium });
         }
         if let Some(key) = self.key(client) {
             let order = client.recipe(key);
@@ -610,7 +1035,7 @@ impl Screen {
         {
             finger.repeat = now.after(REPEAT);
             self.touched = now;
-            self.apply(action, client);
+            self.apply(now, action, client);
         }
     }
 
@@ -622,7 +1047,11 @@ impl Screen {
                 if Name::new(longer.as_str()).is_some() {
                     self.look.name = longer;
                 }
-                self.look.is_large = character == ' ';
+                self.look.caps = match (character, self.look.caps) {
+                    (_, Caps::Signs) => Caps::Signs,
+                    (' ', _) => Caps::Large,
+                    _ => Caps::Small,
+                };
             },
             Letter::Erase => {
                 let name = self.look.name;
@@ -630,9 +1059,46 @@ impl Screen {
                 let shorter = text.char_indices().next_back().and_then(|(end, _)| text.get(..end));
                 self.look.name = Line::new().text(shorter.unwrap_or_default());
             },
-            Letter::Other => self.look.has_signs = !self.look.has_signs,
-            Letter::Shift => self.look.is_large = !self.look.is_large,
+            Letter::Other => {
+                self.look.caps = if self.look.caps == Caps::Signs { Caps::Small } else { Caps::Signs };
+            },
+            Letter::Shift => {
+                self.look.caps = if self.look.caps == Caps::Large { Caps::Small } else { Caps::Large };
+            },
         }
+    }
+}
+
+/// Get the tone for a change of the machine.
+fn tone(was: Past, own: Past) -> Option<Tone> {
+    if own.alarm.is_some() && own.alarm != was.alarm {
+        return Some(Tone::Alarm);
+    }
+    if own.question.is_some() && own.question != was.question {
+        return Some(Tone::Question);
+    }
+    let is_done = own.step == Step::More && was.step != Step::More;
+    let has_ended = was.function == Function::Drink && own.function != Function::Drink && was.step != Step::More;
+    if is_done || has_ended {
+        return Some(Tone::Done);
+    }
+    if own.function != was.function {
+        return match (was.function, own.function) {
+            (_, Function::SwitchOn) => Some(Tone::On),
+            (_, Function::SwitchOff) => Some(Tone::Off),
+            (Function::SwitchOn, Function::Ready) => Some(Tone::Ready),
+            _ => None,
+        };
+    }
+    let accessories = |past: Past| !matches!(past.accessory, Accessory::None);
+    let parts = |past: Past| [past.fittings[0], past.fittings[1], accessories(past)];
+    let (before, after) = (parts(was), parts(own));
+    if before.into_iter().zip(after).any(|(old, new)| old && !new) {
+        Some(Tone::TakeOut)
+    } else if before != after {
+        Some(Tone::PutIn)
+    } else {
+        None
     }
 }
 
@@ -645,8 +1111,12 @@ fn is_free(place: Place, client: &Client) -> bool {
     client.store().beans(place).is_none_or(|own| own.name.as_str().is_empty())
 }
 
-/// Whether an action does not wait for the end of its touch.
-const fn is_quick(action: Action) -> bool { matches!(action, Action::Act(Act::Stop) | Action::Change(..)) }
+/// Whether an action does not wait for the end of its touch. The sliders of a
+/// recipe wait, as the finger can move them.
+const fn is_quick(action: Action) -> bool {
+    let is_slider = matches!(action, Action::Change(Value::Coffee | Value::Extra, _));
+    matches!(action, Action::Act(Act::Stop) | Action::Change(..)) && !is_slider
+}
 
 /// Get the next level, or the same one at the end.
 fn level<const MOST: u8>(own: Level<MOST>, way: Way) -> Level<MOST> {

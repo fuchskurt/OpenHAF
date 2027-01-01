@@ -1,5 +1,8 @@
 //! What a touch of an area or of a key does.
 
+use crate::topic::Topic;
+#[cfg(feature = "surface")]
+use crate::{advice::Taste, tone::Tone};
 use ecam_messages::{
     drink::{Drink, Page as Deck},
     recipe::{Profile, Size},
@@ -7,6 +10,8 @@ use ecam_messages::{
     setting::Place,
     state::Function,
 };
+#[cfg(feature = "surface")]
+use ecam_talk::tile::Place as Spot;
 
 /// Key beside the display.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,13 +27,37 @@ pub enum Key {
 }
 
 impl Key {
-    /// Get the page of its drinks, `None` for the favourites.
-    pub(crate) const fn deck(self) -> Option<Deck> {
+    /// Get the drinks that it shows.
+    pub(crate) const fn filter(self) -> Filter {
         match self {
-            Self::Cold => Some(Deck::Cold),
-            Self::Favourites => None,
-            Self::Hot => Some(Deck::Hot),
-            Self::ToGo => Some(Deck::ToGo),
+            Self::Cold => Filter::Deck(Deck::Cold),
+            Self::Favourites => Filter::Favourites,
+            Self::Hot => Filter::Deck(Deck::Hot),
+            Self::ToGo => Filter::Deck(Deck::ToGo),
+        }
+    }
+}
+
+/// Which drinks are shown.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Filter {
+    /// All.
+    All,
+    /// Those of a key.
+    Deck(Deck),
+    /// Favourites of the profile.
+    Favourites,
+}
+
+impl Filter {
+    /// Get the key whose light is on.
+    pub(crate) const fn key(self) -> Option<Key> {
+        match self {
+            Self::All => None,
+            Self::Deck(Deck::Cold) => Some(Key::Cold),
+            Self::Deck(Deck::Hot) => Some(Key::Hot),
+            Self::Deck(Deck::ToGo) => Some(Key::ToGo),
+            Self::Favourites => Some(Key::Favourites),
         }
     }
 }
@@ -56,10 +85,24 @@ pub(crate) enum Page {
     Menu,
     /// Choice of the profile.
     Profiles,
+    /// Question whether the display can show 60 pictures for a second.
+    #[cfg(feature = "surface")]
+    Quick,
     /// Recipe of a drink.
     Recipe(Drink),
     /// Settings.
     Settings,
+    /// Each tone.
+    #[cfg(feature = "surface")]
+    Sounds,
+    /// Question before a tile switches something.
+    #[cfg(feature = "surface")]
+    Switch(Spot),
+    /// Test espresso of beans.
+    #[cfg(feature = "surface")]
+    Test(Place),
+    /// Setting.
+    Topic(Topic),
 }
 
 impl Page {
@@ -67,7 +110,15 @@ impl Page {
     pub(crate) const fn parent(self) -> Self {
         match self {
             Self::Alarms | Self::Drinks | Self::Menu | Self::Recipe(_) => Self::Drinks,
-            Self::Ask(Function::Restore) => Self::Settings,
+            #[cfg(feature = "surface")]
+            Self::Quick => Self::Topic(Topic::Rate),
+            #[cfg(feature = "surface")]
+            Self::Sounds => Self::Topic(Topic::Tones),
+            #[cfg(feature = "surface")]
+            Self::Switch(_) => Self::Drinks,
+            #[cfg(feature = "surface")]
+            Self::Test(place) => Self::Blend(place),
+            Self::Ask(Function::Restore) | Self::Topic(_) => Self::Settings,
             Self::Ask(_) => Self::Care,
             Self::Beans | Self::Care | Self::Information | Self::Profiles | Self::Settings => Self::Menu,
             Self::Blend(_) => Self::Beans,
@@ -98,34 +149,22 @@ pub(crate) enum Way {
 /// Value that the user changes step by step.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Value {
-    /// Time until the machine turns itself off.
-    AutoOff,
     /// Temperature that the beans want.
     BeanHeat(Place),
+    /// Roast of the beans.
+    BeanRoast(Place),
     /// Strength that the beans change.
     BeanShift(Place),
-    /// Brightness of the display.
-    Brightness,
     /// Coffee of a recipe.
     Coffee,
     /// Dial of the grinder for the beans.
     Dial(Place),
     /// Milk or water of a recipe.
     Extra,
-    /// Water hardness.
-    Hardness,
-    /// Permission of the radio module.
-    Radio,
-    /// Energy saving.
-    Saving,
     /// Strength of a recipe.
     Strength,
     /// Temperature of a tea.
     Tea,
-    /// Temperature of the coffee.
-    Temperature,
-    /// Tones.
-    Tones,
 }
 
 /// Key of the keyboard.
@@ -146,12 +185,17 @@ pub(crate) enum Letter {
 pub(crate) enum Action {
     /// Tell the running program something.
     Act(Act),
+    /// Take the advice for the beans.
+    #[cfg(feature = "surface")]
+    Adopt,
     /// Go back.
     Back,
     /// Change a value.
     Change(Value, Way),
     /// Choose beans, or none.
     Choose(Option<Place>),
+    /// Close the page of an update.
+    Close,
     /// Free the place of beans.
     Delete(Place),
     /// Add the drink of the recipe to the favourites, or take it away.
@@ -164,22 +208,40 @@ pub(crate) enum Action {
     Keep,
     /// Keep the name.
     Name,
-    /// Show the next part of the page.
-    Next,
     /// Go back to the recipe of the firmware.
     Original,
-    /// Show the part of the page before.
-    Previous,
+    /// Choose the one with this number for a setting.
+    Pick(Topic, u8),
+    /// Play a tone.
+    #[cfg(feature = "surface")]
+    Play(Tone),
+    /// Switch what a tile shows.
+    #[cfg(feature = "surface")]
+    Press(Spot),
+    /// Keep 60 pictures for a second.
+    #[cfg(feature = "surface")]
+    Quick,
+    /// Restart the display with the new pictures.
+    Renew,
     /// Start a program.
     Run(Function),
     /// Choose the size.
     Size(Size),
     /// Make the drink of the recipe.
     Start,
+    /// Tell how the test espresso tasted.
+    #[cfg(feature = "surface")]
+    Taste(Taste),
+    /// Make a test espresso.
+    #[cfg(feature = "surface")]
+    Test(Place),
     /// Use the keyboard.
     Type(Letter),
     /// Tell that the water filter was taken out.
     Unfit,
     /// Choose a profile.
     User(Profile),
+    /// Show one large drink, or six small ones.
+    #[cfg(feature = "surface")]
+    View,
 }

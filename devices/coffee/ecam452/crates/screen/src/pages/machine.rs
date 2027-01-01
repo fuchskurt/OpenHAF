@@ -1,13 +1,21 @@
 //! Pages of the machine, which come by themselves.
+#![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use super::{BODY, Button, GAP, button, drinks};
+use super::{COLUMN, KEY, KEYS, key, round};
 use crate::{
-    action::{Action, Page},
+    action::Action,
+    font::Type,
+    hand::Hand,
     line::Line,
-    scene::{Align, Area, Colour, Scene, Style},
-    symbol::{Picture, Sign},
-    words,
+    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    screen::Look,
+    symbol::Sign,
+    words::{self, Words},
 };
+#[cfg(not(feature = "surface"))]
+use crate::{action::Page, client::Client, pages::drinks};
+#[cfg(feature = "surface")]
+use crate::{film, hand::room};
 use ecam_messages::{
     drink::{Drink, Extra},
     request::{Act, Greeting},
@@ -18,77 +26,136 @@ use ecam_model::{
     view::{Alarm, Question},
 };
 
-/// Button that turns the machine off.
-const OFF: Button<'_> =
-    Button { action: Action::Run(Function::SwitchOff), colour: Colour::STOP, text: "Ausschalten" };
+/// Get the hand movements before a program starts.
+pub const fn before(function: Function) -> Option<Hand> {
+    match function {
+        Function::Cleaning => Some(Hand::CleanMilk),
+        Function::Descaling => Some(Hand::Descaler),
+        Function::Emptying => Some(Hand::Circuit),
+        Function::Filter => Some(Hand::Filter),
+        Function::Removal => Some(Hand::BrewUnit),
+        Function::Rinse => Some(Hand::Cup),
+        Function::Blocked
+        | Function::Drink
+        | Function::Filling
+        | Function::Missing
+        | Function::NoWater
+        | Function::Ready
+        | Function::Restore
+        | Function::Standby
+        | Function::Start
+        | Function::SwitchOff
+        | Function::SwitchOn => None,
+    }
+}
+
+/// Get the area of the words, beside a film or without one.
+pub const fn column(has_film: bool) -> Area { if has_film { COLUMN } else { Area::ALL.narrowed(18) } }
 
 /// Draw that the touch panel does not answer.
 pub fn deaf(scene: &mut Scene) {
-    message(Picture::Link, "Das Display reagiert nicht auf Ber\u{fc}hrungen. Netzstecker kurz ziehen", scene);
+    let text = Words(
+        "Das Display reagiert nicht auf Berührungen. Netzstecker kurz ziehen",
+        "The display does not react to touches. Pull the plug for a moment",
+    );
+    message(text, scene);
 }
 
 /// Draw that the power board has another version of the messages.
 pub fn foreign(greeting: Greeting, scene: &mut Scene) {
-    message(Picture::Info, "Firmware aktualisieren", scene);
-    let versions = Line::new()
-        .text("Display ")
-        .text(env!("CARGO_PKG_VERSION"))
-        .text("   Leistungsplatine ")
-        .version(greeting.firmware);
-    scene.text(BODY.lines(220, 244), Style::SMALL.at(Align::Middle).with(Colour::FAINT), versions.as_str());
+    message(Words("Firmware aktualisieren", "Update the firmware"), scene);
+    let name = Words("   Leistungsplatine ", "   Power board ").tell(scene.language());
+    let own = Line::new().text("Display ").text(env!("CARGO_PKG_VERSION"));
+    let versions = own.text(name).version(greeting.firmware);
+    let style = Style::new(Type::Side).at(Align::Middle).with(Colour::FAINT);
+    scene.text(Area::ALL.narrowed(18).lines(240, 270), style, versions.as_str());
 }
 
-/// Draw a text with a symbol above it.
-fn message(picture: Picture, text: &str, scene: &mut Scene) {
-    scene.picture(Area::ALL.lines(70, 130), picture, Colour::GOLD);
-    scene.paragraph(Area::ALL.narrowed(24).lines(140, 240), Style::TEXT.at(Align::Middle), text);
+/// Draw a hand movement. Returns whether it is there.
+#[cfg(feature = "surface")]
+pub fn hands(own: Option<Hand>, look: &Look, now: Millis, scene: &mut Scene) -> bool {
+    own.is_some_and(|hand| room::draw(hand, now.since(look.begun), scene))
+}
+
+/// Without the surface there is no hand movement.
+#[cfg(not(feature = "surface"))]
+pub const fn hands(_own: Option<Hand>, _look: &Look, _now: Millis, _scene: &Scene) -> bool { false }
+
+/// Draw a text in the middle.
+fn message(text: Words, scene: &mut Scene) {
+    let area = Area::ALL.narrowed(40).lines(80, 236);
+    scene.sign(Area::ALL.lines(44, 80), Sign::Warning, Colour::AMBER);
+    let style = Style::new(Type::State).at(Align::Middle);
+    scene.paragraph(area, style, Flow::Middle, text.tell(scene.language()));
+}
+
+/// Get the hand movement for what the program asks.
+fn asked(question: Question, text: Words, state: &State) -> Option<Hand> {
+    Some(match question {
+        _ if state.alarms.contains(Alarm::WaterCircuit) => Hand::Tank,
+        Question::BrewUnit => Hand::BrewUnit,
+        Question::Coffee if state.alarms.contains(Alarm::Waiting) => Hand::Beans,
+        Question::Coffee => Hand::Powder,
+        Question::Confirm => match state.function {
+            Function::Cleaning => Hand::CleanMilk,
+            Function::Blocked | Function::Missing | Function::Removal => Hand::BrewUnit,
+            Function::Descaling
+            | Function::Drink
+            | Function::Emptying
+            | Function::Filling
+            | Function::Filter
+            | Function::NoWater
+            | Function::Ready
+            | Function::Restore
+            | Function::Rinse
+            | Function::Standby
+            | Function::Start
+            | Function::SwitchOff
+            | Function::SwitchOn => return None,
+        },
+        Question::Done => return None,
+        Question::EmptyTank | Question::FillTank => Hand::Tank,
+        Question::PlaceCup => Hand::Cup,
+        Question::TakeCup => Hand::CupAway,
+        Question::Refit | Question::Refresh if !state.switches.has_tank => Hand::Tank,
+        Question::Refit | Question::Refresh if !state.switches.has_container => Hand::Grounds,
+        Question::Refit if text == words::SPOUT => Hand::SpoutIn,
+        Question::Refit => Hand::MilkIn,
+        Question::Refresh if state.switches.is_water_low || !state.alarms.contains(Alarm::GroundsFull) => Hand::Tank,
+        Question::Refresh => Hand::Grounds,
+    })
 }
 
 /// Draw what the program waits for.
-pub fn question(state: &State, scene: &mut Scene) {
-    let Some(asked) = state.question else { return };
-    title(state, scene);
-    let (text, answer) = words::question(asked, state);
-    let picture = match asked {
-        _ if state.alarms.contains(Alarm::WaterCircuit) => Picture::Tank,
-        Question::BrewUnit => Picture::BrewUnit,
-        Question::Coffee if state.alarms.contains(Alarm::Waiting) => Picture::Beans,
-        Question::Confirm => program(state.function),
-        Question::Done => Picture::Done,
-        Question::EmptyTank | Question::FillTank => Picture::Tank,
-        Question::Coffee | Question::PlaceCup | Question::TakeCup => Picture::Coffee,
-        Question::Refit | Question::Refresh if !state.switches.has_tank => Picture::Tank,
-        Question::Refit | Question::Refresh if !state.switches.has_container => Picture::Container,
-        Question::Refit if text == words::SPOUT => Picture::Water,
-        Question::Refit => Picture::Milk,
-        Question::Refresh if state.switches.is_water_low || !state.alarms.contains(Alarm::GroundsFull) => Picture::Tank,
-        Question::Refresh => Picture::Container,
-    };
-    scene.picture(BODY.lines(4, 76), picture, Colour::GOLD);
-    scene.paragraph(BODY.narrowed(GAP).lines(80, 184), Style::TEXT.at(Align::Middle), text);
-    let buttons = BODY.lines(196, BODY.height);
-    let leave = leave(state).filter(|_| asked != Question::Done);
-    let count = u16::from(answer.is_some()).saturating_add(leave.is_some().into());
-    if let Some(own) = leave {
-        button(buttons.column(0, count, GAP), own, scene);
-    }
+pub fn question(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
+    let Some(own) = state.question else { return };
+    let (text, answer) = words::question(own, state);
+    let has_film = hands(asked(own, text, state), look, now, scene);
+    let area = column(has_film);
+    let below = title(state, area, scene);
+    let rest = area.lines(below, 240);
+    scene.paragraph(rest, Style::new(Type::State).with(Colour::AMBER), Flow::Top, text.tell(scene.language()));
     if let Some(name) = answer {
-        let own = Button { action: Action::Act(Act::Confirm), colour: Colour::GO, text: name };
-        button(buttons.column(count.saturating_sub(1), count, GAP), own, scene);
+        key(KEYS.left(KEY), Metal::Main, name, Action::Act(Act::Confirm), scene);
+    }
+    if let Some((metal, words, action)) = leave(state).filter(|_| own != Question::Done) {
+        let place = if answer.is_some() { KEYS.right(KEY) } else { KEYS.left(KEY) };
+        key(place, metal, words, action, scene);
     }
 }
 
-/// Get the button that ends a program, `None` if it cannot be left.
-const fn leave(state: &State) -> Option<Button<'static>> {
+/// Get the key that ends a program, `None` if it cannot be left.
+const fn leave(state: &State) -> Option<(Metal, Words, Action)> {
+    let off = Some((Metal::Side, Words("Ausschalten", "Switch off"), Action::Run(Function::SwitchOff)));
     match state.function {
         Function::Cleaning
         | Function::Drink
         | Function::Filter
         | Function::NoWater
         | Function::Removal
-        | Function::Rinse => Some(Button { action: Action::Act(Act::Stop), colour: Colour::STOP, text: "Stopp" }),
-        Function::Descaling | Function::Emptying => Some(OFF),
-        Function::SwitchOn if matches!(state.question, Some(Question::Refresh)) => Some(OFF),
+        | Function::Rinse => Some((Metal::Stop, Words("Stopp", "Stop"), Action::Act(Act::Stop))),
+        Function::Descaling | Function::Emptying => off,
+        Function::SwitchOn if matches!(state.question, Some(Question::Refresh)) => off,
         Function::Blocked
         | Function::Filling
         | Function::Missing
@@ -101,93 +168,108 @@ const fn leave(state: &State) -> Option<Button<'static>> {
     }
 }
 
-/// Get the symbol of a program.
-pub const fn program(function: Function) -> Picture {
-    match function {
-        Function::Blocked | Function::Missing | Function::Removal => Picture::BrewUnit,
-        Function::Cleaning => Picture::Milk,
-        Function::Descaling => Picture::Descale,
-        Function::Drink => Picture::Coffee,
-        Function::Emptying | Function::Filling | Function::NoWater => Picture::Tank,
-        Function::Filter => Picture::Filter,
-        Function::Ready | Function::Standby | Function::Start | Function::SwitchOff | Function::SwitchOn => {
-            Picture::Power
-        },
-        Function::Restore => Picture::Gear,
-        Function::Rinse => Picture::Rinse,
-    }
-}
-
 /// Draw the running program.
-pub fn running(state: &State, scene: &mut Scene) {
-    title(state, scene);
-    scene.text(BODY.lines(0, 32), Style::TEXT.at(Align::Middle).with(Colour::GOLD), words::step(state.step));
-    let bar = BODY.narrowed(GAP).lines(44, 64);
-    scene.panel(bar, Colour::TILE);
-    let width = u32::from(bar.width).saturating_mul(state.progress.min(100).into()).checked_div(100).unwrap_or(0);
-    if width >= 20 {
-        scene.panel(bar.left(width.saturating_cast()), Colour::GOLD);
+#[cfg_attr(not(feature = "surface"), expect(unused_variables, reason = "only the surface needs all of them"))]
+pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
+    #[cfg(feature = "surface")]
+    let has_film = film::draw(look, now, state, scene);
+    #[cfg(not(feature = "surface"))]
+    let has_film = false;
+    let area = column(has_film);
+    let below = title(state, area, scene);
+    let style = Style::new(Type::State).with(Colour::AMBER);
+    let is_done = state.step == Step::More;
+    let text = if is_done { Words("Ist fertig", "Is ready") } else { words::step(state.step) };
+    scene.paragraph(
+        area.lines(below, 124.max(below.saturating_add(28))),
+        style,
+        Flow::Top,
+        text.tell(scene.language()),
+    );
+    amounts(look, state, scene);
+    let bar = COLUMN.left(KEY).lines(226, 234);
+    if !is_done {
+        scene.bar(bar, u32::from(state.progress).saturating_mul(10), Colour::AMBER);
     }
-    let content = BODY.lines(76, 184);
-    match state.drink {
-        Some(drink) if state.function == Function::Drink => amounts(state, drink, content, scene),
-        _ => scene.picture(content, program(state.function), Colour::TEXT),
-    }
-    let buttons = BODY.lines(196, BODY.height);
-    let Some(own) = leave(state) else { return };
-    if state.step == Step::More {
-        let more = Button { action: Action::Act(Act::More), colour: Colour::GO, text: "Mehr" };
-        button(buttons.column(0, 2, GAP), more, scene);
-        button(buttons.column(1, 2, GAP), Button { text: "Fertig", colour: Colour::TILE, ..own }, scene);
+    let Some((metal, words, action)) = leave(state) else { return };
+    if is_done {
+        key(KEYS.left(104), Metal::Main, Words("Fertig", "Done"), action, scene);
+        round([130, KEYS.y], Sign::Plus, Action::Act(Act::More), scene);
     } else {
-        button(buttons, own, scene);
+        key(KEYS.left(KEY), metal, words, action, scene);
     }
 }
 
-/// Draw the amounts of a drink.
-fn amounts(state: &State, drink: Drink, area: Area, scene: &mut Scene) {
-    let measures = &state.measures;
-    let coffee = drink.has_coffee().then(|| (Line::new().number(measures.coffee.into()), "ml Kaffee"));
-    let extra = match drink.extra() {
-        Extra::Milk => Some((Line::new().tenths(measures.milk.into()), "s Milch")),
-        Extra::None => None,
-        Extra::Water => Some((Line::new().number(measures.water.into()), "ml Wasser")),
+/// Draw the amount of what flows now, or the share of the program.
+fn amounts(look: &Look, state: &State, scene: &mut Scene) {
+    let language = scene.language();
+    let (coffee, milk, water) = look.flowed(state);
+    let whole = look.recipe(state);
+    let of = Words("von ", "of ").tell(language);
+    let ml =
+        |now: u32, most: u32| (Line::new().number(now), "ml", most > 0, Line::new().text(of).number(most).text(" ml"));
+    let drink = state.drink.filter(|_| state.function == Function::Drink);
+    let (line, unit, has_whole, all) = match (drink, state.step) {
+        (Some(_), Step::Milk) => (
+            Line::new().tenths(milk, language),
+            "s",
+            whole[1] > 0,
+            Line::new().text(of).tenths(whole[1], language).text(" s"),
+        ),
+        (Some(_), Step::Water) => ml(water, whole[2]),
+        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Water => {
+            (Line::new().number(coffee.saturating_add(water)), "ml", false, Line::new())
+        },
+        (Some(own), _) if own.has_coffee() && (coffee > 0 || state.step == Step::Brew) => ml(coffee, whole[0]),
+        (Some(own), Step::More | Step::Finish) if own.extra() == Extra::Milk => {
+            (Line::new().tenths(milk, language), "s", false, Line::new())
+        },
+        (None, _) if state.progress > 0 => (Line::new().number(state.progress.into()), "%", false, Line::new()),
+        _ => return,
     };
-    let count = u16::from(coffee.is_some()).saturating_add(extra.is_some().into());
-    for (number, (amount, unit)) in (0..).zip(coffee.into_iter().chain(extra)) {
-        let own = area.column(number, count, GAP);
-        scene.text(own.lines(8, 66), Style::AMOUNT.at(Align::Middle), amount.as_str());
-        scene.text(own.lines(70, 100), Style::TEXT.at(Align::Middle).with(Colour::FAINT), unit);
+    let width = scene.text(COLUMN.lines(120, 190), Style::new(Type::Amount), line.as_str());
+    let faint = Style::new(Type::Unit).with(Colour::FAINT);
+    scene.text(COLUMN.lines(148, 184).without(width.saturating_add(8)).left(60), faint, unit);
+    let small = Style::new(Type::Side).with(Colour::FAINT);
+    if state.step == Step::More {
+        scene.text(COLUMN.lines(196, 220), small, Words("Guten Genuss", "Enjoy").tell(language));
+    } else if has_whole {
+        scene.text(COLUMN.lines(196, 220), small, all.as_str());
+    } else {
+        // A program of the care has only its share.
     }
 }
 
 /// Draw that the power board does not answer.
 pub fn silent(is_starting: bool, scene: &mut Scene) {
-    if is_starting {
-        message(Picture::Power, "Verbindung wird aufgebaut", scene);
-    } else {
-        message(Picture::Link, "Die Leistungsplatine antwortet nicht", scene);
+    message(
+        if is_starting {
+            Words("Verbindung wird aufgebaut", "Connecting")
+        } else {
+            Words("Die Leistungsplatine antwortet nicht", "The power board does not answer")
+        },
+        scene,
+    );
+}
+
+/// Draw the standby without a time.
+#[cfg(not(feature = "surface"))]
+pub fn standby(now: Millis, client: &Client, scene: &mut Scene) {
+    let menu = Area::ALL.lines(0, 52).right(64);
+    let colour = scene.touch(menu, Action::Go(Page::Menu), Colour::FAINT);
+    scene.sign(menu, Sign::Menu, colour);
+    let style = Style::new(Type::State).at(Align::Middle).with(Colour::FAINT);
+    let text = words::TURN_ON.tell(scene.language());
+    scene.paragraph(Area::ALL.narrowed(60).lines(100, 220), style, Flow::Middle, text);
+    if let Some(state) = client.state() {
+        drinks::alarm(now, state, drinks::FOOT, scene);
     }
 }
 
-/// Draw the standby.
-pub fn standby(now: Millis, state: &State, scene: &mut Scene) {
-    let menu = Area::ALL.lines(0, 48).right(72);
-    let colour = scene.touch(menu, Action::Go(Page::Menu), Colour::TEXT);
-    scene.sign(menu, Sign::Menu, colour);
-    let area = Area::new([130, 64], [220, 200]);
-    let back = scene.touch(area, Action::Run(Function::SwitchOn), Colour::TILE);
-    scene.panel(area, back);
-    scene.picture(area.lines(40, 110), Picture::Power, Colour::GOLD);
-    scene.text(area.lines(126, 160), Style::TEXT.at(Align::Middle), "Einschalten");
-    drinks::alarm(now, state, Area::ALL.narrowed(72).lines(284, 320), scene);
-}
-
-/// Write what the machine does.
-fn title(state: &State, scene: &mut Scene) {
-    let name = match state.drink {
-        Some(drink) if state.function == Function::Drink => drink.name(),
-        _ => words::function(state.function),
-    };
-    scene.text(Area::ALL.lines(0, 44), Style::TEXT.at(Align::Middle), name);
+/// Write what the machine does. Returns the line below it.
+fn title(state: &State, area: Area, scene: &mut Scene) -> u16 {
+    let drink: Option<Drink> = state.drink.filter(|_| state.function == Function::Drink);
+    let name = drink.map_or_else(|| words::function(state.function), words::drink);
+    let text = name.tell(scene.language());
+    scene.paragraph(area.lines(16, 82), Style::new(Type::Title), Flow::Top, text).saturating_add(4)
 }

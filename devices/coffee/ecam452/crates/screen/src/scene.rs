@@ -3,12 +3,17 @@
 
 use crate::{
     action::Action,
-    face::{Face, Glyph},
-    symbol::{Picture, Sign},
+    face::{Disc, Face, Glyph},
+    font::{Font, Mark, Type},
+    symbol::Sign,
 };
-use core::iter;
+use ecam_messages::setting::Language;
 #[cfg(feature = "surface")]
-use ecam_pictures::layer::{Body, Glow, Layer, Letter, Rings, Solid, Steam, Surface};
+use ecam_pictures::{
+    album::{Album, Picture},
+    layer::{Body, Ellipse, Glow, Layer, Letter, Paint, Rings, Side, Solid, Steam, Surface, Tint, Veil, Window},
+    part::{Family, Part},
+};
 
 /// Width of the display in points.
 pub const WIDTH: u16 = 480;
@@ -16,40 +21,61 @@ pub const WIDTH: u16 = 480;
 pub const HEIGHT: u16 = 320;
 
 /// Most shapes of a page.
-const SHAPES: usize = if cfg!(feature = "surface") { 400 } else { 640 };
+const SHAPES: usize = if cfg!(feature = "surface") { 512 } else { 640 };
 /// Most areas that can be touched.
 const ZONES: usize = 48;
 /// Radius of a rounded corner.
 const RADIUS: u16 = 10;
-/// Space between the lines of a text.
-const LEADING: u16 = 2;
+/// Way in points of a page that comes.
+#[cfg(feature = "surface")]
+const COMING: i16 = 36;
+
+/// Brightness of a key that is touched.
+#[cfg(feature = "surface")]
+const HELD: u8 = 160;
 
 /// Colour with 5 bits of red, 6 of green and 5 of blue.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Colour(u16);
 
 impl Colour {
+    /// Main colour: hot drinks, the care and what has to be done.
+    pub(crate) const AMBER: Self = Self::new(246, 178, 92);
     /// Background.
-    pub(crate) const BACK: Self = Self::new(0x0C, 0x0F, 0x14);
+    pub(crate) const BACK: Self = Self::new(8, 11, 16);
     /// Text that is less important.
-    pub(crate) const FAINT: Self = Self::new(0x9A, 0xA6, 0xB4);
-    /// Start of something.
-    pub(crate) const GO: Self = Self::new(0x1F, 0x8A, 0x4C);
-    /// What is chosen.
-    pub(crate) const GOLD: Self = Self::new(0xE8, 0xA8, 0x54);
+    pub(crate) const FAINT: Self = Self::new(196, 201, 209);
+    /// Favourites.
+    pub(crate) const GOLD: Self = Self::new(240, 200, 110);
+    /// Groove of a bar.
+    pub(crate) const GROOVE: Self = Self::new(54, 58, 66);
+    /// Cold drinks.
+    pub(crate) const ICE: Self = Self::new(132, 200, 240);
+    /// Text on copper.
+    pub(crate) const INK: Self = Self::new(42, 22, 5);
+    /// What cannot be used now.
+    pub(crate) const PALE: Self = Self::new(126, 132, 142);
     /// What is touched.
     pub(crate) const PRESSED: Self = Self::new(0x44, 0x54, 0x68);
+    /// Drinks to go.
+    pub(crate) const SILVER: Self = Self::new(214, 221, 230);
     /// End of something.
-    pub(crate) const STOP: Self = Self::new(0xB8, 0x34, 0x2E);
+    pub(crate) const STOP: Self = Self::new(255, 107, 94);
     /// Text.
-    pub(crate) const TEXT: Self = Self::new(0xF4, 0xF6, 0xF8);
-    /// Tile.
+    pub(crate) const TEXT: Self = Self::new(246, 247, 249);
+    /// Key without a picture.
     pub(crate) const TILE: Self = Self::new(0x1E, 0x26, 0x30);
 
     /// Get the bits of a point.
     #[inline]
     #[must_use = "the bits are only read"]
     pub const fn bits(self) -> u16 { self.0 }
+
+    /// Create a colour from the bits of a point.
+    #[cfg(feature = "surface")]
+    #[inline]
+    #[must_use = "the colour is only made"]
+    pub const fn from_bits(bits: u16) -> Self { Self(bits) }
 
     /// Create a colour from 8 bits of red, green and blue.
     const fn new(red: u8, green: u8, blue: u8) -> Self {
@@ -128,9 +154,19 @@ impl Area {
         Self { height, y: self.y.saturating_add(offset), ..self }
     }
 
-    /// Get it with this much more at the top, to touch it.
-    pub(crate) const fn taller(self, more: u16) -> Self {
-        Self { height: self.height.saturating_add(more), y: self.y.saturating_sub(more), ..self }
+    /// Get its part on the display `way` points farther to the right.
+    fn shifted(self, way: i16) -> Option<Self> {
+        let [left, right] = [self.x, self.x.saturating_add(self.width)]
+            .map(|x| i32::from(x).saturating_add(way.into()).clamp(0_i32, WIDTH.into()).saturating_cast::<u16>());
+        (right > left).then_some(Self { width: right.saturating_sub(left), x: left, ..self })
+    }
+
+    /// Get its part on the display.
+    #[cfg(feature = "surface")]
+    pub(crate) fn visible(self) -> Option<Self> {
+        let width = self.width.min(WIDTH.saturating_sub(self.x));
+        let height = self.height.min(HEIGHT.saturating_sub(self.y));
+        (width > 0 && height > 0).then_some(Self { height, width, ..self })
     }
 
     /// Get it with this much more at the right.
@@ -153,6 +189,15 @@ pub(crate) enum Align {
     Right,
 }
 
+/// Place of a text of several lines in its area.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Flow {
+    /// Around the middle.
+    Middle,
+    /// From the top on.
+    Top,
+}
+
 /// Text with its look.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Style {
@@ -160,23 +205,96 @@ pub(crate) struct Style {
     pub align:  Align,
     /// Colour.
     pub colour: Colour,
-    /// Face.
-    pub face:   Face,
+    /// Kind, which has a font.
+    pub kind:   Type,
 }
 
 impl Style {
-    /// Large digits.
-    pub(crate) const AMOUNT: Self = Self { align: Align::Left, colour: Colour::TEXT, face: Face::Amount };
-    /// Small text.
-    pub(crate) const SMALL: Self = Self { align: Align::Left, colour: Colour::TEXT, face: Face::Small };
-    /// Text.
-    pub(crate) const TEXT: Self = Self { align: Align::Left, colour: Colour::TEXT, face: Face::Text };
-
     /// Get it with another place.
     pub(crate) const fn at(self, align: Align) -> Self { Self { align, ..self } }
 
+    /// Get the look of a `kind` of text.
+    pub(crate) const fn new(kind: Type) -> Self { Self { align: Align::Left, colour: Colour::TEXT, kind } }
+
     /// Get it with another colour.
     pub(crate) const fn with(self, colour: Colour) -> Self { Self { colour, ..self } }
+}
+
+/// Look of a key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Metal {
+    /// Groove for a choice.
+    Choice,
+    /// What is chosen in it.
+    Chosen,
+    /// Copper for the main action.
+    Main,
+    /// Small disc.
+    Round,
+    /// Black metal.
+    Side,
+    /// Black metal with a red light.
+    Stop,
+    /// Tile.
+    Tile,
+    /// Tile of something that is on.
+    #[cfg(feature = "surface")]
+    TileOn,
+}
+
+impl Metal {
+    /// Get the colour of the key without a picture.
+    const fn colour(self) -> Colour {
+        match self {
+            Self::Choice | Self::Round | Self::Side | Self::Stop | Self::Tile => Colour::TILE,
+            Self::Chosen | Self::Main => Colour::AMBER,
+            #[cfg(feature = "surface")]
+            Self::TileOn => Colour::GROOVE,
+        }
+    }
+
+    /// Get the colour of a text on it.
+    pub(crate) const fn ink(self) -> Colour {
+        if matches!(self, Self::Chosen | Self::Main) { Colour::INK } else { Colour::TEXT }
+    }
+
+    /// Get its picture.
+    #[cfg(feature = "surface")]
+    const fn part(self) -> Option<Part> {
+        macro_rules! key {
+            ($name:literal) => {
+                const { Part::named(Family::Key, $name) }
+            };
+        }
+        match self {
+            Self::Choice => key!("choice"),
+            Self::Chosen => key!("choice-chosen"),
+            Self::Main => key!("start"),
+            Self::Round => key!("round"),
+            Self::Side => key!("side"),
+            Self::Stop => key!("stop"),
+            Self::Tile => key!("tile"),
+            Self::TileOn => key!("tile-active"),
+        }
+    }
+}
+
+/// What all shapes of a page need.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Frame {
+    /// Parts of the flash, `None` for plain pages.
+    #[cfg(feature = "surface")]
+    pub album:    Option<&'static Album<'static>>,
+    /// Background.
+    #[cfg(feature = "surface")]
+    pub glow:     Glow,
+    /// Language.
+    pub language: Language,
+    /// What is touched.
+    pub pressed:  Option<Action>,
+    /// Share of a page that has come, 255 for all of it.
+    #[cfg(feature = "surface")]
+    pub share:    u8,
 }
 
 /// Part of a drawing. Beside areas and masks a page has parts of the flash only
@@ -188,9 +306,10 @@ pub enum Shape {
     Body(Body),
     /// Area in one colour.
     Fill(Area, Colour),
-    /// Background of a page with a glow, always the lowest shape.
+    /// Background of an area with a glow. The lowest shape has the whole
+    /// display.
     #[cfg(feature = "surface")]
-    Glow(Glow),
+    Glow(Glow, Area),
     /// Picture that is not scaled.
     #[cfg(feature = "surface")]
     Layer(Layer),
@@ -217,12 +336,16 @@ pub enum Shape {
 /// Drawing of a page.
 #[derive(Debug)]
 pub struct Scene {
+    /// Part of the display in which something can be touched.
+    clip:      Area,
     /// Number of the used shapes.
     count:     usize,
-    /// What is touched.
-    pressed:   Option<Action>,
+    /// What all shapes need.
+    frame:     Frame,
     /// Shapes, the lowest one first.
     shapes:    [Shape; SHAPES],
+    /// Points by which the next shapes move to the right.
+    shift:     i16,
     /// Number of the used areas.
     touchable: usize,
     /// Areas that can be touched.
@@ -237,20 +360,129 @@ impl Scene {
     }
 
     /// Add a part. Without room it is left out.
-    fn add(&mut self, shape: Shape) {
-        if let Some(place) = self.shapes.get_mut(self.count) {
-            *place = shape;
-            self.count = self.count.saturating_add(1);
+    #[cfg(feature = "surface")]
+    pub(crate) fn add(&mut self, shape: Shape) {
+        let opacity = self.frame.share;
+        let rest = COMING.saturating_mul(u8::MAX.saturating_sub(opacity).into()).wrapping_shr(8);
+        if let Some(own) = arriving(shape, self.shift.saturating_add(rest), opacity) {
+            self.push(own);
+        }
+    }
+
+    /// Add a part. Without room it is left out.
+    #[cfg(not(feature = "surface"))]
+    fn add(&mut self, shape: Shape) { self.push(shape); }
+
+    /// Get the parts of the flash.
+    #[cfg(feature = "surface")]
+    pub(crate) const fn album(&self) -> Option<&'static Album<'static>> { self.frame.album }
+
+    /// Draw a groove that is filled up to a `share` of 1000.
+    pub(crate) fn bar(&mut self, area: Area, share: u32, colour: Colour) {
+        #[cfg(feature = "surface")]
+        let is_drawn = self.corners(area, const { Part::named(Family::Key, "slider") }, u8::MAX);
+        #[cfg(not(feature = "surface"))]
+        let is_drawn = false;
+        if !is_drawn {
+            self.rod(area, Colour::GROOVE);
+        }
+        let width = u32::from(area.width).saturating_mul(share.min(1_000)).checked_div(1_000).unwrap_or_default();
+        #[cfg(feature = "surface")]
+        if colour == Colour::AMBER
+            && let Some(part) = const { Part::named(Family::Key, "slider-light") }
+            && let Some(picture) = self.album().and_then(|album| album.find(part))
+        {
+            let place = [
+                area.x.saturating_cast::<i16>().saturating_add(picture.entry.x),
+                area.y.saturating_cast::<i16>().saturating_add(picture.entry.y),
+            ];
+            let size = [
+                width.saturating_cast::<u16>().saturating_add_signed(picture.entry.x.saturating_neg()),
+                picture.entry.height,
+            ];
+            let window = Some(Window { from: [0; 2], size });
+            self.picture(Layer { alpha: u8::MAX, frame: 0, paint: Paint::Own(u8::MAX), part, place, window });
+            return;
+        }
+        if width >= area.height.into() {
+            self.rod(area.left(width.saturating_cast()), colour);
         }
     }
 
     /// Begin a page with only its background.
-    pub(crate) fn begin(&mut self, pressed: Option<Action>) {
+    pub(crate) fn begin(&mut self, frame: Frame) {
+        self.clip = Area::ALL;
         self.count = 0;
         self.touchable = 0;
-        self.pressed = pressed;
+        self.frame = frame;
+        self.shift = 0;
+        #[cfg(feature = "surface")]
+        self.add(Shape::Glow(frame.glow, Area::ALL));
+        #[cfg(not(feature = "surface"))]
         self.fill(Area::ALL, Colour::BACK);
     }
+
+    /// Draw the corners of a picture that is larger than the `area`. Returns
+    /// whether it is there.
+    #[cfg(feature = "surface")]
+    fn corners(&mut self, area: Area, part: Option<Part>, dim: u8) -> bool {
+        let Some((own, picture)) = part.and_then(|key| Some((key, self.album()?.find(key)?))) else { return false };
+        let margins = [picture.entry.x, picture.entry.y].map(i16::unsigned_abs);
+        let sizes = [(area.x, area.width, picture.entry.width), (area.y, area.height, picture.entry.height)];
+        let [across, down] = sizes.map(|(from, length, stored)| {
+            move |margin: u16| {
+                let whole = length.saturating_add(margin.saturating_mul(2)).min(stored);
+                // nonzero: a constant.
+                let first = whole.wrapping_div(2);
+                let rest = whole.saturating_sub(first);
+                let begin = from.saturating_cast::<i16>().saturating_sub_unsigned(margin);
+                [(0, begin, first), (stored.saturating_sub(rest), begin.saturating_add_unsigned(first), rest)]
+            }
+        });
+        let [left, top] = margins;
+        for (x, left_edge, width) in across(left) {
+            for (y, upper_edge, height) in down(top) {
+                self.add(Shape::Layer(Layer {
+                    alpha:  u8::MAX,
+                    frame:  0,
+                    paint:  Paint::Own(dim),
+                    part:   own,
+                    place:  [left_edge, upper_edge],
+                    window: Some(Window { from: [x, y], size: [width, height] }),
+                }));
+            }
+        }
+        true
+    }
+
+    /// Draw the background over an area, which hides what has moved there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn cover(&mut self, area: Area) { self.push(Shape::Glow(self.frame.glow, area)); }
+
+    /// Draw a symbol on a disc in the middle of an area. Returns whether it is
+    /// there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn disc(&mut self, area: Area, disc: Disc, is_pressed: bool) -> bool {
+        if let Some(part) = disc.part()
+            && let Some(picture) = self.album().and_then(|album| album.find(part))
+        {
+            let place = around(area, &picture);
+            return self.picture(Layer {
+                alpha: u8::MAX,
+                frame: 0,
+                paint: Paint::Own(if is_pressed { HELD } else { u8::MAX }),
+                part,
+                place,
+                window: None,
+            });
+        }
+        false
+    }
+
+    /// Plain pages have no disc.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
+    pub(crate) const fn disc(&mut self, _area: Area, _disc: Disc, _is_pressed: bool) -> bool { false }
 
     /// Fill an area.
     pub(crate) fn fill(&mut self, area: Area, colour: Colour) {
@@ -259,11 +491,65 @@ impl Scene {
         }
     }
 
-    /// Get the colour of something that can be touched: `usual` or that of a
-    /// touch.
-    fn look(&self, action: Action, usual: Colour) -> Colour {
-        if self.pressed == Some(action) { Colour::PRESSED } else { usual }
+    /// Get the font of a `kind` of text.
+    #[cfg(feature = "surface")]
+    pub(crate) fn font(&self, kind: Type) -> Font { Font::of(kind, self.album()) }
+
+    /// Get the font of a `kind` of text.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::unused_self, reason = "the surface has fonts in the flash")]
+    pub(crate) const fn font(&self, kind: Type) -> Font { Font::of(kind) }
+
+    /// Whether a part is there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn has(&self, part: Part) -> bool { self.album().is_some_and(|album| album.find(part).is_some()) }
+
+    /// Whether a part has a name and is there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn has_part(&self, part: Option<Part>) -> bool { part.is_some_and(|own| self.has(own)) }
+
+    /// Whether something is touched.
+    fn is_pressed(&self, action: Action) -> bool { self.frame.pressed == Some(action) }
+
+    /// Draw a key without a text, and let it be touched.
+    pub(crate) fn key(&mut self, area: Area, metal: Metal, action: Action) {
+        self.zone(area, action);
+        let is_pressed = self.is_pressed(action);
+        self.metal(area, metal, is_pressed);
     }
+
+    /// Draw the knob of a slider around a place.
+    pub(crate) fn knob(&mut self, [x, y]: [u16; 2]) {
+        let area = Area::new([x.saturating_sub(14), y.saturating_sub(14)], [28, 28]);
+        #[cfg(feature = "surface")]
+        if let Some(part) = const { Part::named(Family::Key, "knob") }
+            && let Some(picture) = self.album().and_then(|album| album.find(part))
+        {
+            let place = around(area, &picture);
+            self.picture(Layer { alpha: u8::MAX, frame: 0, paint: Paint::Own(u8::MAX), part, place, window: None });
+            return;
+        }
+        self.panel(centred(area, [20, 20]), Colour::TEXT);
+    }
+
+    /// Get the language.
+    pub(crate) const fn language(&self) -> Language { self.frame.language }
+
+    /// Draw a part of a metal look.
+    pub(crate) fn metal(&mut self, area: Area, metal: Metal, is_pressed: bool) {
+        #[cfg(feature = "surface")]
+        if self.corners(area, metal.part(), if is_pressed { HELD } else { u8::MAX }) {
+            return;
+        }
+        self.panel(area, if is_pressed { Colour::PRESSED } else { metal.colour() });
+        if metal == Metal::Stop {
+            let light = area.without(24).left(16);
+            self.fill(centred(light, [16, 16]), Colour::STOP);
+        }
+    }
+
+    /// Move all that comes from now on by this many points to the right.
+    pub(crate) const fn move_by(&mut self, shift: i16) { self.shift = shift; }
 
     /// Create an empty drawing.
     #[cfg_attr(feature = "surface", expect(clippy::large_stack_arrays, reason = "the board makes it in its place"))]
@@ -271,15 +557,27 @@ impl Scene {
     #[must_use = "the drawing is only made"]
     pub const fn new() -> Self {
         Self {
+            clip:      Area::ALL,
             count:     0,
-            pressed:   None,
+            frame:     Frame {
+                #[cfg(feature = "surface")]
+                album: None,
+                #[cfg(feature = "surface")]
+                glow: Glow { middle: 240, tint: Tint::Standby },
+                language: Language::German,
+                pressed: None,
+                #[cfg(feature = "surface")]
+                share: u8::MAX,
+            },
             shapes:    [Shape::Fill(Area::ALL, Colour::BACK); SHAPES],
+            shift:     0,
             touchable: 0,
             zones:     [(Area::ALL, Action::Back); ZONES],
         }
     }
 
     /// Whether an area does this.
+    #[cfg(test)]
     pub(crate) fn offers(&self, action: Action) -> bool {
         self.zones.get(..self.touchable).unwrap_or_default().iter().any(|&(_, own)| own == action)
     }
@@ -300,22 +598,78 @@ impl Scene {
         }
     }
 
-    /// Write a text of several lines around the middle of an area. A line ends
-    /// at a space or behind a hyphen.
-    pub(crate) fn paragraph(&mut self, area: Area, style: Style, text: &str) {
-        let height = style.face.height().saturating_add(LEADING);
-        let count: u16 = lines(style.face, area.width, text).count().saturating_cast();
+    /// Write a text of several lines. It gets smaller until it has room.
+    /// Returns the line of the display below it.
+    pub(crate) fn paragraph(&mut self, area: Area, style: Style, align: Flow, text: &str) -> u16 {
+        let mut kind = style.kind;
+        let (font, count) = loop {
+            let font = self.font(kind);
+            let count: u16 = font.lines(area.width, text).count().saturating_cast();
+            let is_wide = font.lines(area.width, text).any(|line| font.width(line) > area.width);
+            if count.saturating_mul(font.height()) <= area.height && !is_wide {
+                break (font, count);
+            }
+            let Some(next) = kind.smaller() else { break (font, count) };
+            kind = next;
+        };
+        let height = font.height();
+        let free = area.height.saturating_sub(count.saturating_mul(height));
         // nonzero: a constant.
-        let mut top = area.y.saturating_add(area.height.saturating_sub(count.saturating_mul(height)).wrapping_div(2));
-        for line in lines(style.face, area.width, text) {
-            self.text(Area { height, y: top, ..area }, style, line);
+        let mut top = area.y.saturating_add(if align == Flow::Top { 0 } else { free.wrapping_div(2) });
+        for line in font.lines(area.width, text) {
+            self.text(Area { height, y: top, ..area }, Style { kind, ..style }, line);
             top = top.saturating_add(height);
+        }
+        top
+    }
+
+    /// Draw a picture that is not scaled. Returns whether it is there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn picture(&mut self, own: Layer) -> bool {
+        let is_there = self.album().is_some_and(|album| album.find(own.part).is_some());
+        if is_there && own.alpha > 0 {
+            self.add(Shape::Layer(own));
+        }
+        is_there
+    }
+
+    /// Add a part as it is.
+    fn push(&mut self, shape: Shape) {
+        if let Some(place) = self.shapes.get_mut(self.count) {
+            *place = shape;
+            self.count = self.count.saturating_add(1);
         }
     }
 
-    /// Add a large symbol in the middle of an area.
-    pub(crate) fn picture(&mut self, area: Area, picture: Picture, colour: Colour) {
-        self.symbol(centred(area, Face::Pictures.height()), picture.glyph(), colour);
+    /// Draw the ring of light around a disc up to this percent. Returns whether
+    /// it is there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn ring(&mut self, percent: u8) -> bool {
+        if let (Some(ring), Some(order)) =
+            const { (Part::named(Family::Key, "ring"), Part::named(Family::Key, "ring-order")) }
+            && self.has(ring)
+            && self.has(order)
+        {
+            let limit = u16::from(percent.min(100)).saturating_mul(5).wrapping_shr(1).saturating_cast();
+            // All of the ring is below this edge.
+            let edge = Ellipse { axes: [7_680, 16], middle: [3_840, -64] };
+            let veil = Some(Veil { limit, part: order, side: Side::Below });
+            self.add(Shape::Body(Body { alpha: u8::MAX, edge, feather: 1, part: ring, veil }));
+            return true;
+        }
+        false
+    }
+
+    /// Plain pages have no ring.
+    #[cfg(not(feature = "surface"))]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self, reason = "the surface draws it")]
+    pub(crate) const fn ring(&mut self, _percent: u8) -> bool { false }
+
+    /// Fill an area with round ends of a few points.
+    fn rod(&mut self, area: Area, colour: Colour) {
+        self.fill(area.lines(1, area.height.saturating_sub(1)), colour);
+        self.fill(area.narrowed(2).left(area.width.saturating_sub(4)).lines(0, 1), colour);
+        self.fill(area.narrowed(2).lines(area.height.saturating_sub(1), area.height), colour);
     }
 
     /// Get the shapes, the lowest one first.
@@ -325,7 +679,51 @@ impl Scene {
 
     /// Add a symbol in the middle of an area.
     pub(crate) fn sign(&mut self, area: Area, sign: Sign, colour: Colour) {
-        self.symbol(centred(area, Face::Signs.height()), sign.glyph(), colour);
+        #[cfg(feature = "surface")]
+        if self.stamp(area, sign.part(), colour) {
+            return;
+        }
+        let own = centred(area, [Face::Signs.height(); 2]);
+        self.symbol([own.x, own.y], sign.glyph(), colour);
+    }
+
+    /// Draw a picture around a place.
+    #[cfg(feature = "surface")]
+    pub(crate) fn sprite(&mut self, part: Option<Part>, frame: u16, paint: Paint, alpha: u8, [x, y]: [i32; 2]) {
+        let Some(own) = part else { return };
+        let Some(picture) = self.album().and_then(|album| album.find(own)) else { return };
+        let [width, height] = [picture.entry.width, picture.entry.height].map(i32::from);
+        let [left, top] = [x.saturating_sub(width.wrapping_shr(1)), y.saturating_sub(height.wrapping_shr(1))];
+        let shown = frame.checked_rem(picture.entry.count).unwrap_or_default();
+        let place = [left, top].map(i32::saturating_cast);
+        self.picture(Layer { alpha, frame: shown, paint, part: own, place, window: None });
+    }
+
+    /// Add a mask of the flash in the middle of an area. Returns whether it is
+    /// there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn stamp(&mut self, area: Area, part: Option<Part>, colour: Colour) -> bool {
+        let Some(own) = part else { return false };
+        let Some(picture) = self.album().and_then(|album| album.find(own)) else { return false };
+        let place = around(area, &picture);
+        self.picture(Layer {
+            alpha: u8::MAX,
+            frame: 0,
+            paint: Paint::Ink(colour.parts()),
+            part: own,
+            place,
+            window: None,
+        })
+    }
+
+    /// Draw a picture at the fixed place of its entry. Returns whether it is
+    /// there.
+    #[cfg(feature = "surface")]
+    pub(crate) fn still(&mut self, part: Option<Part>, frame: u16, paint: Paint, alpha: u8) -> bool {
+        let Some(own) = part else { return false };
+        let Some(picture) = self.album().and_then(|album| album.find(own)) else { return false };
+        let place = [picture.entry.x, picture.entry.y];
+        self.picture(Layer { alpha, frame, paint, part: own, place, window: None })
     }
 
     /// Add a mask of the square or the line at `place`.
@@ -338,12 +736,19 @@ impl Scene {
         }
     }
 
-    /// Write a line in the middle of the height of an area. What does not fit
-    /// is replaced by an ellipsis.
-    pub(crate) fn text(&mut self, area: Area, style: Style, text: &str) {
-        let Style { align, colour, face } = style;
-        let (own, rest) = fit(face, area.width, text);
-        let width = face.width(own).saturating_add(face.width(rest));
+    /// Write a line in the middle of the height of an area. It gets smaller
+    /// until it has room, and then ends with an ellipsis. Returns its width.
+    pub(crate) fn text(&mut self, area: Area, style: Style, text: &str) -> u16 {
+        let Style { align, colour, mut kind } = style;
+        let mut font = self.font(kind);
+        while font.width(text) > area.width
+            && let Some(next) = kind.smaller()
+        {
+            kind = next;
+            font = self.font(kind);
+        }
+        let (own, rest) = font.fit(area.width, text);
+        let width = font.width(own).saturating_add(font.width(rest));
         let free = area.width.saturating_sub(width);
         let offset = match align {
             Align::Left => 0,
@@ -353,20 +758,53 @@ impl Scene {
         };
         let mut x = area.x.saturating_add(offset);
         // nonzero: a constant.
-        let y = area.y.saturating_add(area.height.saturating_sub(face.height()).wrapping_div(2));
-        for glyph in own.chars().chain(rest.chars()).filter_map(|one| face.character(one)) {
-            self.symbol([x, y], Some(glyph), colour);
-            x = x.saturating_add(glyph.advance().into());
+        let y = area.y.saturating_add(area.height.saturating_sub(font.height()).wrapping_div(2));
+        for (mark, advance) in own.chars().chain(rest.chars()).filter_map(|one| font.character(one)) {
+            match mark {
+                #[cfg(feature = "surface")]
+                Mark::Flash(offset_of, size, [left, top]) => {
+                    if size != [0; 2]
+                        && let Some(part) = font.part()
+                    {
+                        let place = [x.saturating_add(left.into()), y.saturating_add(top.into())];
+                        self.add(Shape::Letter(Letter {
+                            alpha: u8::MAX,
+                            font: part,
+                            ink: colour.parts(),
+                            offset: offset_of,
+                            place: place.map(u16::saturating_cast),
+                            size,
+                        }));
+                    }
+                },
+                Mark::Own(glyph) => self.symbol([x, y], Some(glyph), colour),
+            }
+            x = x.saturating_add(advance.into());
         }
+        width
     }
 
-    /// Let an area be touched, and get its colour.
+    /// Let an area be touched, and get the colour of something in it: `usual`
+    /// or that of a touch.
     pub(crate) fn touch(&mut self, area: Area, action: Action, usual: Colour) -> Colour {
-        if let Some(place) = self.zones.get_mut(self.touchable) {
+        self.zone(area, action);
+        if self.is_pressed(action) { Colour::PALE } else { usual }
+    }
+
+    /// Let only this part of the display be touched from now on.
+    pub(crate) const fn within(&mut self, clip: Area) { self.clip = clip; }
+
+    /// Let an area be touched.
+    fn zone(&mut self, own: Area, action: Action) {
+        let top = own.y.max(self.clip.y);
+        let end = own.y.saturating_add(own.height).min(self.clip.y.saturating_add(self.clip.height));
+        let whole = Area { height: end.saturating_sub(top), y: top, ..own };
+        if let Some(area) = whole.shifted(self.shift)
+            && let Some(place) = self.zones.get_mut(self.touchable)
+        {
             *place = (area, action);
             self.touchable = self.touchable.saturating_add(1);
         }
-        self.look(action, usual)
     }
 }
 
@@ -375,47 +813,57 @@ impl Default for Scene {
     fn default() -> Self { Self::new() }
 }
 
-/// Get the place of a square with this `side` in the middle of an area.
-fn centred(area: Area, side: u16) -> [u16; 2] {
-    // nonzero: a constant.
-    let [x, y] = [area.width, area.height].map(|length| length.saturating_sub(side).wrapping_div(2));
-    [area.x.saturating_add(x), area.y.saturating_add(y)]
+/// Get the place of a picture whose middle is that of an `area`.
+#[cfg(feature = "surface")]
+fn around(area: Area, picture: &Picture<'_>) -> [i16; 2] {
+    let [x, y] = [(area.x, area.width, picture.entry.width), (area.y, area.height, picture.entry.height)].map(
+        |(first, length, own)| {
+            let free = i32::from(length).saturating_sub(own.into()).wrapping_shr(1);
+            i32::from(first).saturating_add(free).saturating_cast()
+        },
+    );
+    [x, y]
 }
 
-/// Get what of `text` fits into `width`, and the ellipsis if it is not all.
-fn fit(face: Face, width: u16, text: &str) -> (&str, &'static str) {
-    if face.width(text) <= width {
-        return (text, "");
+#[cfg(feature = "surface")]
+/// Get a shape while its page comes, `way` points from its place and with this
+/// `share` of its opacity. `None` if it is beside the display.
+#[cfg(feature = "surface")]
+fn arriving(shape: Shape, way: i16, opacity: u8) -> Option<Shape> {
+    if way == 0 && opacity == u8::MAX {
+        return Some(shape);
     }
-    let rest = "\u{2026}";
-    let room = width.saturating_sub(face.width(rest));
-    let fitting = text.char_indices().map(|(end, _)| text.get(..end).unwrap_or_default());
-    (fitting.take_while(|own| face.width(own) <= room).last().unwrap_or_default(), rest)
+    let arrived = |[across, y]: [i16; 2]| {
+        let left = across.saturating_add(way);
+        (left > -480_i16 && left < 480_i16).then_some([left, y])
+    };
+    let faded = |alpha: u8| u16::from(alpha).saturating_mul(opacity.into()).wrapping_shr(8).saturating_cast::<u8>();
+    Some(match shape {
+        Shape::Fill(area, colour) => Shape::Fill(area.shifted(way)?, colour),
+        Shape::Layer(own) => {
+            let place = arrived(own.place)?;
+            Shape::Layer(Layer { alpha: faded(own.alpha), place, ..own })
+        },
+        Shape::Letter(own) => {
+            let place = arrived(own.place)?;
+            Shape::Letter(Letter { alpha: faded(own.alpha), place, ..own })
+        },
+        Shape::Mask([x, y], glyph, colour) => {
+            let left = x.checked_add_signed(way).filter(|&left| left < WIDTH)?;
+            Shape::Mask([left, y], glyph, colour)
+        },
+        Shape::Body(_) | Shape::Glow(..) | Shape::Rings(_) | Shape::Solid(_) | Shape::Steam(_) | Shape::Surface(_) => {
+            shape
+        },
+    })
 }
 
-/// Split `text` into lines that fit into `width`.
-fn lines(face: Face, width: u16, text: &str) -> impl Iterator<Item = &str> {
-    let mut rest = text;
-    iter::from_fn(move || {
-        if rest.is_empty() {
-            return None;
-        }
-        let ends = rest.match_indices([' ', '-', '\n']).map(|(place, _)| place.saturating_add(1));
-        let mut end = 0_usize;
-        for next in ends.chain([rest.len()]) {
-            let line = rest.get(..next).unwrap_or_default();
-            if end > 0 && face.width(line.trim_end()) > width {
-                break;
-            }
-            end = next;
-            if line.ends_with('\n') {
-                break;
-            }
-        }
-        let (line, others) = rest.split_at_checked(end)?;
-        rest = others;
-        Some(line.trim_end())
-    })
+/// Get the area with this size in the middle of an `area`.
+pub(crate) const fn centred(area: Area, [width, height]: [u16; 2]) -> Area {
+    // nonzero: constants.
+    let x = area.width.saturating_sub(width).wrapping_div(2);
+    let y = area.height.saturating_sub(height).wrapping_div(2);
+    Area { height, width, x: area.x.saturating_add(x), y: area.y.saturating_add(y) }
 }
 
 /// Get offset and length of the part `number` of `count` ones of a `length`.
@@ -427,29 +875,49 @@ const fn share(length: u16, number: u16, count: u16, gap: u16) -> (u16, u16) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Align, Area, Colour, Scene, Shape, Style, fit, lines};
-    use crate::{action::Action, face::Face};
-    use alloc::{boxed::Box, vec::Vec};
+    use super::{Align, Area, Colour, Flow, Frame, Scene, Shape, Style};
+    use crate::{action::Action, font::Type};
+    use alloc::boxed::Box;
+    use ecam_messages::setting::Language;
+    #[cfg(feature = "surface")]
+    use ecam_pictures::layer::{Glow, Tint};
+
+    /// Page without parts of the flash.
+    const FRAME: Frame = Frame {
+        #[cfg(feature = "surface")]
+        album: None,
+        #[cfg(feature = "surface")]
+        glow: Glow { middle: 240, tint: Tint::Hot },
+        language: Language::German,
+        pressed: None,
+        #[cfg(feature = "surface")]
+        share: u8::MAX,
+    };
 
     #[test]
-    fn a_text_is_split_at_spaces_and_hyphens() {
-        for (text, expected) in [
-            ("Eis-Latte Macchiato", &["Eis-Latte", "Macchiato"][..]),
-            ("Kaffee", &["Kaffee"]),
-            ("", &[]),
-            ("Donaudampfschifffahrt auf", &["Donaudampfschifffahrt", "auf"]),
-            ("a\nb", &["a", "b"]),
-        ] {
-            let found: Vec<&str> = lines(Face::Small, 130, text).collect();
-            assert_eq!(found, expected, "{text}");
+    fn a_text_gets_smaller_until_it_has_room() {
+        let mut scene = Box::new(Scene::new());
+        scene.begin(FRAME);
+        let area = Area::new([0, 0], [150, 100]);
+        for (text, lines) in [("kurz", 1), ("drei Zeilen mit vielen Worten", 3), ("Donaudampfschifffahrt", 1)] {
+            let below = scene.paragraph(area, Style::new(Type::Title), Flow::Top, text);
+            assert!(below <= 100 && below >= lines * 20, "{text}: {below}");
         }
     }
 
     #[test]
-    fn a_long_text_gets_an_ellipsis() {
-        assert_eq!(fit(Face::Small, 200, "kurz"), ("kurz", ""), "it fits");
-        let (own, rest) = fit(Face::Small, 60, "lang genug");
-        assert!("lang genug".starts_with(own) && !own.is_empty() && rest == "\u{2026}", "{own}");
+    fn a_moved_shape_is_cut_at_the_edges() {
+        let mut scene = Box::new(Scene::new());
+        scene.begin(FRAME);
+        for (shift, expected) in [(0, Some((400, 60))), (50, Some((450, 30))), (-420, Some((0, 40))), (100, None)] {
+            scene.begin(FRAME);
+            scene.move_by(shift);
+            scene.fill(Area::new([400, 0], [60, 10]), Colour::TEXT);
+            let found = scene.shapes().iter().find_map(|shape| {
+                if let Shape::Fill(area, Colour::TEXT) = *shape { Some((area.x, area.width)) } else { None }
+            });
+            assert_eq!(found, if cfg!(feature = "surface") { expected } else { Some((400, 60)) }, "{shift}");
+        }
     }
 
     #[test]
@@ -457,7 +925,7 @@ mod tests {
         assert_eq!(Colour::new(0xFF, 0, 0).bits(), 0xF800, "red");
         assert_eq!(Colour::new(0, 0xFF, 0).bits(), 0x07E0, "green");
         assert_eq!(Colour::new(0, 0, 0xFF).bits(), 0x001F, "blue");
-        for colour in [Colour::TEXT, Colour::GOLD, Colour::GO] {
+        for colour in [Colour::TEXT, Colour::GOLD, Colour::INK] {
             let [red, green, blue] = colour.parts();
             assert_eq!(Colour::new(red, green, blue), colour, "{colour:?}");
         }
@@ -466,13 +934,13 @@ mod tests {
     #[test]
     fn a_full_drawing_leaves_the_rest_out() {
         let mut scene = Box::new(Scene::new());
-        scene.begin(None);
+        scene.begin(FRAME);
         for _ in 0..700_u16 {
             scene.fill(Area::ALL, Colour::BACK);
-            let _colour = scene.touch(Area::ALL, Action::Back, Colour::TILE);
+            scene.touch(Area::ALL, Action::Back, Colour::TILE);
         }
-        scene.text(Area::ALL, Style::TEXT.at(Align::Right), "Text");
-        assert!(scene.shapes().iter().all(|shape| matches!(*shape, Shape::Fill(..))), "no text");
+        scene.text(Area::ALL, Style::new(Type::Side).at(Align::Right), "Text");
+        assert!(!scene.shapes().iter().any(|shape| matches!(*shape, Shape::Mask(..))), "no text");
         assert_eq!(scene.action_at([1, 1]), Some(Action::Back), "the first ones stay");
     }
 
