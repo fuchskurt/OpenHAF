@@ -96,12 +96,12 @@ const TOUR: [(Touch, &str); 82] = [
     (Touch::Tap(240, 80), "31-temperature"),
     (Touch::Tap(20, 20), ""),
     (Touch::Swipe([240, 280], [240, 100], 2_500), "32-settings-end"),
-    (Touch::Tap(240, 130), "33-rate"),
+    (Touch::Tap(240, 78), "33-rate"),
     (Touch::Tap(440, 200), "34-rate-question"),
     (Touch::Tap(400, 280), ""),
     (Touch::Tap(20, 20), ""),
     (Touch::Swipe([240, 280], [240, 100], 2_500), ""),
-    (Touch::Tap(240, 180), "35-tones"),
+    (Touch::Tap(240, 130), "35-tones"),
     (Touch::Tap(120, 280), "36-sounds"),
     (Touch::Tap(20, 20), ""),
     (Touch::Tap(20, 20), ""),
@@ -319,8 +319,8 @@ fn alarms(all: &[Alarm]) -> Alarms {
     alarms
 }
 
-/// Play the demo film: standby, switching on, a latte macchiato, and the cold
-/// drinks.
+/// Play the demo film: standby, switching on, a latte macchiato, and a
+/// cold coffee.
 fn draw_demo(player: &mut Player, ready: State, language: Language) {
     player.state = State { function: Function::Standby, ..ready };
     player.run(1_500);
@@ -366,6 +366,20 @@ fn draw_demo(player: &mut Player, ready: State, language: Language) {
     player.touch(Touch::Key(Key::Cold));
     player.run(500);
     player.touch(Touch::Swipe([330, 150], [190, 150], 1_500));
+    player.touch(Touch::Tap(240, 150));
+    player.run(1_000);
+    player.touch(Touch::Tap(120, 280));
+    for part in 0..70_u16 {
+        let measures = Measures {
+            coffee: part.min(40),
+            ordered: [40, 0, 90],
+            water: part.saturating_sub(40).saturating_mul(3),
+            ..ready.measures
+        };
+        let step = if part < 40 { Step::Brew } else { Step::Water };
+        player.state = State { drink: Drink::new(21), function: Function::Drink, measures, step, ..ready };
+        player.run(100);
+    }
 }
 
 /// Show the alarms.

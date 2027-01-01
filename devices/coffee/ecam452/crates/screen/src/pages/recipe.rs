@@ -215,7 +215,7 @@ pub fn rail(area: Area, share: u32, scene: &mut Scene) {
 /// Draw the kinds of tea for a `drink`.
 pub fn teas(look: &Look, drink: Drink, scene: &mut Scene) {
     let language = scene.language();
-    title(Words("Welcher Tee?", "Which tea?"), scene);
+    title(Words("Teesorte", "Kind of tea"), scene);
     let Some(order) = look.order.filter(|own| own.key.drink == drink) else { return };
     for (place, tea) in (0_u16..).zip(Tea::ALL) {
         let own = WIDE.lines(56, 312).row(place.wrapping_shr(1), 4, 0).column(place & 1, 2, 20);

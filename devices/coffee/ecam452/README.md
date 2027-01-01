@@ -1,5 +1,7 @@
 # ECAM452
 
+![Demo film of the display](pictures/preview/demo-en.webp)
+
 Firmware for the power board of the De'Longhi ECAM452, written in Rust with [Embassy](https://embassy.dev).
 
 **[What is better and what is different](IMPROVEMENTS.md)**
@@ -23,8 +25,6 @@ Its [display board](docs/display.md) with an STM32H7B0VB has a [loader](docs/dis
 German and English pages for drinks, recipes, care and settings. Without this installation the display board keeps its original firmware.
 
 ## Display
-
-![Demo film of the display](pictures/preview/demo-en.webp)
 
 Pages of the firmware:
 

@@ -6,10 +6,11 @@ from PIL import Image
 
 PAGES = '''
     02-hot 04-hot-six 12-cold 09-to-go-six
-    16-recipe-milk film-cappuccino-2 film-latte-2 film-cappuccino-5
+    16-recipe-milk 17-amounts-more 20-recipe-tea 20-teas
+    14-recipe-coffee film-cappuccino-2 film-latte-2 film-cappuccino-5
     hand-clean-milk-4 hand-grounds-2 66-descaling 88-care-due
     22-menu 30-settings 41-blend 42-test
-    38-letters 99-standby-tiles 96-update-module 43-information
+    99-standby-tiles 96-update-module 43-information 38-letters
 '''.split()
 WIDTH, HEIGHT, COLUMNS, GAP = 480, 320, 4, 20
 INTO = Path(__file__).parent / 'preview'
