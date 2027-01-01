@@ -20,6 +20,7 @@
 | `boards/loader`    | The loader on the STM32G070CB                                                |
 | `boards/display*`  | Firmware, loader, installer and drivers for the STM32H7B0VB                  |
 | `tools/image`      | Makes the content of the flash and the update, checks a dump of the original |
+| `tools/pictures`   | Makes the file with the pictures of the display from `pictures/parts`        |
 
 The crate in `crates/model` is `ecam-model`, and so on. The library crates do not access the hardware. They are tested on the host.
 

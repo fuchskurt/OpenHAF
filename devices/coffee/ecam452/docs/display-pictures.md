@@ -118,12 +118,14 @@ The table `vessels` has 430 bytes for each vessel, in the order `esp`, `cap` wit
 
 ## Room
 
-| Content                        | KB, 1000 bytes each |
-| ------------------------------ | ------------------: |
-| Films, 239 parts               | 8007                |
-| Drinks, 41 in four sizes       | 5028                |
-| All of the flash               | 16777               |
-| Left for fonts, keys, symbols, the surface and the ends of the sectors | 3742 |
+| Content                                  | Sectors of 4096 bytes |
+| ---------------------------------------- | --------------------: |
+| Films, 265 parts                         |                  2195 |
+| Drinks, 41 in four sizes                 |                  1312 |
+| Keys, symbols, fonts and the table       |                   331 |
+| Index                                    |                     8 |
+| Surface, at most                         |                    64 |
+| Left                                     |                   186 |
 
 ## Parts
 
@@ -172,4 +174,4 @@ leaves each part whose length has not grown at its place, so that only sectors w
 | A part gets damaged later                   | Its check value is wrong. Only this part is drawn plainly, and the next installation finds the sector |
 | The surface is damaged or does not work     | The firmware runs instead, see [Start](display-firmware.md#start)                           |
 
-A drink can be made during the installation. All of it is about 5 MB in 30000 messages, which take 4 to 6 minutes by calculation.
+A drink can be made during the installation. All of it is about 6.5 MB in 39000 messages, which take 5 to 8 minutes by calculation.
