@@ -12,14 +12,30 @@ fn wireless() -> Parameters {
 #[test]
 fn the_settings_turn_the_module_on_and_off() {
     let mut supervisor = Supervisor::default();
-    supervisor.step(Millis::START, &Parameters::default());
-    assert!(!supervisor.is_on(), "it is off by default");
-    supervisor.receive(Millis::START);
+    supervisor.step(Millis::new(89_999), &Parameters::default());
+    assert!(supervisor.is_on(), "it may have a new firmware at the start");
+    supervisor.receive(Millis::new(89_999));
+    supervisor.step(Millis::new(90_000), &Parameters::default());
+    assert_eq!(supervisor, Supervisor::Off, "off by default, whatever it sends");
+    supervisor.receive(Millis::new(90_001));
     assert!(!supervisor.is_on(), "a packet does not turn it on");
-    supervisor.step(Millis::START, &wireless());
-    assert!(supervisor.is_on(), "the settings turn it on");
-    supervisor.step(Millis::new(1), &Parameters::default());
-    assert_eq!(supervisor, Supervisor::Off, "and off at once");
+    supervisor.step(Millis::new(100_000), &wireless());
+    assert_eq!(supervisor, Supervisor::On(Millis::new(100_000)), "the settings turn it on");
+    supervisor.step(Millis::new(200_000), &Parameters::default());
+    assert!(supervisor.is_on() && !supervisor.is_failing(), "it has time for a new firmware");
+    assert_eq!(supervisor.deadline(), Some(Millis::new(290_000)), "but not for long");
+    supervisor.step(Millis::new(290_000), &Parameters::default());
+    assert_eq!(supervisor, Supervisor::Off, "then it is off");
+}
+
+#[test]
+fn a_module_that_is_wanted_again_stays_on() {
+    let mut supervisor = Supervisor::default();
+    supervisor.step(Millis::new(10), &wireless());
+    supervisor.step(Millis::new(20), &Parameters::default());
+    assert_eq!(supervisor, Supervisor::Leaving(Millis::new(20)), "turned off");
+    supervisor.step(Millis::new(30), &wireless());
+    assert_eq!(supervisor, Supervisor::On(Millis::new(30)), "and on again");
 }
 
 #[test]

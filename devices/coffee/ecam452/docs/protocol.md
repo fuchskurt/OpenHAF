@@ -44,7 +44,9 @@ again. A firmware with another version in its answer to Hello gets only the requ
 A request without an answer for 200 ms is repeated with the same tag, at most five times. A 07 has its answer after 1 s at the latest, and a
 repeated one has a new tag.
 
-PC13 is low while the module is on in the settings. The port stays open while it is off, so that updates of both boards always work.
+PC13 is low from the start on, while the module is on in the settings, and for 90 s after the start or after it was turned off there. A
+module that loses its supply within 60 s after an update of its own goes back to its old firmware. The port stays open while it is off, so
+that updates of both boards always work.
 
 ## Requests
 

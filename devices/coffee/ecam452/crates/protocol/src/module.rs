@@ -13,18 +13,28 @@ const SILENCE: u32 = 120_000;
 /// Time in milliseconds without a packet after which the module is asked for
 /// one.
 const QUIET: u32 = 60_000;
+/// Time in milliseconds for which a module that the settings turn off stays on,
+/// also after the start. A module takes a new firmware of its own only after it
+/// ran for 60 s, and goes back to the old one if it is turned off before.
+const SETTLING: u32 = 90_000;
 
 /// Supervision of the radio module.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[expect(clippy::exhaustive_enums, reason = "there are no other states")]
 pub enum Supervisor {
+    /// Turned off by the settings since this time, and still on.
+    Leaving(Millis),
     /// No packet came for a long time.
     Missing,
     /// Turned off by the settings.
-    #[default]
     Off,
     /// On, with the time of the last packet or of the start.
     On(Millis),
+}
+
+impl Default for Supervisor {
+    #[inline]
+    fn default() -> Self { Self::Leaving(Millis::START) }
 }
 
 impl Supervisor {
@@ -33,6 +43,7 @@ impl Supervisor {
     #[must_use = "the time is only read"]
     pub const fn deadline(&self) -> Option<Millis> {
         match *self {
+            Self::Leaving(since) => Some(since.after(SETTLING)),
             Self::Missing | Self::Off => None,
             Self::On(last) => Some(last.after(SILENCE)),
         }
@@ -48,7 +59,7 @@ impl Supervisor {
 
     /// Handle a valid packet.
     pub(crate) const fn receive(&mut self, now: Millis) {
-        if self.is_on() {
+        if matches!(self, Self::Missing | Self::On(_)) {
             *self = Self::On(now);
         }
     }
@@ -60,17 +71,14 @@ impl Supervisor {
 
     /// Handle the time and the settings.
     pub(crate) fn step(&mut self, now: Millis, parameters: &Parameters) {
-        if Radio::from_value(parameters.get(Id::RADIO)) == Radio::Off {
-            *self = Self::Off;
-            return;
-        }
         let is_over = self.deadline().is_some_and(|end| now >= end);
-        if *self == Self::Off {
-            *self = Self::On(now);
-        } else if is_over {
-            *self = Self::Missing;
-        } else {
-            // The time goes on.
-        }
+        let is_wanted = Radio::from_value(parameters.get(Id::RADIO)) != Radio::Off;
+        *self = match (*self, is_wanted) {
+            (Self::Leaving(_), false) if is_over => Self::Off,
+            (Self::On(_), true) if is_over => Self::Missing,
+            (Self::Missing | Self::On(_), false) => Self::Leaving(now),
+            (Self::Leaving(_) | Self::Off, true) => Self::On(now),
+            (Self::Leaving(_) | Self::Off, false) | (Self::Missing | Self::On(_), true) => *self,
+        };
     }
 }

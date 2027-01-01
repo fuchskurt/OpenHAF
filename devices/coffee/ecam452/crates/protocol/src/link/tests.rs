@@ -648,15 +648,18 @@ fn a_module_that_is_off_still_reaches_the_display_board() {
     for (sender, radio) in [(AWAY, 0), (LOADER, 0), (LOADER, 2)] {
         let mut setup = Setup { storage: Storage::ReadOnly, ..Setup::default() };
         assert_eq!(setup.parameters.set(Id::RADIO, radio), Ok(()), "the module is turned off");
-        assert_eq!(setup.request(0, 7, &[1]), None, "a request");
+        for now in [0, 90_000] {
+            setup.poll(now);
+        }
         assert!(!setup.link.module().is_on(), "it is off");
-        assert_eq!(parts(&setup.exchange(1, sender, (0, 0, &[])).reply), (7, 1, Vec::from([1])), "it goes on");
-        let answer = setup.exchange(2, sender, (0x87, 1, &[2])).delivery;
+        assert_eq!(setup.request(90_000, 7, &[1]), None, "a request");
+        assert_eq!(parts(&setup.exchange(90_001, sender, (0, 0, &[])).reply), (7, 1, Vec::from([1])), "it goes on");
+        let answer = setup.exchange(90_002, sender, (0x87, 1, &[2])).delivery;
         assert_eq!(answer.map(|reply| reply.content().to_vec()), Some(Vec::from([0, 2])), "and so does the answer");
-        assert_eq!(setup.respond(3, 3, &[0x6A]).command, None, "it controls nothing");
-        assert_eq!(setup.respond(4, 2, &[0xB0, 7]).after, After::Restart, "the power board takes an update, too");
-        assert_eq!(setup.request(5, 5, &[27, 0, 1, 0, 0, 0]), Some((0x85, Vec::from([0]))), "a setting");
-        setup.poll(6);
+        assert_eq!(setup.respond(90_003, 3, &[0x6A]).command, None, "it controls nothing");
+        assert_eq!(setup.respond(90_004, 2, &[0xB0, 7]).after, After::Restart, "the power board takes an update, too");
+        assert_eq!(setup.request(90_005, 5, &[27, 0, 1, 0, 0, 0]), Some((0x85, Vec::from([0]))), "a setting");
+        setup.poll(90_006);
         assert!(setup.link.module().is_on(), "it turns itself on");
     }
 }

@@ -17,7 +17,7 @@ All are on at a high level. During a reset the pins float, as with the original 
 | PB3  | Triac of the brew unit motor, TIM1 channel 2             |
 | PB4  | Triac of the thermoblock, 1400 W, TIM3 channel 1         |
 | PB15 | [Auxiliary supply](architecture.md#auxiliary-supply), on for 0.1 s before the first load. Off in standby after 10 s |
-| PC13 | Radio module, high tells it to be off                    |
+| PC13 | Radio module, high tells it to be off, low at the start  |
 | PD0  | Valve EV2: on to the outlet, off to the expansion chamber |
 | PD1  | Valve 3, which the ECAM452.67.G does not have            |
 | PD2  | Triac of the pump, TIM1 channel 1N                       |

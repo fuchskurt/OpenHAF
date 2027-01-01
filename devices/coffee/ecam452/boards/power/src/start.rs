@@ -192,7 +192,7 @@ fn start(chip: Peripherals, reset: u32, keeper: Keeper) -> ! {
 
     let eeprom = Eeprom { controller: chip.I2C1, scl: chip.PB6, sda: chip.PB7 };
     let module = radio::Parts {
-        disable: Output::new(chip.PC13, Level::High, Speed::Low),
+        disable: Output::new(chip.PC13, Level::Low, Speed::Low),
         memory:  Memory::new(),
         reads:   chip.DMA1_CH5,
         rx:      chip.PB9,
