@@ -24,11 +24,11 @@ pub const HEIGHT: u16 = 320;
 const SHAPES: usize = if cfg!(feature = "surface") { 512 } else { 640 };
 /// Most areas that can be touched.
 const ZONES: usize = 48;
+/// Most points between a page and its place with which its water is drawn.
+#[cfg(feature = "surface")]
+const FIXED: u16 = 36;
 /// Radius of a rounded corner.
 const RADIUS: u16 = 10;
-/// Way in points of a page that comes.
-#[cfg(feature = "surface")]
-const COMING: i16 = 36;
 
 /// Brightness of a key that is touched.
 #[cfg(feature = "surface")]
@@ -308,6 +308,9 @@ pub(crate) struct Frame {
     /// Share of a page that has come, 255 for all of it.
     #[cfg(feature = "surface")]
     pub share:    u8,
+    /// Points to the right and down between the page and its place.
+    #[cfg(feature = "surface")]
+    pub way:      [i16; 2],
 }
 
 /// Part of a drawing. Beside areas and masks a page has parts of the flash only
@@ -376,9 +379,8 @@ impl Scene {
     #[cfg(feature = "surface")]
     pub(crate) fn add(&mut self, shape: Shape) {
         let opacity = self.frame.share;
-        let rest = COMING.saturating_mul(u8::MAX.saturating_sub(opacity).into()).wrapping_shr(8);
-        let [across, down] = self.shift;
-        if let Some(own) = arriving(shape, [across.saturating_add(rest), down], opacity) {
+        let ([across, down], [right, below]) = (self.shift, self.frame.way);
+        if let Some(own) = arriving(shape, [across.saturating_add(right), down.saturating_add(below)], opacity) {
             self.push(own);
         }
     }
@@ -583,6 +585,8 @@ impl Scene {
                 pressed: None,
                 #[cfg(feature = "surface")]
                 share: u8::MAX,
+                #[cfg(feature = "surface")]
+                way: [0; 2],
             },
             shapes:    [Shape::Fill(Area::ALL, Colour::BACK); SHAPES],
             shift:     [0; 2],
@@ -884,8 +888,18 @@ fn arriving(shape: Shape, way: [i16; 2], opacity: u8) -> Option<Shape> {
             let left = x.checked_add_signed(across).filter(|&left| left < WIDTH)?;
             Shape::Mask([left, y.checked_add_signed(down)?], glyph, colour)
         },
-        Shape::Body(_) | Shape::Glow(..) | Shape::Rings(_) | Shape::Solid(_) | Shape::Steam(_) | Shape::Surface(_) => {
-            shape
+        Shape::Solid(own) => {
+            let place = arrived(own.place)?;
+            Shape::Solid(Solid { alpha: faded(own.alpha), place, ..own })
+        },
+        Shape::Steam(own) => {
+            let place = arrived(own.place)?;
+            Shape::Steam(Steam { alpha: faded(own.alpha), place, ..own })
+        },
+        Shape::Glow(..) => shape,
+        // Water has a fixed place, and is not drawn far from it.
+        Shape::Body(_) | Shape::Rings(_) | Shape::Surface(_) => {
+            return (across.unsigned_abs().max(down.unsigned_abs()) <= FIXED).then_some(shape);
         },
     })
 }
@@ -924,6 +938,8 @@ mod tests {
         pressed: None,
         #[cfg(feature = "surface")]
         share: u8::MAX,
+        #[cfg(feature = "surface")]
+        way: [0; 2],
     };
 
     #[test]

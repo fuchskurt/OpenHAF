@@ -262,6 +262,7 @@ fn each_page_fits() {
             Page::Information,
             Page::Letters(Owner::User(Profile::default())),
             Page::Menu,
+            Page::Panel,
             Page::Settings,
             #[cfg(feature = "surface")]
             Page::Quick,
@@ -434,6 +435,74 @@ fn a_tea_is_chosen_by_its_name() {
     let changed = Order::from_bytes([18, 1, 0, 30]);
     assert!(changed.is_some(), "150 ml with 78 degrees");
     assert_eq!(bench.heard, changed.map(|own| Request::Brew(Brew::Own(own))).as_slice(), "the chosen tea");
+}
+
+#[test]
+fn a_gesture_from_an_edge_goes_back_home_or_to_the_panel() {
+    let mut bench = Bench::new();
+    for (page, from, to, expected) in [
+        (Page::Settings, [5, 160], [120, 160], Page::Menu),
+        (Page::Settings, [475, 160], [360, 160], Page::Menu),
+        (Page::Settings, [240, 315], [240, 200], Page::Drinks),
+        (Page::Settings, [240, 4], [240, 120], Page::Panel),
+        (Page::Settings, [100, 160], [300, 160], Page::Settings),
+        (Page::Settings, [5, 160], [30, 160], Page::Settings),
+        (Page::Drinks, [240, 4], [240, 120], Page::Panel),
+        (Page::Drinks, [240, 315], [240, 200], Page::Drinks),
+    ] {
+        bench.go(page);
+        bench.run(750);
+        for event in [Event::Finger(from), Event::Finger(to)] {
+            bench.screen.touch(bench.now, event, &bench.scene, &mut bench.client);
+            bench.run(400);
+        }
+        assert_eq!(bench.screen.look.page, page, "not before the finger has gone");
+        bench.screen.touch(bench.now, Event::Gone, &bench.scene, &mut bench.client);
+        bench.run(400);
+        assert_eq!(bench.screen.look.page, expected, "{page:?} from {from:?} to {to:?}");
+    }
+    assert!(bench.heard.is_empty(), "a gesture touches nothing else: {:?}", bench.heard);
+}
+
+#[test]
+fn a_finger_takes_the_knob_of_a_setting_along() {
+    let mut bench = Bench::new();
+    bench.go(Page::Panel);
+    bench.run(750);
+    let [from, to] = [0, 7].map(|number| bench.place(Action::Pick(Topic::Brightness, number)));
+    bench.swipe(from, to);
+    assert_eq!(Topic::Brightness.chosen(bench.client.store()), Some(7), "the place where it has left");
+    assert_eq!(bench.screen.look.page, Page::Panel, "no way back");
+}
+
+#[test]
+fn a_gesture_does_nothing_while_the_machine_works() {
+    let mut bench = Bench::new();
+    let step = Step::Brew;
+    bench.show(State { drink: Drink::new(1), function: Function::Drink, step, ..ready() });
+    for (from, to) in [([5, 160], [200, 160]), ([240, 4], [240, 200]), ([240, 315], [240, 100])] {
+        bench.swipe(from, to);
+        assert_eq!(bench.screen.look.page, Page::Drinks, "{from:?}");
+    }
+    assert!(bench.heard.is_empty(), "nothing is asked for");
+}
+
+#[test]
+fn a_long_touch_makes_a_favourite() {
+    let mut bench = Bench::new();
+    let Some(Action::Go(Page::Recipe(drink))) = bench.scene.action_at([240, 150]) else { return };
+    let is_one = |own: &Bench| own.client.store().user(Profile::default()).map(|user| user.favourites.contains(drink));
+    let before = is_one(&bench);
+    bench.screen.touch(bench.now, Event::Finger([240, 150]), &bench.scene, &mut bench.client);
+    bench.run(600);
+    assert_eq!(is_one(&bench), before, "not yet");
+    bench.run(300);
+    assert_eq!(is_one(&bench), before.map(|own| !own), "now it has changed");
+    bench.run(2_000);
+    bench.screen.touch(bench.now, Event::Gone, &bench.scene, &mut bench.client);
+    bench.run(100);
+    assert_eq!(bench.heard.len(), 1, "only once");
+    assert_eq!(bench.screen.look.page, Page::Drinks, "the recipe stays closed");
 }
 
 #[test]

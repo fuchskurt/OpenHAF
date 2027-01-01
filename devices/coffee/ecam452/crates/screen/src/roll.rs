@@ -122,6 +122,9 @@ impl Roll {
         has_moved
     }
 
+    /// Whether a finger moves the page.
+    pub const fn is_held(&self) -> bool { matches!(self.grip, Some(Grip { moves: true, finger: _, place: _ })) }
+
     /// Whether it moves by itself.
     pub const fn is_moving(&self) -> bool { self.at != self.goal }
 

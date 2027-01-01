@@ -89,6 +89,8 @@ pub(crate) enum Page {
     Letters(Owner),
     /// Menu.
     Menu,
+    /// Settings that are changed often.
+    Panel,
     /// Choice of the profile.
     Profiles,
     /// Question whether the display can show 60 pictures for a second.
@@ -119,7 +121,7 @@ impl Page {
     /// Get the page to go back to.
     pub(crate) const fn parent(self) -> Self {
         match self {
-            Self::Alarms | Self::Drinks | Self::Menu | Self::Recipe(_) => Self::Drinks,
+            Self::Alarms | Self::Drinks | Self::Menu | Self::Panel | Self::Recipe(_) => Self::Drinks,
             #[cfg(feature = "surface")]
             Self::Quick => Self::Topic(Topic::Rate),
             #[cfg(feature = "surface")]

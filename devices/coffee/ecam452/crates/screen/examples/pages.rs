@@ -37,7 +37,7 @@ use std::{
 };
 
 /// Touches beginning with the hot drinks, each with the name of its page.
-const TOUR: [(Touch, &str); 82] = [
+const TOUR: [(Touch, &str); 86] = [
     (Touch::Key(Key::Hot), "02-hot"),
     (Touch::Swipe([300, 150], [140, 150], 60), "03-hot-moving"),
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
@@ -70,6 +70,8 @@ const TOUR: [(Touch, &str); 82] = [
     (Touch::Swipe([300, 150], [60, 150], 700), ""),
     (Touch::Swipe([300, 150], [60, 150], 700), "19-hot-six-3"),
     (Touch::Tap(392, 230), "20-recipe-tea"),
+    (Touch::Pull([4, 160], [180, 160]), "20-gesture"),
+    (Touch::Tap(20, 20), ""),
     (Touch::Tap(340, 176), "20-teas"),
     (Touch::Tap(20, 20), ""),
     (Touch::Key(Key::Hot), ""),
@@ -77,6 +79,8 @@ const TOUR: [(Touch, &str); 82] = [
     (Touch::Tap(80, 100), "21-recipe-pot"),
     (Touch::Key(Key::Hot), ""),
     (Touch::Tap(392, 26), ""),
+    (Touch::Swipe([240, 4], [240, 150], 700), "22-panel"),
+    (Touch::Swipe([240, 316], [240, 150], 700), ""),
     (Touch::Tap(450, 20), "22-menu"),
     (Touch::Tap(80, 100), "23-care"),
     (Touch::Tap(80, 100), "24-ask-rinse"),
@@ -157,6 +161,8 @@ type Done = Result<(), Box<dyn Error>>;
 enum Touch {
     /// Key beside it.
     Key(Key),
+    /// Finger that goes from a place to another one and stays.
+    Pull([u16; 2], [u16; 2]),
     /// Way of a finger, and the time in ms after which the page is drawn.
     Swipe([u16; 2], [u16; 2], u32),
     /// Place.
@@ -268,6 +274,10 @@ impl Player {
                 self.tell(Event::Gone);
                 self.run(after);
                 return;
+            },
+            Touch::Pull(from, to) => {
+                self.tell(Event::Finger(from));
+                self.tell(Event::Finger(to));
             },
             Touch::Tap(x, y) => {
                 self.tell(Event::Finger([x, y]));

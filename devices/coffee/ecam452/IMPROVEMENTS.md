@@ -37,6 +37,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | **Operation**       |                                                       |                                                                |
 | Display             | Pictures of the maker                                 | Films of 21 drinks with the measured level, the others fill a picture |
 | Drink keys          | Each key has its drinks                               | The same, and a second press shows all 50                      |
+| Gestures            | —                                                     | Back, home and quick settings from the edges, a long touch for a favourite |
 | Beans               | —                                                     | Four beans with roast, test espresso and advice for the dial   |
 | Help with the care  | —                                                     | A film of each hand movement                                   |
 | Display in standby  | —                                                     | Time and up to six tiles of Home Assistant, dark after 30 s to 30 min |

@@ -14,6 +14,7 @@ pub mod client;
 pub mod face;
 #[cfg(feature = "surface")] mod film;
 mod font;
+mod gesture;
 mod hand;
 pub mod keys;
 mod light;

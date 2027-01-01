@@ -3,6 +3,7 @@
 use crate::{
     action::{Action, Filter, Key, Letter, Owner, Page, Value, Way},
     client::{Client, Failure, NO_NEWS},
+    gesture::Edge,
     light::Light,
     line::Line,
     pages::{self, update::Target},
@@ -16,16 +17,14 @@ use crate::{
 use crate::{
     advice::{Advice, Taste},
     film::Film,
+    gesture::Motion,
 };
 #[cfg(feature = "surface")]
 use core::num::NonZeroU16;
 #[cfg(feature = "surface")]
+use ecam_messages::setting::{Comfort, Cup};
 use ecam_messages::{
-    drink::Drink,
-    setting::{Comfort, Cup},
-};
-use ecam_messages::{
-    drink::{Extra, Page as Deck},
+    drink::{Drink, Extra, Page as Deck},
     name::Name,
     recipe::{COFFEE, Key as Recipe, MILK, Order, Recipe as Contents, STEP, Shift, Size, Strength, WATER},
     request::{Act, Brew, Request, Stock},
@@ -61,13 +60,17 @@ const CALM: u32 = 700;
 const NEAR: u16 = 40;
 /// Points that a finger has to move before a slider follows it.
 const SLACK: u16 = 10;
+/// Points after which a finger that moves does not touch a key any more.
+const SWIPE: u16 = 60;
 /// Width of a slider in points.
 const SLIDER: i32 = 444;
 /// Steps of the coffee in ml.
 const COFFEE_STEP: u8 = 5;
+/// Time in ms after which a touch of a drink makes it a favourite.
+const LONG: u32 = 700;
 /// Time in ms in which a page comes.
 #[cfg(feature = "surface")]
-const COMING: u32 = 200;
+pub(crate) const COMING: u32 = 200;
 /// Time in ms in which the user has to tell that 60 pictures are good.
 #[cfg(feature = "surface")]
 pub(crate) const QUICK: u32 = 15_000;
@@ -83,6 +86,10 @@ const TOLERANCE: u16 = 3;
 struct Finger {
     /// What it does when it leaves the display.
     action: Option<Action>,
+    /// Time at which it came.
+    begun:  Millis,
+    /// Edge at which its gesture has begun.
+    edge:   Option<Edge>,
     /// First place.
     first:  [u16; 2],
     /// Last place.
@@ -269,6 +276,9 @@ pub struct Screen {
     light:    Light,
     /// What the pages need.
     look:     Look,
+    /// Movement of a page that comes or springs back.
+    #[cfg(feature = "surface")]
+    motion:   Motion,
     /// Last news of the updates.
     news:     News,
     /// What the machine did at the last look.
@@ -318,12 +328,8 @@ impl Screen {
                 self.go(now, Page::Beans);
             },
             Action::Favour => {
-                if let Page::Recipe(drink) = self.look.page
-                    && let profile = choices(client).profile
-                    && let Some(user) = client.store().user(profile)
-                {
-                    let favourites = user.favourites.toggled(drink);
-                    client.ask(Request::Set(Setting::User(profile, User { favourites, ..user })));
+                if let Page::Recipe(drink) = self.look.page {
+                    favour(drink, client);
                 }
             },
             Action::Filled => client.ask(Request::Beans(Stock::Enough)),
@@ -486,8 +492,10 @@ impl Screen {
             // It comes to rest softly.
             let rest = COMING.saturating_sub(time).saturating_mul(255).wrapping_div(COMING);
             let left = if is_chosen { rest.saturating_mul(rest).wrapping_div(255) } else { 0 };
-            255_u32.saturating_sub(left).saturating_cast()
+            255_u32.saturating_sub(left).saturating_cast::<u8>()
         };
+        #[cfg(feature = "surface")]
+        let (way, opacity) = self.way(now, share);
         scene.begin(Frame {
             #[cfg(feature = "surface")]
             album: self.album,
@@ -496,7 +504,9 @@ impl Screen {
             language: self.language,
             pressed: self.finger.and_then(|finger| finger.action),
             #[cfg(feature = "surface")]
-            share,
+            share: opacity,
+            #[cfg(feature = "surface")]
+            way,
         });
         pages::draw(&self.look, now, client, scene);
     }
@@ -602,6 +612,8 @@ impl Screen {
         self.forget();
         self.look.page = page;
         self.look.begun = now;
+        #[cfg(feature = "surface")]
+        self.motion.come(Edge::Right);
         self.turn_to(now, if matches!(page, Page::Drinks) { self.deck } else { 0 });
     }
 
@@ -615,6 +627,20 @@ impl Screen {
             let begun = self.look.begun;
             self.go(now, Page::Drinks);
             self.look.begun = begun;
+        }
+    }
+
+    /// Get the page to which a gesture from an `edge` goes.
+    fn goal(&self, edge: Edge, client: &Client) -> Option<Page> {
+        let is_ready = client.state().is_some_and(|state| state.function == Function::Ready);
+        let page = self.look.page;
+        if !pages::is_shown(&self.look, client) {
+            return None;
+        }
+        match edge {
+            Edge::Bottom => (page != Page::Drinks).then_some(Page::Drinks),
+            Edge::Left | Edge::Right => (page != Page::Drinks).then(|| self.parent(client)),
+            Edge::Top => (is_ready && page != Page::Panel).then_some(Page::Panel),
         }
     }
 
@@ -645,7 +671,7 @@ impl Screen {
         let has_film = client.state().is_some_and(|state| {
             state.question.is_some() || !matches!(state.function, Function::Ready | Function::Standby)
         });
-        let is_coming = now < self.look.begun.after(COMING);
+        let is_coming = now < self.look.begun.after(COMING) || self.motion.is_springing(now);
         let is_asked = matches!(self.look.page, Page::Ask(_));
         has_film || is_coming || is_asked || self.finger.is_some() || self.roll.is_moving()
     }
@@ -696,11 +722,11 @@ impl Screen {
         Some(Recipe { drink, profile: choices(client).profile, size: self.look.size })
     }
 
-    /// Go back. Beans without a name have no page.
+    /// Go back.
     fn leave(&mut self, now: Millis, client: &Client) {
-        let page = self.look.page;
-        let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
-        self.go(now, if is_new { Page::Beans } else { page.parent() });
+        self.go(now, self.parent(client));
+        #[cfg(feature = "surface")]
+        self.motion.come(Edge::Left);
     }
 
     /// Get the key beside the display whose light is on.
@@ -770,6 +796,8 @@ impl Screen {
             last: None,
             light: Light::new(now),
             look,
+            #[cfg(feature = "surface")]
+            motion: Motion::new(now),
             news: NO_NEWS,
             past: None,
             roll: Roll::new(now, 0),
@@ -789,6 +817,13 @@ impl Screen {
             self.deck = 0_i32;
         }
         self.album = album;
+    }
+
+    /// Get the page to go back to. Beans without a name have no page.
+    fn parent(&self, client: &Client) -> Page {
+        let page = self.look.page;
+        let is_new = matches!(page, Page::Letters(Owner::Beans(place)) if is_free(place, client));
+        if is_new { Page::Beans } else { page.parent() }
     }
 
     /// Choose something for a setting. 60 pictures for a second come for a
@@ -884,6 +919,21 @@ impl Screen {
         self.look.is_edited |= *recipe != old;
     }
 
+    /// End a gesture from an `edge`. One that is too short lets the page spring
+    /// back.
+    fn swipe(&mut self, now: Millis, edge: Edge, finger: &Finger, client: &Client) {
+        self.last = None;
+        let goal = self.goal(edge, client).filter(|_| edge.counts(finger.first, finger.last, finger.begun, now));
+        #[cfg(feature = "surface")]
+        self.motion.spring(now, if goal.is_some() { [0; 2] } else { pulled(edge, finger) });
+        if let Some(page) = goal {
+            self.go(now, page);
+            self.tone = Some(Tone::Click);
+            #[cfg(feature = "surface")]
+            self.motion.come(edge);
+        }
+    }
+
     /// Get the tone that is due, once. Without tones only an alarm and a tone
     /// that the user tries sound.
     #[inline]
@@ -924,6 +974,10 @@ impl Screen {
                 let has_moved = self.finger.is_some_and(|own| own.action.is_none() && !own.wakes);
                 self.roll.release(now, reach);
                 let Some(finger) = self.finger.take().filter(|own| !own.wakes) else { return };
+                if let Some(edge) = finger.edge {
+                    self.swipe(now, edge, &finger, client);
+                    return;
+                }
                 if finger.slide.is_some() || finger.action.is_some_and(is_quick) {
                     return;
                 }
@@ -931,10 +985,16 @@ impl Screen {
                     self.last = None;
                     return;
                 }
-                if let Some(action) = finger.action
-                    && scene.action_at(finger.last) == Some(action)
-                {
-                    self.apply(now, action, client);
+                let way = finger.first.into_iter().zip(finger.last).map(|(from, to)| from.abs_diff(to)).max();
+                match (finger.action, scene.action_at(finger.last)) {
+                    // The finger can take the knob of a setting along.
+                    (Some(Action::Pick(topic, _)), Some(last @ Action::Pick(other, _))) if topic == other => {
+                        self.apply(now, last, client);
+                    },
+                    (Some(action), last) if last == Some(action) && way.is_none_or(|own| own < SWIPE) => {
+                        self.apply(now, action, client);
+                    },
+                    _ => {},
                 }
             },
             Event::Key(key) => self.press(now, key, client),
@@ -945,6 +1005,7 @@ impl Screen {
                 self.roll.release(now, pages::reach(&self.look, client));
                 if let Some(ref mut finger) = self.finger {
                     finger.action = None;
+                    finger.edge = None;
                     finger.slide = None;
                     finger.wakes = true;
                 }
@@ -971,6 +1032,8 @@ impl Screen {
         // A finger beside all keys can move the page, too.
         self.finger = Some(Finger {
             action,
+            begun: now,
+            edge: None,
             first: place,
             last: place,
             repeat: now.after(HOLD),
@@ -990,6 +1053,19 @@ impl Screen {
     fn touch_on(&mut self, now: Millis, place: [u16; 2], client: &Client) {
         let Some(mut finger) = self.finger else { return };
         finger.last = place;
+        if finger.edge.is_none()
+            && finger.slide.is_none()
+            && !finger.wakes
+            && !self.roll.is_held()
+            && !is_sliding(finger.action)
+        {
+            finger.edge = Edge::begun(finger.first, place).filter(|&edge| self.goal(edge, client).is_some());
+        }
+        if finger.edge.is_some() {
+            finger.action = None;
+            self.finger = Some(finger);
+            return;
+        }
         let ([from, _], [to, _]) = (finger.first, place);
         if let Some(Action::Change(value @ (Value::Coffee | Value::Extra), _)) = finger.action
             && from.abs_diff(to) >= SLACK
@@ -1079,6 +1155,15 @@ impl Screen {
             }
         }
         if let Some(ref mut finger) = self.finger
+            && self.look.page == Page::Drinks
+            && let Some(Action::Go(Page::Recipe(drink))) = finger.action
+            && now >= finger.begun.after(LONG)
+        {
+            finger.action = None;
+            self.tone = Some(Tone::Click);
+            favour(drink, client);
+        }
+        if let Some(ref mut finger) = self.finger
             && let Some(action @ Action::Change(..)) = finger.action
             && now >= finger.repeat
         {
@@ -1086,6 +1171,19 @@ impl Screen {
             self.touched = now;
             self.apply(now, action, client);
         }
+    }
+
+    /// Get the points to the right and down between the page and its place, and
+    /// its opacity. A page of this `share` comes, or a gesture moves it.
+    #[cfg(feature = "surface")]
+    fn way(&self, now: Millis, share: u8) -> ([i16; 2], u8) {
+        if let Some(finger) = self.finger
+            && let Some(edge) = finger.edge
+        {
+            let way = edge.way(finger.first, finger.last).min(200);
+            return (pulled(edge, &finger), 255_u16.saturating_sub(way.wrapping_shr(1)).saturating_cast());
+        }
+        (self.motion.way(now, share), share)
     }
 
     /// Use the keyboard.
@@ -1164,6 +1262,22 @@ fn is_free(place: Place, client: &Client) -> bool {
     client.store().beans(place).is_none_or(|own| own.name.as_str().is_empty())
 }
 
+/// Add a drink to the favourites of the profile, or take it away.
+fn favour(drink: Drink, client: &mut Client) {
+    let profile = choices(client).profile;
+    if let Some(user) = client.store().user(profile) {
+        let favourites = user.favourites.toggled(drink);
+        client.ask(Request::Set(Setting::User(profile, User { favourites, ..user })));
+    }
+}
+
+/// Get the points to the right and down by which a gesture moves the page. It
+/// follows the finger with the half of its way.
+#[cfg(feature = "surface")]
+const fn pulled(edge: Edge, finger: &Finger) -> [i16; 2] {
+    edge.moved(edge.way(finger.first, finger.last).wrapping_shr(1).cast_signed())
+}
+
 /// Change the coffee of a `recipe` to this `amount` in ml. The dose goes along
 /// with it from the `taste` that the user has chosen.
 fn pour(recipe: &mut Contents, taste: &mut Option<(u8, Strength)>, amount: u8) {
@@ -1177,6 +1291,11 @@ fn pour(recipe: &mut Contents, taste: &mut Option<(u8, Strength)>, amount: u8) {
 const fn is_quick(action: Action) -> bool {
     let is_slider = matches!(action, Action::Change(Value::Coffee | Value::Extra, _));
     matches!(action, Action::Act(Act::Stop) | Action::Change(..)) && !is_slider
+}
+
+/// Whether a finger can take something along from side to side.
+const fn is_sliding(action: Option<Action>) -> bool {
+    matches!(action, Some(Action::Change(Value::Coffee | Value::Extra, _) | Action::Pick(..)))
 }
 
 /// Get the next level, or the same one at the end.

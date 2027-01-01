@@ -316,9 +316,14 @@ dimmed.
   The drinks stay at the part where they were left.
 - **Moving a page:** the page follows the finger from 12 points on, goes on with its speed, and comes to rest at a drink, at a part, or anywhere in
   a list. Behind its end it follows a third of the way and springs back. A touch of a page that moves only stops it. Drinks move to the side,
-  settings, information and notes up and down. A page that the user opens comes from the right in 0.2 s. The firmware without pictures goes on
+  settings, information and notes up and down. A page that the user opens comes from the right in 0.2 s, and the one before from the left. The firmware without pictures goes on
   by whole parts.
-- **Sliders:** a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
+- **Gestures:** they begin within 24 points of an edge and move the page with half of the way of the finger. They count from 70 points on, or from 30
+  within 0.25 s, otherwise the page springs back. From the left or right edge the page before comes, from below the drinks, and from above
+  the quick settings with brightness, tones, profile, settings and the key to switch off. While a program runs or asks there are none, and a
+  slider at the edge comes before them.
+- A touch of a drink for 0.7 s makes it a favourite, or takes it away. A finger that has gone 60 points touches no key any more.
+- **Sliders:** a setting takes the place at which the finger leaves it. In a recipe a touch of the left or right half is one step, and a finger that moves takes the slider along. The beans of the strength have the
   same two halves.
 - After 60 s without a touch a menu goes back to the drinks. The question before a program for the care and a test espresso stay for 10
   minutes, as the user works at the machine.

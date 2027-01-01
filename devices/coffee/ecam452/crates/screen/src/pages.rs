@@ -10,6 +10,7 @@ mod letters;
 mod list;
 mod machine;
 mod menu;
+mod panel;
 mod profiles;
 mod recipe;
 mod settings;
@@ -238,6 +239,7 @@ fn user(look: &Look, now: Millis, client: &Client, scene: &mut Scene) {
         Page::Information => information::draw(look, client, scene),
         Page::Letters(_) => letters::draw(look, scene),
         Page::Menu => menu::draw(client, scene),
+        Page::Panel => panel::draw(client, scene),
         Page::Profiles => profiles::draw(client, scene),
         #[cfg(feature = "surface")]
         Page::Quick => settings::quick(look, now, scene),
