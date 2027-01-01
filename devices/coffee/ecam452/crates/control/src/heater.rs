@@ -38,8 +38,9 @@ const BEHIND: i32 = -800;
 const VOLTAGES: RangeInclusive<Volts> = Volts::new(200)..=Volts::new(265);
 /// Reading at 0 °C, below which the guard permits no heat and a heat-up pauses.
 const FROZEN: Reading = Reading::new(30);
-/// Temperature from which there is no heat for water.
-const TOO_HOT: Temperature = Temperature::from_degrees(136);
+/// Temperature in 0.01 °C from which there is no heat for water, below the
+/// limit of the guard by less than a count.
+const TOO_HOT: Temperature = Temperature::new(13_590);
 
 /// Power for each kelvin between target and boiler in watts.
 const GAIN: i32 = 100;

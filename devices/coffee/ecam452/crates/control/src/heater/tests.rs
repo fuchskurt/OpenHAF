@@ -248,6 +248,13 @@ fn too_hot_boilers_are_not_heated() {
     for heat in [Heat::Flow(at(150)), Heat::Hold(at(150)), Heat::HeatUp(at(150)), Heat::Wet(at(150))] {
         let mut bench = Bench::new(136).wet(Pattern::Full, 100);
         assert_eq!(bench.levels(heat), [0; 3], "{heat:?} at 136 °C");
+        // The guard takes heat for water from 817 on as a fault.
+        for (reading, is_on) in [(816, true), (817, false)] {
+            let mut edge = Bench::new(136).wet(Pattern::Full, 100);
+            edge.seen.boiler = Some(Reading::new(reading));
+            let has_power = (0_i32..300_i32).any(|_| edge.step(heat) > Level::OFF);
+            assert_eq!(has_power, is_on, "{heat:?} at the reading {reading}");
+        }
     }
     let mut bench = Bench::new(157).wet(Pattern::Steam, 20);
     assert_eq!(bench.levels(Heat::Steam(at(200))), [0; 3], "steam above 156 degrees");
