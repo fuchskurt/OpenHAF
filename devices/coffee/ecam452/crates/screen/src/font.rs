@@ -155,14 +155,17 @@ impl Font {
                 return None;
             }
             let ends = rest.match_indices([' ', '-', '\n']).map(|(place, _)| place.saturating_add(1));
-            let mut end = 0_usize;
+            let (mut end, mut wide) = (0_usize, 0_u16);
             for next in ends.chain([rest.len()]) {
-                let line = rest.get(..next).unwrap_or_default();
-                if end > 0 && own.width(line.trim_end()) > width {
+                let word = rest.get(end..next).unwrap_or_default();
+                let whole = own.width(word.trim_end());
+                if end > 0 && wide.saturating_add(whole) > width {
                     break;
                 }
+                let spaces = word.get(word.trim_end().len()..).unwrap_or_default();
+                wide = wide.saturating_add(whole).saturating_add(own.width(spaces));
                 end = next;
-                if line.ends_with('\n') {
+                if word.ends_with('\n') {
                     break;
                 }
             }
@@ -208,8 +211,14 @@ fn letter(font: &Picture<'static>, code: u16) -> Option<(Mark, u8)> {
     let (entries, _) = rest.as_chunks::<ENTRY>();
     let count = u16::from_le_bytes([low, high]);
     let table = entries.get(..count.into())?;
-    let place = table.binary_search_by_key(&code, |&[first, second, ..]| u16::from_le_bytes([first, second])).ok()?;
-    let &[_, _, width, height, left, top, advance, _, o0, o1, o2, o3] = table.get(place)?;
+    let of = |&[first, second, ..]: &[u8; ENTRY]| u16::from_le_bytes([first, second]);
+    // The first ones follow each other without a gap.
+    let near = usize::from(code.checked_sub(table.first().map(of)?)?);
+    let entry = match table.get(near).filter(|&own| of(own) == code) {
+        Some(own) => own,
+        None => table.get(table.binary_search_by_key(&code, of).ok()?)?,
+    };
+    let &[_, _, width, height, left, top, advance, _, o0, o1, o2, o3] = entry;
     let begin = u32::from(count).checked_mul(ENTRY.saturating_cast())?.checked_add(4)?;
     let offset = begin.checked_add(u32::from_le_bytes([o0, o1, o2, o3]))?;
     Some((Mark::Flash(offset, [width, height], [left, top]), advance))
