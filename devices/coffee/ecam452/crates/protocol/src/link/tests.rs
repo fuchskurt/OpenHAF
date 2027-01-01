@@ -301,7 +301,7 @@ fn a_drink_is_checked_before_it_starts() {
     setup.bench.observation.inputs.is_full_sure = true;
     assert_eq!(setup.parameters.set(Id::GROUNDS, 562), Ok(()), "a full container");
     setup.greet(3_000);
-    assert_eq!(setup.outcome(3_000, 8, &[3, 2]).0, Some(8), "the water comes before the grounds");
+    assert_eq!(setup.outcome(3_000, 8, &[33, 2]).0, Some(8), "the water comes before the grounds");
     assert_eq!(setup.outcome(3_010, 8, &[1, 1]).0, Some(9), "the grounds");
     setup.bench.view.function = Function::Rinse;
     assert_eq!(setup.outcome(3_020, 8, &[1, 1]).0, Some(6), "the machine is not ready");

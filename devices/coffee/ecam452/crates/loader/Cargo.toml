@@ -9,8 +9,5 @@ description = "Check and installation of the firmware, independent of the chip"
 [lib]
 bench = false
 
-[dev-dependencies]
-ecam-protocol.workspace = true
-
 [lints]
 workspace = true

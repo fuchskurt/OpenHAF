@@ -119,6 +119,26 @@ values.
   after switching on, instead of 10 of 20.
 - **Pressed coffee:** the first water comes 1.5 s after the press if the boiler is ready, 2 s sooner than in the original.
 - **Longest milk:** 75 s. The original allows 180 s.
+- **Recipes:** most drinks get more coffee or less water. Espresso, coffee, the long coffee and the drinks with hot milk in a glass or cup
+  keep their amounts. The amounts of the original are those of its smallest cup.
+
+  | Drink                                           | Original               | Here                             |
+  | ----------------------------------------------- | ---------------------- | -------------------------------- |
+  | Iced espresso                                   | 60 ml                  | 40 ml                            |
+  | Coffee on ice to go                             | 200 ml                 | 150 ml                           |
+  | Cold brew to go                                 | 180 ml                 | 150 ml                           |
+  | Americano to go                                 | 95 ml and 260 ml water | 70 ml and 285 ml water           |
+  | Iced Americano to go                            | 55 ml and 150 ml water | 55 ml and 110 ml water           |
+  | Cappuccino, cappuccino mix and flat white to go | 90 ml of coffee        | 70 ml of coffee                  |
+  | Latte macchiato and milk coffee to go           | 68 ml of coffee        | 70 ml of coffee                  |
+  | Iced latte macchiato and iced milk coffee to go | 49 ml of coffee        | 65 ml, and the milk of the glass |
+  | Cold brew latte to go                           | 40 ml of coffee        | 60 ml, and the milk of the glass |
+  | Cold milk to go                                 | 15 s of milk           | 18.5 s                           |
+  | Iced flat white to go                           | 10 s of milk           | 10.5 s                           |
+
+- **Dose:** it is chosen for each drink, see the [table](protocol.md#drinks). The grinding time of a single dose ends at 43.6 encoder edges, about
+  10.3 g with the usual 237 mg for each edge, so that the strength 5 gives the same as 4.
+- **Tea:** the water has 96 °C if nothing else is chosen.
 - **Coffee before or after the milk:** the grinder works during the milk only if the brew unit is home and empty.
 - **Service:** there is no menu of the service, no test of single loads, no test in the factory and no diagnosis with
   `75` and `7A`. The values that only the service reads, such as those of the last coffee and of the last four descalings, do not change

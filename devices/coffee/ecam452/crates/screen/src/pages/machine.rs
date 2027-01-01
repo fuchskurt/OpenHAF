@@ -10,7 +10,7 @@ use crate::{
 };
 use ecam_messages::{
     drink::{Drink, Extra},
-    request::{Act, Greeting, VERSION},
+    request::{Act, Greeting},
     state::{Function, State, Step},
 };
 use ecam_model::{
@@ -29,8 +29,7 @@ pub fn deaf(scene: &mut Scene) {
 
 /// Draw that the power board has another version of the messages.
 pub fn foreign(greeting: Greeting, scene: &mut Scene) {
-    let text = if greeting.version < VERSION { "Leistungsplatine aktualisieren" } else { "Display aktualisieren" };
-    message(Picture::Info, text, scene);
+    message(Picture::Info, "Firmware aktualisieren", scene);
     let versions = Line::new()
         .text("Display ")
         .text(env!("CARGO_PKG_VERSION"))

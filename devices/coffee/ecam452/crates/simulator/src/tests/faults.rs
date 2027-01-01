@@ -25,7 +25,7 @@ use crate::{
 };
 use alloc::{format, string::String};
 use ecam_model::{
-    demand::{Heat, Stroke},
+    demand::{Heat, Pattern, Stroke},
     fault::Fault,
     units::Temperature,
     view::Step,
@@ -357,6 +357,7 @@ fn water_that_has_evaporated_in_an_open_machine_gets_no_heat_again() {
         offset:    473,
         ohms:      34_182,
         position:  390,
+        resisted:  60,
         speed:     128,
         strength:  506,
         volts:     253,
@@ -409,9 +410,12 @@ fn a_silent_control_board_ends_the_program() {
 fn without_water_pump_and_heater_stop() {
     for defect in [Defect::MeterDead, Defect::PumpDead] {
         each(1, 2, defect, |mut bench, name, _| {
+            // Two windows of the steam pattern, or of the one that cools the
+            // boiler without heat.
+            let is_cooling = bench.demand().pump.is_some_and(|order| order.task.pattern == Pattern::Chill);
+            let most = if is_cooling { 10_100 } else { 8_100 };
             let longest = follow(&mut bench, 60_000);
-            // Two windows of the steam pattern.
-            assert!(longest.pump <= 8_100, "{name}: {longest:?}");
+            assert!(longest.pump <= most, "{name}: {longest:?}");
             // The heater works through the pause of a pattern, at most 124 half
             // waves.
             assert!(longest.dry <= 1_760, "{name}: {longest:?}");

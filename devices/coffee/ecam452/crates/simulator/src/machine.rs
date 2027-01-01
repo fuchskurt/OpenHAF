@@ -16,9 +16,6 @@ use ecam_model::{
     units::{Temperature, Volts},
 };
 
-/// Flow through pressed coffee in percent of the free flow, an assumption.
-const RESISTED: i64 = 60;
-
 /// Properties of a machine.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Model {
@@ -40,6 +37,9 @@ pub struct Model {
     pub ohms:      i64,
     /// Position of the brew unit at the start in encoder edges.
     pub position:  u16,
+    /// Flow through 44 encoder edges of pressed coffee in percent of the free
+    /// flow, an assumption. More coffee resists in proportion.
+    pub resisted:  i64,
     /// Speed of the brew unit in encoder edges per second.
     pub speed:     u16,
     /// Flow of the pump in ml per 100 s. With 450 the steam takes the 60 % of
@@ -61,6 +61,7 @@ impl Default for Model {
             offset:    200,
             ohms:      37_786,
             position:  143,
+            resisted:  60,
             speed:     120,
             strength:  450,
             volts:     230,
@@ -222,7 +223,8 @@ impl Machine {
         if grinder {
             self.unit.add(self.model.grinding);
         }
-        let resistance = if self.unit.is_pressed() && !loads.outlet { RESISTED } else { 100 };
+        let resistance =
+            if self.unit.is_pressed() && !loads.outlet { self.unit.share(self.model.resisted) } else { 100 };
         let flow = self.water.step(pump && !has(Defect::PumpDead), pattern, resistance);
         let inflow = if loads.boiler { flow } else { 0 };
         let is_open = loads.outlet || loads.boiler && !self.unit.is_pressed();

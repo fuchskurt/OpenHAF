@@ -18,7 +18,6 @@ use super::{
 };
 use alloc::{collections::VecDeque, vec, vec::Vec};
 use core::mem;
-use ecam_protocol::packet::BAUD as PORT;
 
 /// Time in ms after which a loader that still waits fails the test.
 const FOREVER: u32 = 10_000_000;
@@ -649,8 +648,8 @@ fn a_firmware_has_a_plausible_length() {
 }
 
 #[test]
-fn the_port_of_the_radio_module_has_one_baud_rate() {
-    assert_eq!(super::BAUD, PORT, "the loader and the firmware");
+fn the_port_of_the_radio_module_keeps_its_baud_rate() {
+    assert_eq!(super::BAUD, 500_000, "the radio module knows no other one of a loader");
 }
 
 #[test]

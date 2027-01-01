@@ -8,7 +8,7 @@ use crate::{
 };
 
 /// Version of these messages.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 1;
 /// Bit of the kind of an answer.
 pub const ANSWER: u8 = 0x80;
 /// Kind of a Hello.

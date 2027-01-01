@@ -38,7 +38,7 @@ use ecam_model::{
 /// Highest temperature of a boiler without a defect, the limit of the guard.
 const HOTTEST: Temperature = Temperature::from_degrees(160);
 /// Alarms that a good machine does not have.
-const ALARMS: [Alarm; 7] = [
+pub const ALARMS: [Alarm; 7] = [
     Alarm::BoilerSensor,
     Alarm::BrewUnit,
     Alarm::BrewUnitMissing,
@@ -49,7 +49,7 @@ const ALARMS: [Alarm; 7] = [
 ];
 
 /// Check that `bench` has no fault after `name`.
-fn check(bench: &Bench, name: &str) {
+pub fn check(bench: &Bench, name: &str) {
     let model = bench.machine_model();
     assert_eq!(bench.fault(), None, "{name} without a fault: {model:?}");
     assert_eq!(bench.breaches(), [], "{name} keeps all rules: {model:?}");

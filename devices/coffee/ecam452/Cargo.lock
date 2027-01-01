@@ -206,9 +206,6 @@ dependencies = [
 [[package]]
 name = "ecam-loader"
 version = "0.1.0"
-dependencies = [
- "ecam-protocol",
-]
 
 [[package]]
 name = "ecam-messages"
@@ -264,6 +261,7 @@ name = "ecam-simulator"
 version = "0.1.0"
 dependencies = [
  "ecam-control",
+ "ecam-messages",
  "ecam-model",
  "ecam-session",
  "ecam-settings",

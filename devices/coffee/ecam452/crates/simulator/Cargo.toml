@@ -8,6 +8,7 @@ description = "Runs the firmware on the PC with a simulated machine and with its
 
 [dev-dependencies]
 ecam-control.workspace = true
+ecam-messages.workspace = true
 ecam-model.workspace = true
 ecam-session.workspace = true
 ecam-settings = { workspace = true, features = ["simulation"] }
