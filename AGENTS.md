@@ -88,6 +88,7 @@ fits several is in that of its main purpose.
   `// SAFETY:` has at most two lines.
 - **Text:** each sentence states a fact that a reader needs. No test status, history, guesses or justification in comments, READMEs
   or pages. Keep facts that protect people, hardware or stored data: limits, pin levels, required order, errata.
+- **Output:** tools, installers, logs and Home Assistant speak English. Only the display of a device has the language of its user.
 - **Tests:** a failing check is a fault of the code. Never switch off a lint or a check, and never loosen a limit of a guard to
   pass one. Say in a report what was only tested on the host and not on the machine.
 - **CI:** it runs by hand only. Do not add triggers.
