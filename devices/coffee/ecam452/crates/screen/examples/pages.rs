@@ -621,7 +621,10 @@ fn draw_all(folder: PathBuf, language: Language, album: Option<&'static Album<'s
     screen.open(album);
     let mut player = Player { album, client, film: None, folder, now, scene: Box::default(), screen, state: ready };
     player.screen.draw(now, &player.client, &mut player.scene);
-    player.save("01-connecting")?;
+    // The film has only pictures with a number, in whose order they are shown.
+    if !is_film {
+        player.save("01-connecting")?;
+    }
     player.run(200);
     send_values(&mut player, language);
     player.run(200);
