@@ -1372,3 +1372,23 @@ fn the_end_of_an_update_sounds_once() {
     assert_eq!(tell(&mut bench, 4, [4, 0]), Some(Tone::Updated), "they are done, too");
     assert_eq!(tell(&mut bench, 0, [5, 0]), Some(Tone::Question), "or have failed");
 }
+
+#[test]
+#[cfg(feature = "surface")]
+fn a_warm_machine_shows_no_heat_up() {
+    let mut bench = Bench::new();
+    let usual = ready();
+    for (boiler, target, is_brief) in
+        [(900, 1_050, true), (900, 1_060, true), (900, 1_070, false), (900, 1_450, false), (300, 960, false)]
+    {
+        let making = |now: u16, step| {
+            let measures = Measures { boiler: now, target, ..usual.measures };
+            State { drink: Drink::new(8), function: Function::Drink, measures, step, ..usual }
+        };
+        bench.show(making(boiler, Step::Move));
+        bench.show(making(boiler, Step::Heat));
+        assert_eq!(bench.screen.look.is_nearly_warm(), is_brief, "{boiler} to {target}");
+        bench.show(making(target, Step::Heat));
+        assert_eq!(bench.screen.look.is_nearly_warm(), is_brief, "it does not change on the way");
+    }
+}

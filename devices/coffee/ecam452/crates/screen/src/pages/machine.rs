@@ -199,7 +199,13 @@ pub fn running(look: &Look, now: Millis, state: &State, scene: &mut Scene) {
     let colour = accent(state);
     let style = Style::new(Type::State).with(colour);
     let is_done = state.step == Step::More;
-    let text = if is_done { Words("Ist fertig", "Is ready") } else { words::step(state) };
+    let text = if is_done {
+        Words("Ist fertig", "Is ready")
+    } else if state.step == Step::Heat && look.is_nearly_warm() {
+        Words("Wird vorbereitet", "Getting ready")
+    } else {
+        words::step(state)
+    };
     scene.paragraph(
         area.lines(below, 124.max(below.saturating_add(28))),
         style,
@@ -233,7 +239,7 @@ fn amounts(look: &Look, state: &State, scene: &mut Scene) -> Option<u32> {
     let drink = state.drink.filter(|_| state.function == Function::Drink);
     let (line, unit, part, all) = match (drink, state.step) {
         // A boiler that is hotter than its target cools down.
-        (_, Step::Heat) if state.measures.target > 0 => {
+        (_, Step::Heat) if state.measures.target > 0 && !look.is_nearly_warm() => {
             let [now, most] = [state.measures.boiler, state.measures.target].map(|own| u32::from(own).wrapping_div(10));
             let line = Line::new().text(of).number(most).text(" °C");
             (Line::new().number(now), "°C", share(now, most).or(Some(1_000)), line)

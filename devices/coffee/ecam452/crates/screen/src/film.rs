@@ -24,6 +24,9 @@ macro_rules! part {
     };
 }
 
+/// Heat in 0.1 °C for which the boiler needs 5 s. A shorter heat-up has no
+/// film.
+const MISSING: u16 = 160;
 /// Time in ms until the front of a stream lands.
 const LANDING: u32 = 360;
 
@@ -412,20 +415,34 @@ impl Flow {
     }
 }
 
+/// How long the boiler heats up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Heating {
+    /// Some seconds, as the machine is warm.
+    Brief,
+    /// Long enough for a film of its own.
+    Long,
+    /// Not at all, or not known yet.
+    None,
+}
+
 /// What has flowed of the running program.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Film {
     /// Coffee in ml.
-    coffee: Flow,
+    coffee:  Flow,
+    /// Present heat-up.
+    heating: Heating,
     /// Milk in 0.1 s.
-    milk:   Flow,
+    milk:    Flow,
     /// Water in ml, or the progress of a program for the care.
-    water:  Flow,
+    water:   Flow,
 }
 
 impl Film {
     /// Nothing has flowed.
-    pub const NONE: Self = Self { coffee: Flow::NONE, milk: Flow::NONE, water: Flow::NONE };
+    pub const NONE: Self =
+        Self { coffee: Flow::NONE, heating: Heating::None, milk: Flow::NONE, water: Flow::NONE };
 
     /// Get coffee in ml, milk in 0.1 s and water in ml.
     pub fn flowed(&self) -> (u32, u32, u32) {
@@ -434,9 +451,19 @@ impl Film {
         (whole(&self.coffee), whole(&self.milk), whole(&self.water))
     }
 
+    /// Whether a drink only waits for the last few degrees.
+    pub fn is_nearly_warm(&self) -> bool { self.heating == Heating::Brief }
+
     /// Follow the machine.
     pub fn update(&mut self, now: Millis, state: &State) {
         let measures = &state.measures;
+        self.heating = match self.heating {
+            _ if state.function != Function::Drink || state.step != Step::Heat => Heating::None,
+            Heating::None if measures.target == 0 => Heating::None,
+            Heating::None if measures.target.saturating_sub(measures.boiler) > MISSING => Heating::Long,
+            Heating::None => Heating::Brief,
+            known @ (Heating::Brief | Heating::Long) => known,
+        };
         if state.function == Function::Drink {
             self.coffee.update(now, measures.coffee, state.step == Step::Brew);
             self.milk.update(now, measures.milk, state.step == Step::Milk);
@@ -627,7 +654,11 @@ pub fn draw(look: &Look, now: Millis, state: &State, scene: &mut Scene) -> bool 
     match (state.function, state.step) {
         (Function::Drink, Step::Grind) => mill(now, scene),
         // Later the vessel stays, as something is in it.
-        (Function::Drink, Step::Heat) if is_empty(state) && heat(state, now, scene) => true,
+        (Function::Drink, Step::Heat)
+            if film.heating == Heating::Long && is_empty(state) && heat(state, now, scene) =>
+        {
+            true
+        },
         (Function::Drink, _) => state.drink.is_some_and(|drink| {
             let shares = shares(film, Look::recipe(state));
             if make(drink, film, shares, [now.since(look.begun).min(WARMING), 80], now, scene) {

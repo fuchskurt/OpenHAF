@@ -187,7 +187,7 @@ beyond the recipe. The recipe is that of the [state](protocol.md#state), also fo
 
 | Step or question                                 | Film                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------ |
-| Step 1                                           | Heating coil that glows with the measured temperature, which stands beside it with its target. Once something has flowed the vessel stays |
+| Step 1                                           | Heating coil that glows with the measured temperature, which stands beside it with its target. The vessel stays once something has flowed, and when at most 16 °C are missing for the drink, which takes up to 5 s |
 | Step 2                                           | Grinder                                                                  |
 | Steps 3 and 4                                    | Vessel without a stream, then single drops                               |
 | Steps 5 to 7                                     | Stream of coffee, milk or water into the vessel of the drink             |
