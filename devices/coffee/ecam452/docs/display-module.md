@@ -10,7 +10,8 @@ The first byte of a content tells whom it is for:
 | `F5` | [Update](display-update.md#messages-of-an-update) of the firmware. Loader and firmware answer. It never changes       |
 | `F6` | The firmware and the surface, this page. The loader gives no answer, and neither does a firmware up to 0.3.0: the outcome of the power board is 3 |
 
-An update goes first: while one runs, the radio module sends no `F6`. Without an answer to a Look it asks again after 60 s.
+An update goes first: while one runs, the radio module sends no `F6`. After three requests without an answer it asks again after 60 s, or
+after 5 s if the display has answered since the start of the radio module. A restart of a board lets it ask at once.
 
 ## Requests
 
@@ -69,7 +70,10 @@ The user chooses them in Home Assistant: the radio module has a text for each of
 - A tile without these bytes is an empty place. After each restart of the display, which the number of the press and the program tell, all six
   come again, and later each one that changes.
 - **Switch:** switch, light, scene, script and cover. **Only shown:** sensor and binary sensor. Locks and alarm systems are refused.
-- The word for on and off comes from the display if the value is `on` or `off`, in its language. All other texts are shown as they come.
+- **Question:** a `?` behind the name lets the display ask first. A cover that is a door, a garage or a gate always asks.
+- **Symbol:** it follows the icon of the entity in Home Assistant, then its device class, then its kind.
+- The word for on and off comes from the display if the value is `on` or `off`, in its language. The radio module translates the words of a
+  cover. All other texts are shown as they come.
 - The permission for remote control of the machine has nothing to do with the tiles. Home Assistant has to allow actions of this device.
 
 ## News

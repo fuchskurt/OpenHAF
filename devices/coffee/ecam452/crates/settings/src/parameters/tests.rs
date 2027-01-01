@@ -1,12 +1,13 @@
 use super::{Condition, Groups, Id, Parameters, Refused};
 use crate::table::{BLOCKS, COUNT, GROUPS, LIMITS, group};
 use alloc::{format, vec::Vec};
+use core::num::NonZeroU16;
 use ecam_messages::{
     book::ROOM,
     drink::Drink,
     name::Name,
     recipe::{Key, Order, Profile, Recipe, Shift, Size},
-    setting::{self, Beans, Choices, Level, Place, Radio, Setting, Switches, User},
+    setting::{self, Beans, Choices, Comfort, Cup, Language, Level, Place, Radio, Roast, Setting, Switches, User},
 };
 use ecam_model::{
     record::{Parameter, Record},
@@ -301,6 +302,31 @@ fn active_beans_count_with_a_name() {
     assert_eq!(active(&parameters), Some(place), "another place");
     parameters.change(Setting::Beans(place, Beans::default()));
     assert_eq!(active(&parameters), None, "deleted beans are not active");
+}
+
+#[test]
+fn the_display_the_roast_and_the_good_cup_are_kept_until_a_reset() {
+    let mut parameters = Parameters::default();
+    let before = parameters.settings();
+    let place = Place::new(3).unwrap_or_default();
+    let cup = NonZeroU16::new(265).map(|time| Cup { thickness: 30, time });
+    let beans = Beans { cup, name: Name::new("Haus").unwrap_or_default(), roast: Roast::Light, ..Beans::default() };
+    let comfort = Comfort {
+        dark: Level::new(2).unwrap_or_default(),
+        is_soft: true,
+        language: Language::English,
+        ..Comfort::default()
+    };
+    parameters.change(Setting::Beans(place, beans));
+    parameters.change(Setting::Choices(Choices { beans: Some(place), comfort, ..Choices::default() }));
+    assert_eq!(parameters.beans(), beans, "roast and cup");
+    assert_eq!(parameters.settings(), before, "they change no recipe");
+    let shown = |own: &Parameters| Choices::from_value(own.get(Id::CHOICES)).map(|choices| choices.comfort);
+    assert_eq!(shown(&parameters), Some(comfort), "the display");
+    parameters.change(Setting::Beans(place, Beans::default()));
+    assert_eq!(shown(&parameters), Some(comfort), "deleted beans change nothing of it");
+    parameters.restore();
+    assert_eq!(shown(&parameters), Some(Comfort::default()), "as in a new machine");
 }
 
 #[test]
