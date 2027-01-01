@@ -168,8 +168,10 @@ The cache of the strip is cleaned before the DMA2D writes, and is invalid afterw
 processor.
 
 - **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 5 is measured
-  by a timer with 1 µs. If more than one of 100 pictures needs over 14 ms, this page has every second picture until it is left, so
-  that it runs evenly. The page of the information shows the longest time and the pictures for a second.
+  by a timer with 1 µs. If more than one of 100 pictures needs longer than the display has for one, less 2.6 ms, only every second picture
+  of the display gets a new one, so that the film runs evenly. It gets each one again after 100 pictures that needed less than three quarters
+  of this time. The first 50 pictures of a film do not count, as the page is drawn anew. The page of the information shows the longest time
+  and the pictures for a second.
 - **Without pictures:** a layer whose part is not there, or whose CRC-32 is wrong, is drawn as a plain shape of the same size, and a font that
   is not there as the next smaller one of the firmware. A part is checked when a page uses it for the first time.
 

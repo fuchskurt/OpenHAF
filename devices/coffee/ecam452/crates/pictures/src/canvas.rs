@@ -434,12 +434,13 @@ impl<'memory> Strip<'memory> {
             }
             // Each row of the picture is two rows of the display.
             let skipped = column.line.saturating_cast::<usize>();
-            let used = rows.get(skipped.wrapping_shr(1)..).unwrap_or_default().array_windows();
-            let doubled = used.flat_map(|&[one, next]| [one.wrapping_add(one), one.wrapping_add(next)]);
-            for (dot, sum) in column.dots.iter_mut().zip(doubled.skip(skipped & 1)) {
-                if sum >= 1_020 {
-                    // nonzero: a constant.
-                    over(dot, look(&table, sum.wrapping_div(1_020).saturating_cast()));
+            for (dot, row) in column.dots.iter_mut().zip(skipped..) {
+                let at = |number: usize| rows.get(number).copied().unwrap_or_default();
+                let sum = at(row.wrapping_shr(1)).wrapping_add(at(row.wrapping_add(1).wrapping_shr(1)));
+                // nonzero: a constant.
+                let byte = sum.wrapping_div(1_020).saturating_cast();
+                if byte > 0 {
+                    over(dot, look(&table, byte));
                 }
             }
         });

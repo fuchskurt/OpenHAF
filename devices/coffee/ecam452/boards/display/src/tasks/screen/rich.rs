@@ -74,14 +74,15 @@ impl Stage {
     /// Take the `time` of a picture. Only a film has a pace.
     fn judge(&mut self, is_moving: bool, time: Duration, wires: &Wires) {
         if !is_moving {
-            self.pace = Pace::default();
+            self.pace = Pace::new();
             return;
         }
-        self.pace.add(time.as_micros().saturating_cast());
+        self.pace.add(time.as_micros().saturating_cast(), self.panel.hertz());
         // nonzero: one or two.
         let rate = self.panel.hertz().checked_div(self.pace.frames()).unwrap_or_default();
-        let frame = self.pace.worst().wrapping_div(100).saturating_cast();
-        wires.vitals.update(|own| Vitals { frame: Some(frame), rate, ..own });
+        // nonzero: a constant.
+        let frame = self.pace.worst().map(|longest| longest.wrapping_div(100).saturating_cast());
+        wires.vitals.update(|own| Vitals { frame: frame.or(own.frame), rate, ..own });
     }
 
     /// Make the next page, and show it where it differs from the one before.
@@ -145,7 +146,7 @@ impl Stage {
             half,
             has_album,
             missing,
-            pace: Pace::default(),
+            pace: Pace::new(),
             painter,
             panel,
             rate: Rate::Slow,
