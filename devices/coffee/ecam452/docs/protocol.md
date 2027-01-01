@@ -284,59 +284,59 @@ A key has two bytes and names a recipe by drink, profile and size. A recipe has 
 ## Drinks
 
 The table has the medium size. A small one has three quarters, and a large one four thirds, rounded to 5 ml and 0.5 s and with at most 250 ml
-of coffee. `crates/messages/src/drink.rs` has the table, and only the power board uses its amounts: a client asks with Recipe.
+of coffee. A large one is one strength stronger, up to 5, but not a pot. `crates/messages/src/drink.rs` has the table, and only the power board uses its amounts: a client asks with Recipe.
 
 | Number | Key   | Drink                | Coffee, strength | Milk or water | Accessory   |
 | ------ | ----- | -------------------- | ---------------- | ------------- | ----------- |
 | 1      | Hot   | Espresso             | 40 ml, 4         |               |             |
 | 2      | Hot   | 2x Espresso          | 80 ml, 6         |               |             |
-| 3      | Hot   | Kaffee               | 180 ml, 3        |               |             |
-| 4      | Hot   | Langer Kaffee        | 160 ml, 3        |               |             |
+| 3      | Hot   | Kaffee               | 180 ml, 5        |               |             |
+| 4      | Hot   | Langer Kaffee        | 160 ml, 5        |               |             |
 | 5      | Hot   | Doppio+              | 120 ml, 6        |               |             |
-| 6      | Hot   | Americano            | 40 ml, 3         | 110 ml water  |             |
+| 6      | Hot   | Americano            | 40 ml, 4         | 110 ml water  |             |
 | 7      | Hot   | Kaffeekanne          | 3 × 125 ml, 3    |               |             |
 | 8      | Hot   | Cappuccino           | 65 ml, 3         | 20.5 s milk   | Hot milk    |
 | 9      | Hot   | Latte Macchiato      | 60 ml, 3         | 32 s milk     | Hot milk    |
-| 10     | Hot   | Milchkaffee          | 60 ml, 3         | 43.5 s milk   | Hot milk    |
-| 11     | Hot   | Flat White           | 60 ml, 3, first  | 28 s milk     | Hot milk    |
+| 10     | Hot   | Milchkaffee          | 60 ml, 4         | 43.5 s milk   | Hot milk    |
+| 11     | Hot   | Flat White           | 60 ml, 5, first  | 28 s milk     | Hot milk    |
 | 12     | Hot   | Espresso Macchiato   | 30 ml, 3         | 6 s milk      | Hot milk    |
 | 13     | Hot   | Cappuccino Doppio+   | 100 ml, 6        | 18.5 s milk   | Hot milk    |
 | 14     | Hot   | Cappuccino Mix       | 65 ml, 3, first  | 20.5 s milk   | Hot milk    |
 | 15     | Hot   | Cortado              | 40 ml, 3, first  | 7 s milk      | Hot milk    |
 | 16     | Hot   | Heiße Milch          |                  | 44 s milk     | Hot milk    |
 | 17     | Hot   | Heißwasser           |                  | 150 ml water  | Water spout |
-| 18     | Hot   | Tee                  |                  | 150 ml water, 86 °C | Water spout |
-| 19     | Cold  | Kaffee auf Eis       | 100 ml, 3        |               |             |
-| 20     | Cold  | Espresso auf Eis     | 60 ml, 3         |               |             |
-| 21     | Cold  | Eis-Americano        | 40 ml, 3         | 90 ml water   |             |
-| 22     | Cold  | Eis-Cappuccino       | 65 ml, 3         | 9.5 s milk    | Cold milk   |
-| 23     | Cold  | Eis-Cappuccino Mix   | 65 ml, 3, first  | 9.5 s milk    | Cold milk   |
-| 24     | Cold  | Eis-Latte Macchiato  | 65 ml, 3         | 14.5 s milk   | Cold milk   |
-| 25     | Cold  | Eis-Milchkaffee      | 65 ml, 3, first  | 17 s milk     | Cold milk   |
-| 26     | Cold  | Eis-Flat White       | 60 ml, 3, first  | 10.5 s milk   | Cold milk   |
+| 18     | Hot   | Tee                  |                  | 150 ml water, 96 °C | Water spout |
+| 19     | Cold  | Kaffee auf Eis       | 100 ml, 5        |               |             |
+| 20     | Cold  | Espresso auf Eis     | 40 ml, 4         |               |             |
+| 21     | Cold  | Eis-Americano        | 40 ml, 4         | 90 ml water   |             |
+| 22     | Cold  | Eis-Cappuccino       | 65 ml, 4         | 9.5 s milk    | Cold milk   |
+| 23     | Cold  | Eis-Cappuccino Mix   | 65 ml, 4, first  | 9.5 s milk    | Cold milk   |
+| 24     | Cold  | Eis-Latte Macchiato  | 65 ml, 4         | 14.5 s milk   | Cold milk   |
+| 25     | Cold  | Eis-Milchkaffee      | 65 ml, 4, first  | 17 s milk     | Cold milk   |
+| 26     | Cold  | Eis-Flat White       | 60 ml, 4, first  | 10.5 s milk   | Cold milk   |
 | 27     | Cold  | Kalte Milch          |                  | 18.5 s milk   | Cold milk   |
-| 28     | Cold  | Cold Brew            | 120 ml, 4        |               |             |
-| 29     | Cold  | Cold Brew Espresso   | 60 ml, 4         |               |             |
-| 30     | Cold  | Cold Brew Kanne      | 3 × 120 ml, 4    |               |             |
-| 31     | Cold  | Cold Brew Latte      | 60 ml, 4         | 16 s milk     | Cold milk   |
-| 32     | Cold  | Cold Brew Cappuccino | 60 ml, 4, first  | 9 s milk      | Cold milk   |
-| 33     | To go | Americano            | 95 ml, 3         | 260 ml water  |             |
-| 34     | To go | Cappuccino           | 90 ml, 3         | 31 s milk     | Hot milk    |
-| 35     | To go | Cappuccino Mix       | 90 ml, 3, first  | 27.5 s milk   | Hot milk    |
-| 36     | To go | Latte Macchiato      | 68 ml, 3         | 34 s milk     | Hot milk    |
-| 37     | To go | Milchkaffee          | 68 ml, 3         | 47 s milk     | Hot milk    |
-| 38     | To go | Flat White           | 90 ml, 3, first  | 39 s milk     | Hot milk    |
+| 28     | Cold  | Cold Brew            | 120 ml, 5        |               |             |
+| 29     | Cold  | Cold Brew Espresso   | 60 ml, 5         |               |             |
+| 30     | Cold  | Cold Brew Kanne      | 3 × 120 ml, 5    |               |             |
+| 31     | Cold  | Cold Brew Latte      | 60 ml, 5         | 16 s milk     | Cold milk   |
+| 32     | Cold  | Cold Brew Cappuccino | 60 ml, 5, first  | 9 s milk      | Cold milk   |
+| 33     | To go | Americano            | 70 ml, 5         | 285 ml water  |             |
+| 34     | To go | Cappuccino           | 70 ml, 5         | 31 s milk     | Hot milk    |
+| 35     | To go | Cappuccino Mix       | 70 ml, 5, first  | 27.5 s milk   | Hot milk    |
+| 36     | To go | Latte Macchiato      | 68 ml, 4         | 34 s milk     | Hot milk    |
+| 37     | To go | Milchkaffee          | 68 ml, 4         | 47 s milk     | Hot milk    |
+| 38     | To go | Flat White           | 70 ml, 5, first  | 39 s milk     | Hot milk    |
 | 39     | To go | Heiße Milch          |                  | 44.5 s milk   | Hot milk    |
-| 40     | To go | Kaffee auf Eis       | 200 ml, 3        |               |             |
-| 41     | To go | Eis-Americano        | 55 ml, 3         | 150 ml water  |             |
-| 42     | To go | Eis-Cappuccino       | 65 ml, 3         | 9.5 s milk    | Cold milk   |
-| 43     | To go | Eis-Cappuccino Mix   | 65 ml, 3, first  | 9.5 s milk    | Cold milk   |
-| 44     | To go | Eis-Latte Macchiato  | 49 ml, 3         | 10.5 s milk   | Cold milk   |
-| 45     | To go | Eis-Milchkaffee      | 49 ml, 3, first  | 12 s milk     | Cold milk   |
-| 46     | To go | Eis-Flat White       | 60 ml, 3, first  | 10 s milk     | Cold milk   |
-| 47     | To go | Kalte Milch          |                  | 15 s milk     | Cold milk   |
-| 48     | To go | Cold Brew            | 180 ml, 4        |               |             |
-| 49     | To go | Cold Brew Latte      | 40 ml, 4         | 10.5 s milk   | Cold milk   |
-| 50     | To go | Cold Brew Cappuccino | 60 ml, 4, first  | 9.5 s milk    | Cold milk   |
+| 40     | To go | Kaffee auf Eis       | 150 ml, 5        |               |             |
+| 41     | To go | Eis-Americano        | 55 ml, 4         | 150 ml water  |             |
+| 42     | To go | Eis-Cappuccino       | 65 ml, 4         | 9.5 s milk    | Cold milk   |
+| 43     | To go | Eis-Cappuccino Mix   | 65 ml, 4, first  | 9.5 s milk    | Cold milk   |
+| 44     | To go | Eis-Latte Macchiato  | 65 ml, 4         | 14.5 s milk   | Cold milk   |
+| 45     | To go | Eis-Milchkaffee      | 65 ml, 4, first  | 17 s milk     | Cold milk   |
+| 46     | To go | Eis-Flat White       | 60 ml, 4, first  | 10.5 s milk   | Cold milk   |
+| 47     | To go | Kalte Milch          |                  | 18.5 s milk   | Cold milk   |
+| 48     | To go | Cold Brew            | 150 ml, 5        |               |             |
+| 49     | To go | Cold Brew Latte      | 60 ml, 5         | 16 s milk     | Cold milk   |
+| 50     | To go | Cold Brew Cappuccino | 60 ml, 5, first  | 9.5 s milk    | Cold milk   |
 
 "First" tells that the coffee comes before the milk.

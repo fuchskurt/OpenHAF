@@ -325,8 +325,8 @@ mod tests {
 
     #[test]
     fn the_bits_have_their_places() {
-        assert_eq!(order(8, 2, Size::Large).bytes(), [0x88, 0x0E, 85, 55], "a cappuccino");
-        assert_eq!(order(18, 0, Size::Medium).bytes(), [18, 0x21, 0, 30], "tea of 86 degrees");
+        assert_eq!(order(8, 2, Size::Large).bytes(), [0x88, 0x12, 85, 55], "a cappuccino");
+        assert_eq!(order(18, 0, Size::Medium).bytes(), [18, 0x61, 0, 30], "tea of 96 degrees");
     }
 
     #[test]
@@ -356,12 +356,12 @@ mod tests {
     fn the_program_gets_all_values() {
         let latte = order(36, 1, Size::Medium).program(Shift::Stronger);
         assert_eq!((latte.milk, latte.coffee, latte.cups), (340, Millilitres::new(68), 1), "amounts");
-        assert_eq!((latte.dose, latte.aroma), (Some(Milligrams::new(10_500)), 4), "one step stronger");
+        assert_eq!((latte.dose, latte.aroma), (Some(Milligrams::new(11_400)), 5), "one step stronger");
         assert_eq!((latte.profile, latte.to_go, latte.is_fixed), (2, 1, false), "traits");
         let pot = order(30, 0, Size::Large).program(Shift::None);
         assert_eq!((pot.cups, pot.is_fixed, pot.milk), (4, true, 0), "cold brew");
         let tea = order(18, 0, Size::Small).program(Shift::None);
-        assert_eq!((tea.water, tea.dose, tea.pre_rinse, tea.tea), (Millilitres::new(115), None, false, 1), "tea");
+        assert_eq!((tea.water, tea.dose, tea.pre_rinse, tea.tea), (Millilitres::new(115), None, false, 3), "tea");
     }
 
     #[test]

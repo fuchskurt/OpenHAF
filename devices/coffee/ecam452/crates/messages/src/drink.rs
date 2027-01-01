@@ -1,7 +1,7 @@
 //! Drinks with their numbers, names and amounts.
 #![expect(clippy::non_ascii_literal, reason = "the display shows German names")]
 
-use crate::recipe::{MOST_COFFEE, Recipe, Size, Strength, Tea};
+use crate::recipe::{MOST_COFFEE, Recipe, Shift, Size, Strength, Tea};
 use core::ops::RangeInclusive;
 use ecam_model::observation::Accessory;
 
@@ -28,56 +28,56 @@ const PURE: (Extra, u8) = (Extra::None, 0);
 
 /// All drinks in the order of their numbers from 1 on.
 const ROWS: [Row; 50] = [
-    Row::coffee("Espresso", 0x03, 40, PURE, 0),
-    Row::coffee("2x Espresso", 0x0A, 80, PURE, TWICE | LARGE),
-    Row::coffee("Kaffee", 0x05, 180, PURE, 0),
-    Row::coffee("Langer Kaffee", 0x06, 160, PURE, 0),
-    Row::coffee("Doppio+", 0x07, 120, PURE, LARGE),
-    Row::coffee("Americano", 0x29, 40, water(110), 0),
-    Row::coffee("Kaffeekanne", 0x2C, 125, PURE, POT),
-    Row::coffee("Cappuccino", 0x0E, 65, milk(207), 0),
-    Row::coffee("Latte Macchiato", 0x0F, 60, milk(318), 0),
-    Row::coffee("Milchkaffee", 0x10, 60, milk(435), 0),
-    Row::coffee("Flat White", 0x11, 60, milk(280), COFFEE_FIRST),
-    Row::coffee("Espresso Macchiato", 0x12, 30, milk(59), 0),
-    Row::coffee("Cappuccino Doppio+", 0x14, 100, milk(184), LARGE),
-    Row::coffee("Cappuccino Mix", 0x15, 65, milk(207), COFFEE_FIRST),
-    Row::coffee("Cortado", 0x16, 40, milk(70), COFFEE_FIRST),
+    Row::coffee("Espresso", 0x03, (40, Strength::Strong), PURE, 0),
+    Row::coffee("2x Espresso", 0x0A, (80, Strength::Double), PURE, TWICE | LARGE),
+    Row::coffee("Kaffee", 0x05, (180, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Langer Kaffee", 0x06, (160, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Doppio+", 0x07, (120, Strength::Double), PURE, LARGE),
+    Row::coffee("Americano", 0x29, (40, Strength::Strong), water(110), 0),
+    Row::coffee("Kaffeekanne", 0x2C, (125, Strength::Normal), PURE, POT),
+    Row::coffee("Cappuccino", 0x0E, (65, Strength::Normal), milk(207), 0),
+    Row::coffee("Latte Macchiato", 0x0F, (60, Strength::Normal), milk(318), 0),
+    Row::coffee("Milchkaffee", 0x10, (60, Strength::Strong), milk(435), 0),
+    Row::coffee("Flat White", 0x11, (60, Strength::VeryStrong), milk(280), COFFEE_FIRST),
+    Row::coffee("Espresso Macchiato", 0x12, (30, Strength::Normal), milk(59), 0),
+    Row::coffee("Cappuccino Doppio+", 0x14, (100, Strength::Double), milk(184), LARGE),
+    Row::coffee("Cappuccino Mix", 0x15, (65, Strength::Normal), milk(207), COFFEE_FIRST),
+    Row::coffee("Cortado", 0x16, (40, Strength::Normal), milk(70), COFFEE_FIRST),
     Row::plain("Heiße Milch", 0x13, milk(442), 0),
     Row::plain("Heißwasser", 0x25, water(150), 0),
     Row::plain("Tee", TEA, water(150), 0),
-    Row::coffee("Kaffee auf Eis", 0x2E, 100, PURE, 0),
-    Row::coffee("Espresso auf Eis", 0x20, 60, PURE, 0),
-    Row::coffee("Eis-Americano", 0x19, 40, water(90), 0),
-    Row::coffee("Eis-Cappuccino", 0x1A, 65, milk(94), COLD),
-    Row::coffee("Eis-Cappuccino Mix", 0x1C, 65, milk(97), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Latte Macchiato", 0x1B, 65, milk(143), COLD),
-    Row::coffee("Eis-Milchkaffee", 0x1F, 65, milk(171), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Flat White", 0x1D, 60, milk(104), COLD | COFFEE_FIRST),
+    Row::coffee("Kaffee auf Eis", 0x2E, (100, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Espresso auf Eis", 0x20, (40, Strength::Strong), PURE, 0),
+    Row::coffee("Eis-Americano", 0x19, (40, Strength::Strong), water(90), 0),
+    Row::coffee("Eis-Cappuccino", 0x1A, (65, Strength::Strong), milk(94), COLD),
+    Row::coffee("Eis-Cappuccino Mix", 0x1C, (65, Strength::Strong), milk(97), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Latte Macchiato", 0x1B, (65, Strength::Strong), milk(143), COLD),
+    Row::coffee("Eis-Milchkaffee", 0x1F, (65, Strength::Strong), milk(171), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Flat White", 0x1D, (60, Strength::Strong), milk(104), COLD | COFFEE_FIRST),
     Row::plain("Kalte Milch", 0x1E, milk(187), COLD),
-    Row::coffee("Cold Brew", 0x32, 120, PURE, 0),
-    Row::coffee("Cold Brew Espresso", 0x34, 60, PURE, 0),
-    Row::coffee("Cold Brew Kanne", 0x33, 120, PURE, POT),
-    Row::coffee("Cold Brew Latte", 0x35, 60, milk(159), COLD),
-    Row::coffee("Cold Brew Cappuccino", 0x36, 60, milk(88), COLD | COFFEE_FIRST),
-    Row::coffee("Americano", 0x29, 95, water(260), 0),
-    Row::coffee("Cappuccino", 0x0E, 90, milk(309), 0),
-    Row::coffee("Cappuccino Mix", 0x15, 90, milk(277), COFFEE_FIRST),
-    Row::coffee("Latte Macchiato", 0x0F, 68, milk(342), 0),
-    Row::coffee("Milchkaffee", 0x10, 68, milk(468), 0),
-    Row::coffee("Flat White", 0x11, 90, milk(390), COFFEE_FIRST),
+    Row::coffee("Cold Brew", 0x32, (120, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Cold Brew Espresso", 0x34, (60, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Cold Brew Kanne", 0x33, (120, Strength::VeryStrong), PURE, POT),
+    Row::coffee("Cold Brew Latte", 0x35, (60, Strength::VeryStrong), milk(159), COLD),
+    Row::coffee("Cold Brew Cappuccino", 0x36, (60, Strength::VeryStrong), milk(88), COLD | COFFEE_FIRST),
+    Row::coffee("Americano", 0x29, (70, Strength::VeryStrong), water(285), 0),
+    Row::coffee("Cappuccino", 0x0E, (70, Strength::VeryStrong), milk(309), 0),
+    Row::coffee("Cappuccino Mix", 0x15, (70, Strength::VeryStrong), milk(277), COFFEE_FIRST),
+    Row::coffee("Latte Macchiato", 0x0F, (68, Strength::Strong), milk(342), 0),
+    Row::coffee("Milchkaffee", 0x10, (68, Strength::Strong), milk(468), 0),
+    Row::coffee("Flat White", 0x11, (70, Strength::VeryStrong), milk(390), COFFEE_FIRST),
     Row::plain("Heiße Milch", 0x13, milk(447), 0),
-    Row::coffee("Kaffee auf Eis", 0x2E, 200, PURE, 0),
-    Row::coffee("Eis-Americano", 0x19, 55, water(150), 0),
-    Row::coffee("Eis-Cappuccino", 0x1A, 65, milk(97), COLD),
-    Row::coffee("Eis-Cappuccino Mix", 0x1C, 65, milk(96), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Latte Macchiato", 0x1B, 49, milk(103), COLD),
-    Row::coffee("Eis-Milchkaffee", 0x1F, 49, milk(121), COLD | COFFEE_FIRST),
-    Row::coffee("Eis-Flat White", 0x1D, 60, milk(100), COLD | COFFEE_FIRST),
-    Row::plain("Kalte Milch", 0x1E, milk(151), COLD),
-    Row::coffee("Cold Brew", 0x32, 180, PURE, 0),
-    Row::coffee("Cold Brew Latte", 0x35, 40, milk(106), COLD),
-    Row::coffee("Cold Brew Cappuccino", 0x36, 60, milk(96), COLD | COFFEE_FIRST),
+    Row::coffee("Kaffee auf Eis", 0x2E, (150, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Eis-Americano", 0x19, (55, Strength::Strong), water(150), 0),
+    Row::coffee("Eis-Cappuccino", 0x1A, (65, Strength::Strong), milk(97), COLD),
+    Row::coffee("Eis-Cappuccino Mix", 0x1C, (65, Strength::Strong), milk(97), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Latte Macchiato", 0x1B, (65, Strength::Strong), milk(143), COLD),
+    Row::coffee("Eis-Milchkaffee", 0x1F, (65, Strength::Strong), milk(171), COLD | COFFEE_FIRST),
+    Row::coffee("Eis-Flat White", 0x1D, (60, Strength::Strong), milk(104), COLD | COFFEE_FIRST),
+    Row::plain("Kalte Milch", 0x1E, milk(187), COLD),
+    Row::coffee("Cold Brew", 0x32, (150, Strength::VeryStrong), PURE, 0),
+    Row::coffee("Cold Brew Latte", 0x35, (60, Strength::VeryStrong), milk(159), COLD),
+    Row::coffee("Cold Brew Cappuccino", 0x36, (60, Strength::VeryStrong), milk(96), COLD | COFFEE_FIRST),
 ];
 
 /// What a drink has beside coffee.
@@ -120,13 +120,9 @@ struct Row {
 }
 
 impl Row {
-    /// Create a drink with `coffee`.
-    const fn coffee(name: &'static str, code: u8, coffee: u8, extra: (Extra, u8), traits: u8) -> Self {
-        let strength = match (traits & LARGE != 0, code) {
-            (true, _) => Strength::Double,
-            (false, 0x03 | 0x32..=0x36) => Strength::Strong,
-            (false, _) => Strength::Normal,
-        };
+    /// Create a drink with coffee in ml and its strength.
+    const fn coffee(name: &'static str, code: u8, brewing: (u8, Strength), extra: (Extra, u8), traits: u8) -> Self {
+        let (coffee, strength) = brewing;
         Self { code, coffee, extra, name, strength, traits }
     }
 
@@ -192,8 +188,13 @@ impl Drink {
             ),
             _ => (row.coffee, extra),
         };
-        let tea = if self.has_temperature() { Tea::White } else { Tea::default() };
-        Recipe { coffee, extra: steps, strength: row.strength, tea }
+        // More water needs more coffee, but a pot has more brewings.
+        let strength = match (row.traits & POT, size) {
+            (0, Size::Large) => row.strength.shifted(Shift::Stronger),
+            _ => row.strength,
+        };
+        let tea = if self.has_temperature() { Tea::Black } else { Tea::default() };
+        Recipe { coffee, extra: steps, strength, tea }
     }
 
     /// Whether it has coffee.
@@ -370,6 +371,30 @@ mod tests {
             (125, 3),
             (125, 4)
         ]);
+    }
+
+    #[test]
+    fn a_large_drink_has_more_coffee() {
+        for (number, expected) in [
+            (1, [Strength::Strong, Strength::Strong, Strength::VeryStrong]),
+            (2, [Strength::Double; 3]),
+            (3, [Strength::VeryStrong; 3]),
+            (7, [Strength::Normal; 3]),
+            (8, [Strength::Normal, Strength::Normal, Strength::Strong]),
+            (16, [Strength::NoBeans; 3]),
+        ] {
+            assert_eq!(Size::ALL.map(|size| drink(number).given(size).strength), expected, "{number}");
+        }
+    }
+
+    #[test]
+    fn a_medium_coffee_is_not_thin() {
+        for one in Drink::all() {
+            let recipe = one.given(Size::Medium);
+            let Some(dose) = recipe.strength.dose() else { continue };
+            // At most 16 ml for each gram.
+            assert!(u32::from(recipe.coffee).strict_mul(1_000) <= u32::from(dose.get()).strict_mul(16), "{one:?}");
+        }
     }
 
     #[test]
