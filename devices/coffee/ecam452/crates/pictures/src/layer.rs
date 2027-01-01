@@ -135,6 +135,8 @@ pub struct Body {
     pub alpha:   u8,
     /// Edge of the level.
     pub edge:    Ellipse,
+    /// Edge from whose front on it is not drawn, `None` for all of it.
+    pub end:     Option<Ellipse>,
     /// Height in points in which it begins.
     pub feather: u8,
     /// Part, which is drawn at the place in its entry.

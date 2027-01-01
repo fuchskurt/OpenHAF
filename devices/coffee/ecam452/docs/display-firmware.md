@@ -108,12 +108,15 @@ PLL3 makes the clock of the points from HSI / 32 = 2 MHz:
 | `08008000` to `0801FFEF` | 98288   | Starter with the packed firmware        | Not used                                    | Instructions          |
 | `24000000`               | 307200  | First picture, 480 x 320 of RGB565      | The same                                    | None                  |
 | `2404B000`               | 307200  | Second picture                          | The same                                    | None                  |
-| `24096000`               | 40960   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone          | None                  |
-| `240A0000`               | 65536   | Free                                    | Strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
-| `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | The same                         | None                  |
+| `24096000`               | 16384   | Blocks, a sector for the external flash | Blocks, a sector, tables of a tone          | None                  |
+| `2409A000`               | 24576   | Free                                    | Masks of the small fonts                    | None                  |
+| `240A0000`               | 65536   | Free                                    | First strip: 15360 points of ARGB8888, 48 columns of the display | Written back |
+| `240B0000`               | 65504   | Masks of the small fonts. In the starter the index | Second strip up to `240BEFFF`    | Written back          |
 | `240BFFE0`               | 32      | Mark of the start                       | The same                                    | None                  |
 | `240C0000` to `240FFFFF` | 262144  | Program with its constants, never written | The same                                  | Both                  |
 | `90000000`               | 16 MB   | No access                               | Pictures, only read                         | Data, without writing |
+| ITCM from `00008000`     | 32768   | Not used                                | Tables of the 64 places of the pattern      | Not needed            |
+| `30000000` (AHB SRAM 1, 2) | 131072 | Off                                    | Map of the glow: 480 x 272 bytes            | Written back          |
 | DTCM                     | 131072  | Stack, variables, sector that is written | The same, and the depth of the strip       | Not needed            |
 
 - The DTCM cannot be reached by the DMA, except by the MDMA, so each buffer of a transfer is in the AXI SRAM.
@@ -160,24 +163,29 @@ The firmware fills areas and blends small fonts and symbols by the DMA2D, as a p
 The surface makes a page as a list of layers, from the lowest one up: [glow](../crates/pictures/src/layer.rs), pictures, surfaces of a liquid,
 masks with a colour, areas.
 
-1. **What changed:** the layers that differ from those of this half, which was drawn two pictures ago, give up to 8 boxes. Boxes that
-   overlap become one.
-2. **Strip:** the processor writes the glow of a box into the strip, from a table of the rows, one of the columns and 256 colours.
-3. **Blending:** the DMA2D blends each picture with more than 2000 points in the box into the strip, if its colours are not multiplied
-   with alpha. It reads the picture from the external flash.
-4. **Everything else:** the processor draws what the DMA2D cannot: light that is added, surfaces, rings and steam, which are scaled, and the
+1. **What changed:** the layers that differ from those of the picture before give up to 12 boxes without an overlap. What is calm, as steam, the
+   surface and the content of a vessel, rings and bubbles, has boxes of its own. If only the level of a content rises, its box has the lines
+   around both levels.
+2. **Turns:** a picture has all that is not calm. If there is no time for everything calm, each picture takes some columns of it, from the left to
+   the right. Their number follows the time of the last pictures, so that one needs three quarters of its time at most.
+3. **Copy:** the DMA2D copies what this half does not have yet, as it was drawn into the other one, and is not drawn again now.
+4. **Two strips:** while the processor is at one strip, the DMA2D draws the next one, up to the first layer that it cannot draw. It writes the glow
+   from a map with the number of the colour of each point, and blends each picture with more than 1000 points in the strip, if its colours
+   are not multiplied with alpha. It reads the picture from the external flash. The content of a glass below its edge is such a picture, too.
+5. **Everything else:** the processor draws what the DMA2D cannot: light that is added, surfaces, rings and steam, which are scaled, and the
    parts with a depth, which are compared point by point. It also draws characters and small pictures, for which a transfer takes longer.
-5. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Points that are exact colours of
-   RGB565 stay as they are.
+6. **To RGB565:** the processor adds the 8 x 8 Bayer pattern and writes the points into the hidden picture. Tables have the result for
+   each byte of a colour and each place of the pattern. Points that are exact colours of RGB565 stay as they are.
 
-The cache of the strip is cleaned before the DMA2D writes, and is invalid afterwards. `crates/pictures/src/canvas.rs` has the drawing of the
-processor.
+The cache of a strip is cleaned before the DMA2D writes, and is invalid afterwards. At the start the DMA2D draws a part of the map, and the processor
+compares it. If it is not right, the processor draws the glow. `crates/pictures/src/canvas.rs` has the drawing of the processor, and
+`boards/display/src/board/transfer.rs` the transfers.
 
-- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 1 to 5 is measured
+- **Time:** a film follows the clock and not the number of its pictures. Each picture has 16.7 ms with 60 Hz. The time from 3 to 6 is measured
   by a timer with 1 µs. If more than one of 100 pictures needs longer than the display has for one, less 2.6 ms, only every second picture
-  of the display gets a new one, so that the film runs evenly. It gets each one again after 100 pictures that needed less than three quarters
-  of this time. The first 50 pictures of a film do not count, as the page is drawn anew. The page of the information shows the longest time
-  and the pictures for a second.
+  of the display gets a new one, so that the film runs evenly. It gets each one again after 50 pictures one after the other that needed less
+  than seven eighths of this time, and after 10 in the first 50 pictures of a movement, which are all of a swipe. The page of the information
+  shows the longest time and the pictures for a second, without these 50.
 - **Without pictures:** a layer whose part is not there, or whose CRC-32 is wrong, is drawn as a plain shape of the same size, and a font that
   is not there as the next smaller one of the firmware. A part is checked when a page uses it for the first time.
 

@@ -7,7 +7,7 @@ use crate::{
         painter::Painter,
         panel::{Panel, Rate},
     },
-    logic::pace::Pace,
+    logic::pace::{Pace, limit},
     tasks::screen::{Parts, follow},
     wires::{Wires, now},
 };
@@ -17,11 +17,12 @@ use ecam_pictures::{
     layer::Window,
 };
 use ecam_screen::{
-    boxes::{Boxes, changes},
+    boxes::{Boxes, Changes},
     client::Vitals,
     scene::Scene,
     screen::Screen,
     touch::Event,
+    turns::Turns,
 };
 use embassy_time::{Duration, Instant, Timer};
 
@@ -51,6 +52,8 @@ pub struct Stage {
     panel:     Panel,
     /// Time of the last picture.
     shown:     Instant,
+    /// Turns of a large film.
+    turns:     Turns,
 }
 
 impl Stage {
@@ -87,26 +90,30 @@ impl Stage {
         let album = lock.as_ref().and_then(|own| own.album());
         screen.open(album);
         follow(screen, first, [&mut *before, &mut *next], wires);
-        let mut boxes = changes(before, next, album);
+        let mut changes = Changes::between(before, next, album);
         if album.is_some() != self.has_album {
             self.has_album = album.is_some();
-            boxes.add(ALL);
+            changes.quick.add(ALL);
         }
         let is_moving = screen.is_moving(now(), &wires.client.borrow());
-        if boxes.iter().next().is_none() {
+        let (boxes, turns) = self.turns.take(&changes);
+        if boxes.is_empty() {
             drop(lock);
             Timer::after(STILL).await;
             return true;
         }
         let begin = Instant::now();
         let half = self.half.other();
-        let all = boxes.with(&self.missing);
-        let is_whole = self.painter.draw(half, next, &all, album, &wires.hand.is_new).await;
+        // What stays as it is comes from the picture that is shown.
+        let old = self.missing;
+        self.painter.copy(self.half, old.iter().flat_map(|own| boxes.beside(own))).await;
+        self.missing = boxes;
+        let is_whole = self.painter.draw(half, next, &boxes, album, &wires.hand.is_new).await;
         drop(lock);
         if !is_whole {
-            self.missing = all;
             return false;
         }
+        self.turns = turns.told(begin.elapsed().as_micros().saturating_cast(), limit(self.panel.hertz()));
         self.judge(is_moving, begin.elapsed(), wires);
         if self.pace.frames() > 1 {
             Timer::at(self.shown.saturating_add(HOLD)).await;
@@ -114,7 +121,6 @@ impl Stage {
         self.panel.show(half).await;
         self.shown = Instant::now();
         self.half = half;
-        self.missing = boxes;
         true
     }
 
@@ -124,6 +130,7 @@ impl Stage {
         let half = Half::default();
         let mut missing = Boxes::default();
         missing.add(ALL);
+        painter.test().await;
         let has_album = {
             let shelf = wires.shelf.lock().await;
             screen.open(shelf.album());
@@ -133,6 +140,6 @@ impl Stage {
         };
         let mut panel = Panel::start(registers, lines, half).await;
         panel.change(Rate::Fast);
-        Self { half, has_album, missing, pace: Pace::new(), painter, panel, shown: Instant::now() }
+        Self { half, has_album, missing, pace: Pace::new(), painter, panel, shown: Instant::now(), turns: Turns::new() }
     }
 }

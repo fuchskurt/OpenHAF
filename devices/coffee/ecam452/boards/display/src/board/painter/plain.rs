@@ -35,7 +35,8 @@ impl Painter {
                 Shape::Mask(place, glyph, colour) => blend(half, place, glyph, colour, self.points),
             };
             if let Some(own) = mode {
-                self.unit.run(own).await;
+                self.unit.start(own);
+                let _is_reset = self.unit.end().await;
             }
         }
     }

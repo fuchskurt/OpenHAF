@@ -9,12 +9,17 @@ use core::{
 use ecam_display::exchange::Block;
 use ecam_pictures::sector::Content;
 #[cfg(feature = "surface")]
-use ecam_pictures::{canvas::Dot, layer::Window};
+use ecam_pictures::{
+    canvas::{Dot, Map, Shades},
+    layer::Window,
+};
 use ecam_screen::{
     face::{POINTS, unpack},
     scene::{HEIGHT, WIDTH},
 };
 use ecam452_display_chip::mark;
+#[cfg(feature = "surface")]
+use embassy_stm32::pac::RCC;
 
 /// Start of the AXI SRAM with the first picture.
 const START: usize = 0x2400_0000;
@@ -25,23 +30,47 @@ const PICTURE: usize = {
 };
 /// Place of the buffers behind both pictures.
 const BUFFERS: usize = START.strict_add(PICTURE.strict_mul(2));
-/// Place of the points of all masks. The surface has its strip before it.
-const MASKS: usize = 0x240B_0000;
+/// Place of the points of all masks. The surface has them before its strips.
+const MASKS: usize = if cfg!(feature = "surface") { 0x2409_A000 } else { 0x240B_0000 };
 
 const _: () = {
     assert!(MASKS.strict_add(POINTS) <= mark::PLACE, "the masks end before the mark");
+    assert!(BUFFERS.strict_add(size_of::<Buffers>()) <= MASKS, "the buffers end before the masks");
     #[cfg(feature = "surface")]
-    assert!(BUFFERS.strict_add(size_of::<Buffers>()) <= STRIP, "the buffers end before the strip");
+    assert!(MASKS.strict_add(POINTS) <= STRIPS[0], "the masks end before the strips");
     #[cfg(feature = "surface")]
-    assert!(STRIP.strict_add(size_of::<Dots>()) <= MASKS, "the strip ends before the masks");
+    assert!(STRIPS[0].strict_add(size_of::<Dots>()) <= STRIPS[1], "the first strip ends before the second one");
+    #[cfg(feature = "surface")]
+    assert!(STRIPS[1].strict_add(size_of::<Dots>()) <= mark::PLACE, "the second strip ends before the mark");
+    #[cfg(feature = "surface")]
+    assert!(STEPS.strict_add(size_of::<Shades>()) <= ITCM, "the steps end with the ITCM");
+    #[cfg(feature = "surface")]
+    assert!(size_of::<Map>() <= AHB, "the map has room");
 };
 
 /// Whether the buffers have an owner.
 static IS_TAKEN: AtomicBool = AtomicBool::new(false);
 
-/// Place of the strip, which is the only part with a cache.
+/// Places of both strips, which are the only parts with a cache.
 #[cfg(feature = "surface")]
-const STRIP: usize = 0x240A_0000;
+const STRIPS: [usize; 2] = [0x240A_0000, 0x240B_0000];
+
+/// Place of the steps of the colours in the ITCM, which needs no cache and has
+/// nothing else.
+#[cfg(feature = "surface")]
+const STEPS: usize = 0x8000;
+
+/// Bytes of the ITCM.
+#[cfg(feature = "surface")]
+const ITCM: usize = 0x1_0000;
+
+/// Place of the map of the glow in both AHB SRAM, which have nothing else.
+#[cfg(feature = "surface")]
+const MAP: usize = 0x3000_0000;
+
+/// Bytes of both AHB SRAM.
+#[cfg(feature = "surface")]
+const AHB: usize = 0x2_0000;
 
 /// Points of a strip: 48 columns of the display.
 #[cfg(feature = "surface")]
@@ -87,11 +116,17 @@ pub struct Buffers {
 pub struct Memory {
     /// Buffers.
     pub buffers: &'static mut Buffers,
-    /// Strip.
+    /// Strips.
     #[cfg(feature = "surface")]
-    pub dots:    &'static mut Dots,
+    pub dots:    [&'static mut Dots; 2],
+    /// Map of the glow.
+    #[cfg(feature = "surface")]
+    pub map:     &'static mut Map,
     /// Points of all masks.
     pub points:  &'static mut [u8; POINTS],
+    /// Steps of the colours.
+    #[cfg(feature = "surface")]
+    pub shades:  &'static Shades,
 }
 
 /// One of the two pictures.
@@ -121,6 +156,17 @@ impl Half {
         }
     }
 
+    /// Get the address of the first point of a `window` in the order of the
+    /// scan, and the points between the end of one of its lines of the memory
+    /// and the next one. `None` if it is not in the picture.
+    #[cfg(feature = "surface")]
+    pub fn place(self, Window { from: [x, y], size: [width, height] }: Window) -> Option<(usize, u16)> {
+        let gap = HEIGHT.checked_sub(height)?;
+        let line = WIDTH.checked_sub(x.checked_add(width)?).filter(|_| y <= gap)?;
+        let first = usize::from(line).saturating_mul(HEIGHT.into()).saturating_add(y.into());
+        Some((self.address().saturating_add(first.saturating_mul(2)), gap))
+    }
+
     /// Call `write` for each column of a `window` with its number from the
     /// right and its points: a line of the memory is a column of the display,
     /// and the rightmost one comes first.
@@ -148,8 +194,8 @@ impl Half {
 ///
 /// # Safety
 ///
-/// The place is in the AXI SRAM, nothing else is there, and zeros are valid for
-/// `T`.
+/// The place is in the AXI SRAM, in the ITCM or in an AHB SRAM that is on,
+/// nothing else is there, and zeros are valid for `T`.
 const unsafe fn clear<T>(address: usize) -> Option<&'static mut T> {
     let place = with_exposed_provenance_mut::<T>(address);
     // SAFETY: the caller promises it.
@@ -158,21 +204,47 @@ const unsafe fn clear<T>(address: usize) -> Option<&'static mut T> {
     unsafe { place.as_mut() }
 }
 
+/// Turn the clocks of both AHB SRAM on.
+#[cfg(feature = "surface")]
+fn turn_on() {
+    RCC.ahb2enr().modify(|clocks| {
+        clocks.set_sram1en(true);
+        clocks.set_sram2en(true);
+    });
+    // The first access has to wait for the clock.
+    let _enabled = RCC.ahb2enr().read();
+}
+
 /// Get the memories with the points of the masks, once.
 pub fn take() -> Option<Memory> {
     if IS_TAKEN.swap(true, Ordering::Relaxed) {
         return None;
     }
-    // SAFETY: the masks are behind everything else, and have only numbers.
+    // SAFETY: nothing else is at the place of the masks, which have only
+    // numbers.
     let points = unsafe { clear::<[u8; POINTS]>(MASKS)? };
     unpack(points);
     // SAFETY: the buffers are behind the pictures, and have only numbers.
     let buffers = unsafe { clear(BUFFERS)? };
+    // SAFETY: nothing else is in the ITCM, and the steps have only numbers.
+    #[cfg(feature = "surface")]
+    let shades = unsafe { clear::<Shades>(STEPS)? };
+    #[cfg(feature = "surface")]
+    shades.fill();
     Some(Memory {
         buffers,
-        // SAFETY: the strip is behind the buffers, and has only numbers.
+        // SAFETY: nothing else is at the places of the strips, which have only
+        // numbers.
         #[cfg(feature = "surface")]
-        dots: unsafe { clear(STRIP)? },
+        dots: [unsafe { clear(STRIPS[0])? }, unsafe { clear(STRIPS[1])? }],
+        #[cfg(feature = "surface")]
+        map: {
+            turn_on();
+            // SAFETY: the map is alone in these memories, and has only numbers.
+            unsafe { clear(MAP)? }
+        },
         points,
+        #[cfg(feature = "surface")]
+        shades,
     })
 }

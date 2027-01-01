@@ -2,6 +2,8 @@
 //! and what it must not touch.
 #![expect(unsafe_code, reason = "the MPU changes what each access does")]
 
+#[cfg(feature = "surface")]
+use cortex_m::peripheral::{CPUID, SCB};
 use cortex_m::{Peripherals, asm, peripheral::MPU};
 
 /// Bits that turn the areas on, with the usual ones outside of them.
@@ -14,6 +16,24 @@ const PICTURES: u32 = 4;
 /// Pictures in the external flash.
 #[cfg(feature = "surface")]
 const FLASH: Area = Area { power: 24, start: 0x9000_0000, usage: Use::Constants };
+
+/// Number of the first area with the second strip.
+#[cfg(feature = "surface")]
+const SECOND: u32 = 5;
+
+/// Second strip up to the mark, where the firmware has its masks.
+#[cfg(feature = "surface")]
+const STRIP: [Area; 4] = [
+    Area { power: 15, start: 0x240B_0000, usage: Use::Strip },
+    Area { power: 14, start: 0x240B_8000, usage: Use::Strip },
+    Area { power: 13, start: 0x240B_C000, usage: Use::Strip },
+    Area { power: 12, start: 0x240B_E000, usage: Use::Strip },
+];
+
+/// Bytes of the cache for the data. To clean all of it takes less time than to
+/// clean as many lines one by one.
+#[cfg(feature = "surface")]
+const ALL: usize = 0x4000;
 
 /// Areas. A later one wins where two overlap.
 const AREAS: [Area; 4] = [
@@ -64,6 +84,47 @@ struct Area {
     usage: Use,
 }
 
+/// Cache for the data.
+#[cfg(feature = "surface")]
+pub struct Caches {
+    /// Size of the caches.
+    cpuid: CPUID,
+    /// Registers of the caches.
+    scb:   SCB,
+}
+
+#[cfg(feature = "surface")]
+impl Caches {
+    /// Forget `bytes` from a `place` on, which the DMA has written.
+    ///
+    /// # Safety
+    ///
+    /// The place and the length are whole lines, which the processor has not
+    /// written since they were released.
+    pub unsafe fn forget(&mut self, place: usize, bytes: usize) {
+        if bytes >= ALL {
+            // None of these lines has anything to write back.
+            self.scb.clean_invalidate_dcache(&mut self.cpuid);
+        } else {
+            // SAFETY: the caller promises it.
+            unsafe { self.scb.invalidate_dcache_by_address(place, bytes) }
+        }
+    }
+
+    /// Create with the registers.
+    pub const fn new(cpuid: CPUID, scb: SCB) -> Self { Self { cpuid, scb } }
+
+    /// Write back and forget `bytes` from a `place` on, which the DMA reads and
+    /// writes.
+    pub fn release(&mut self, place: usize, bytes: usize) {
+        if bytes >= ALL {
+            self.scb.clean_invalidate_dcache(&mut self.cpuid);
+        } else {
+            self.scb.clean_invalidate_dcache_by_address(place, bytes);
+        }
+    }
+}
+
 /// Set an area, or turn it off.
 fn set(mpu: &MPU, number: u32, area: Option<&Area>) {
     let (start, bits) =
@@ -84,6 +145,10 @@ fn set(mpu: &MPU, number: u32, area: Option<&Area>) {
 /// Turn the areas and both caches on. The external flash is closed.
 pub fn set_up(core: &mut Peripherals) {
     for (number, area) in (0..).zip(&AREAS) {
+        set(&core.MPU, number, Some(area));
+    }
+    #[cfg(feature = "surface")]
+    for (number, area) in (SECOND..).zip(&STRIP) {
         set(&core.MPU, number, Some(area));
     }
     // SAFETY: all memories of the program are in these areas or usual ones.

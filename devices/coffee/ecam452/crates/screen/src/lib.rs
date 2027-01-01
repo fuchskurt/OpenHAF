@@ -32,5 +32,6 @@ mod symbol;
 pub mod tone;
 mod topic;
 pub mod touch;
+#[cfg(feature = "surface")] pub mod turns;
 #[cfg(feature = "surface")] mod vessel;
 mod words;

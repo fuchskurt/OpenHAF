@@ -18,7 +18,7 @@ use ecam_pictures::{
 };
 use ecam_screen::{
     action::Key,
-    boxes::{Boxes, changes},
+    boxes::{Boxes, Changes},
     client::{Client, Vitals},
     face::{POINTS, unpack},
     scene::Scene,
@@ -100,7 +100,7 @@ impl Stage {
     pub fn draw(&mut self) -> bool {
         self.screen.update(self.now, &mut self.client);
         self.screen.draw(self.now, &self.client, &mut self.next);
-        let mut boxes = changes(&self.shown, &self.next, self.album);
+        let mut boxes = Changes::between(&self.shown, &self.next, self.album).all();
         if !self.is_drawn {
             self.is_drawn = true;
             boxes.add(ALL);

@@ -27,6 +27,7 @@ page is a list of areas and masks, which the DMA2D of the display board draws.
 | `tone`   | Notes of each tone                                                                               |
 | `topic`  | Settings with what can be chosen                                                                 |
 | `touch`  | Messages of the touch controller                                                                 |
+| `turns`  | What is drawn of a film whose changes take longer than a picture, feature `surface`              |
 | `vessel` | Pictures of the drinks, feature `surface`                                                        |
 | `words`  | Words in German and in English                                                                   |
 

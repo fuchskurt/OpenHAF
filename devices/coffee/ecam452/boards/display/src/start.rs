@@ -23,6 +23,7 @@ use crate::{
 #[cfg(feature = "surface")]
 use crate::{
     board::{
+        areas::Caches,
         heat::Sensor,
         tones::{self, Buzzer},
     },
@@ -72,11 +73,11 @@ static WIRES: StaticCell<Wires> = StaticCell::new();
 
 /// What the start has set up before the peripherals.
 struct Start {
+    /// Caches, for the strips.
+    #[cfg(feature = "surface")]
+    caches:  Caches,
     /// CRC unit.
     checker: Checker,
-    /// Caches, for the strip.
-    #[cfg(feature = "surface")]
-    scb:     SCB,
     /// External flash.
     shelf:   Shelf,
     /// Trial of this start.
@@ -129,7 +130,7 @@ fn main() -> ! {
     start(chip, Start {
         checker,
         #[cfg(feature = "surface")]
-        scb: core.SCB,
+        caches: Caches::new(core.CPUID, core.SCB),
         shelf,
         #[cfg(feature = "surface")]
         trial,
@@ -160,7 +161,7 @@ fn start(chip: Peripherals, parts: Start) -> ! {
     #[cfg(not(feature = "surface"))]
     let painter = Painter::new(chip.DMA2D, memory.points);
     #[cfg(feature = "surface")]
-    let painter = Painter::new(chip.DMA2D, memory.dots, memory.points, parts.scb);
+    let painter = Painter::new(chip.DMA2D, memory.dots, memory.points, (memory.map, memory.shades, parts.caches));
     #[cfg(feature = "surface")]
     let health = Health::new(Sensor::new(chip.DTS), parts.trial);
     let link = Link::new(

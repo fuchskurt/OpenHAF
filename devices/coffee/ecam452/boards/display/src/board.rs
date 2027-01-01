@@ -17,6 +17,7 @@ pub mod panel;
 pub mod shelf;
 #[cfg(feature = "surface")] pub mod tones;
 pub mod touch;
+#[cfg(feature = "surface")] pub mod transfer;
 pub mod unit;
 
 #[cfg(feature = "surface")]

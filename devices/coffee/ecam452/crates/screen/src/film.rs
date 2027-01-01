@@ -913,7 +913,7 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
     }
     let edge = vessel.edge(level);
     let alpha = level.saturating_mul(20).min(255).saturating_cast();
-    let plain = Body { alpha, edge, feather: 1, part: Part::PROGRAM, veil: None };
+    let plain = Body { alpha, edge, end: None, feather: 1, part: Part::PROGRAM, veil: None };
     let mut veil = None;
     let mut body = |part: Option<Part>, own: Body| {
         if let Some(known) = part {
@@ -939,7 +939,7 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
             );
             let at = |number: u32| stages.get(number.saturating_cast::<usize>()).copied().flatten();
             body(at(stage), Body { edge: below, feather: 4, ..plain });
-            let mixed = rest.saturating_mul(255).wrapping_div(FULL).min(255).saturating_cast::<u8>().min(alpha);
+            let mixed = stepped(rest.saturating_mul(255).wrapping_div(FULL).min(255).saturating_cast()).min(alpha);
             if mixed > 0 {
                 body(at(stage.saturating_add(1)), Body { alpha: mixed, edge: below, feather: 4, ..plain });
             }
@@ -952,7 +952,7 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
             let lower = Ellipse { axes: [width.saturating_mul(2), height], middle: [x, y.saturating_add(128)] };
             let [first, last] = [LITTLE, MUCH].map(|number| vessel.share(number));
             let part = level.saturating_sub(first).saturating_mul(255).checked_div(last.saturating_sub(first));
-            let full = part.unwrap_or(255).min(alpha.into()).saturating_cast::<u8>();
+            let full = stepped(part.unwrap_or(255).min(alpha.into()).saturating_cast());
             if full < u8::MAX {
                 body(part!("bowl_low"), Body { edge: lower, feather: 16, ..plain });
             }
@@ -968,6 +968,10 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
     }
     vessel.surface(level, alpha, veil, scene);
 }
+
+/// Get an opacity in steps of 4, of which nobody sees a single one. With each
+/// one all of a content is drawn again.
+const fn stepped(alpha: u8) -> u8 { if alpha == u8::MAX { alpha } else { alpha & 0xFC } }
 
 /// Draw a stream, and what it does where it lands.
 fn pour(vessel: &Shaped, stream: &Stream, flow: &Flow, level: u32, now: Millis, scene: &mut Scene) {
@@ -1117,7 +1121,7 @@ fn scale(limit: u8, now: Millis, scene: &mut Scene) -> bool {
         let veil = Some(Veil { limit, part: order, side: Side::Above });
         // All of it is below this edge.
         let edge = Ellipse { axes: [7_680, 16], middle: [3_840, -64] };
-        scene.add(Shape::Body(Body { alpha: u8::MAX, edge, feather: 1, part, veil }));
+        scene.add(Shape::Body(Body { alpha: u8::MAX, edge, end: None, feather: 1, part, veil }));
     }
     for number in 0..24_u32 {
         // Bubbles that rise, spread by the golden ratio.
