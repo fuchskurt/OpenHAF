@@ -48,6 +48,10 @@ overflow-checks = true
 [profile.dev]
 panic = "abort"
 
+# The simulated machine runs for many hours.
+[profile.test]
+opt-level = 2
+
 [workspace.lints.rust]
 warnings = "deny"
 
