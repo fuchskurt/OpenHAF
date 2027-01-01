@@ -65,9 +65,11 @@ pub struct Wires {
 impl Wires {
     /// Create them for a program with this `version`.
     pub const fn new(version: [u8; 3], shelf: Shelf, vitals: Vitals) -> Self {
+        let mut client = Client::new(version);
+        client.tell(vitals);
         Self {
             changed: Signal::new(),
-            client:  RefCell::new(Client::new(version)),
+            client:  RefCell::new(client),
             desk:    RefCell::new(Desk::new()),
             glow:    Signal::new(),
             rounds:  Rounds { link: Cell::new(0), screen: Cell::new(0) },

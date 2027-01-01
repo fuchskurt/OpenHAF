@@ -42,10 +42,7 @@ const MANY: u32 = 2_000;
 const KEPT: usize = 512;
 
 /// Areas of the shapes.
-type Areas = [Option<Window>; KEPT];
-
-/// Areas of the shapes.
-static AREAS: ConstStaticCell<Areas> = ConstStaticCell::new([None; KEPT]);
+static AREAS: ConstStaticCell<[Option<Window>; KEPT]> = ConstStaticCell::new([None; KEPT]);
 
 /// Depth of each point of the strip.
 static DEPTH: ConstStaticCell<[u8; DOTS]> = ConstStaticCell::new([0; DOTS]);
@@ -62,7 +59,7 @@ enum Writer {
 /// Painter.
 pub struct Painter {
     /// Areas of the shapes of the scene that is drawn.
-    areas:  &'static mut Areas,
+    areas:  &'static mut [Option<Window>; KEPT],
     /// Depth of each point of the strip.
     depth:  &'static mut [u8; DOTS],
     /// Strip.
