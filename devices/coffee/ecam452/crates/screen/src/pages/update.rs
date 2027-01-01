@@ -36,8 +36,9 @@ impl Target {
     /// Get its symbol.
     const fn disc(self) -> Disc {
         match self {
-            Self::Display | Self::Pictures => Disc::Display,
+            Self::Display => Disc::Display,
             Self::Module => Disc::Module,
+            Self::Pictures => Disc::Pictures,
             Self::Power => Disc::Board,
         }
     }
@@ -106,6 +107,12 @@ pub fn running(look: &Look, now: Millis, client: &Client, scene: &mut Scene) -> 
     draw(target, scene);
     let (text, colour) = if has_worked {
         (Words("Ist auf dem neuesten Stand", "Is up to date"), Colour::AMBER)
+    } else if target == Target::Pictures {
+        let text = Words(
+            "Das Laden ist fehlgeschlagen. Ein neuer Versuch setzt es fort",
+            "Loading has failed. Another attempt goes on with it",
+        );
+        (text, Colour::STOP)
     } else {
         (
             Words(

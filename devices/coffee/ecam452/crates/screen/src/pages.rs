@@ -117,9 +117,10 @@ pub fn glow(look: &Look, client: &Client) -> Glow {
 fn head(title: &str, scene: &mut Scene) {
     let area = Area::ALL.lines(0, 52);
     let back = area.left(64);
-    let colour = scene.touch(back, Action::Back, Colour::TEXT);
-    scene.sign(back.left(52), Sign::Back, colour);
-    scene.text(area.without(54).left(340), Style::new(Type::Title), title);
+    let middle = back.left(56);
+    let colour = scene.small(back, middle, Action::Back, Colour::TEXT);
+    scene.sign(middle, Sign::Back, colour);
+    scene.text(area.without(62).left(340), Style::new(Type::Title), title);
 }
 
 /// Draw the head of a page with words.

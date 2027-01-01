@@ -53,8 +53,8 @@ pub fn draw(look: &Look, drink: Drink, client: &Client, scene: &mut Scene) {
         }
     }
     head(words::drink(drink).tell(language), scene);
-    let star = Area::ALL.lines(0, 46).right(72);
-    let colour = scene.touch(star, Action::Favour, Colour::AMBER);
+    let star = Area::ALL.lines(0, 52).right(64);
+    let colour = scene.small(star, star, Action::Favour, Colour::AMBER);
     scene.sign(star, if drinks::favourites(client).contains(drink) { Sign::Star } else { Sign::StarEmpty }, colour);
     sizes(look, drink, scene);
     let Some(order) = look.order else { return };

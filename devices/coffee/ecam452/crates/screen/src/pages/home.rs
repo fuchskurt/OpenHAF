@@ -36,7 +36,7 @@ pub fn ask(spot: Place, client: &Client, scene: &mut Scene) {
 /// Draw the standby.
 pub fn draw(now: Millis, client: &Client, scene: &mut Scene) {
     let menu = Area::ALL.lines(0, 52).right(64);
-    let colour = scene.touch(menu, Action::Go(Page::Menu), Colour::FAINT);
+    let colour = scene.small(menu, menu, Action::Go(Page::Menu), Colour::FAINT);
     scene.sign(menu, Sign::Menu, colour);
     let clock = client.time(now);
     if client.has_tiles(now) {

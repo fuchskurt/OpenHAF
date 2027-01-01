@@ -310,6 +310,17 @@ fn new_pictures_wait_for_the_standby() {
 }
 
 #[test]
+fn a_restart_waits_for_its_answer() {
+    let mut client = greeted();
+    let standby = State { function: Function::Standby, ..state() };
+    let _has_changed = client.receive(at(200), &message(0x40, 1, &standby.bytes()));
+    let _is_page = client.receive(at(210), &message(7, 9, &[0xF6, 7]));
+    assert!(!client.is_renewing(), "the answer is not sent yet");
+    assert_eq!(client.next(at(220)).tag(), 9, "the answer");
+    assert!(client.is_renewing(), "it is on its way");
+}
+
+#[test]
 #[cfg(feature = "surface")]
 fn a_press_is_told_until_it_is_taken() {
     use ecam_talk::tile::Place;

@@ -167,6 +167,8 @@ pub(crate) enum Disc {
     Milk,
     /// Radio module.
     Module,
+    /// Pictures of the display.
+    Pictures,
     /// Power.
     Power,
     /// Profiles.
@@ -199,6 +201,7 @@ impl Disc {
             Self::Information => symbol!("information"),
             Self::Milk => symbol!("milk"),
             Self::Module => symbol!("module"),
+            Self::Pictures => symbol!("pictures"),
             Self::Power => symbol!("power"),
             Self::Profiles => symbol!("profiles"),
             Self::Rinse => symbol!("rinse"),

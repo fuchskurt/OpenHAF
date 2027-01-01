@@ -87,7 +87,7 @@ pub fn ask(look: &Look, now: Millis, function: Function, client: &Client, scene:
     let top = if has_film {
         // The title has two lines beside the film.
         head("", scene);
-        let area = Area::ALL.without(54).left(166).lines(10, 76);
+        let area = Area::ALL.without(62).left(160).lines(10, 76);
         scene.paragraph(area, Style::new(Type::Title), Flow::Top, name.tell(scene.language())).saturating_add(8)
     } else {
         title(name, scene);
@@ -131,7 +131,7 @@ fn confirmation(alarm: Alarm, state: &State) -> Option<(Action, Words)> {
     }
 }
 
-/// Draw the programs. One that is due has the colour of an alarm and its sign.
+/// Draw the programs. One that is due has the colour of an alarm and a badge.
 pub fn programs(client: &Client, scene: &mut Scene) {
     title(words::CARE, scene);
     let alarms = client.state().map_or_else(Alarms::default, |state| state.alarms);
@@ -141,7 +141,10 @@ pub fn programs(client: &Client, scene: &mut Scene) {
         let usual = if is_due { Colour::AMBER } else { Colour::TEXT };
         menu::disc(area, symbol, words::program(function), usual, Action::Go(Page::Ask(function)), scene);
         if is_due {
-            scene.sign(area.lines(4, 34).right(44), Sign::Warning, Colour::AMBER);
+            let badge = area.lines(2, 28).right(70);
+            scene.metal(badge, Metal::Badge, false);
+            let style = Style::new(Type::Side).at(Align::Middle).with(Metal::Badge.ink());
+            scene.text(badge, style, Words("fällig", "due").tell(scene.language()));
         }
     }
 }

@@ -273,12 +273,13 @@ impl Client {
     pub(crate) fn is_ready_to_renew(&self) -> bool { self.renewal == Renewal::Later }
 
     /// Whether the display has to restart for new pictures: with the key at
-    /// once, else in the standby.
+    /// once, else in the standby. The last answer goes first, as the request
+    /// for the restart would come again without it.
     #[inline]
     #[must_use = "the chip has to be reset"]
     pub fn is_renewing(&self) -> bool {
         let is_off = self.state.is_some_and(|state| state.function == Function::Standby);
-        self.renewal == Renewal::Now || self.renewal == Renewal::Later && is_off
+        self.answer.is_none() && (self.renewal == Renewal::Now || self.renewal == Renewal::Later && is_off)
     }
 
     /// Whether the chip has to be reset now, after which the loader takes

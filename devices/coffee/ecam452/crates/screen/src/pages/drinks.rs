@@ -87,12 +87,12 @@ fn head(look: &Look, client: &Client, scene: &mut Scene) {
     let text = words::filter(look.filter).tell(scene.language());
     scene.text(area.without(20).left(190), Style::new(Type::Title).with(colour(look.filter)), text);
     let menu = area.right(64);
-    let ink = scene.touch(menu, Action::Go(Page::Menu), Colour::TEXT);
+    let ink = scene.small(menu, menu, Action::Go(Page::Menu), Colour::TEXT);
     scene.sign(menu, Sign::Menu, ink);
     #[cfg(feature = "surface")]
     view(look, scene);
     #[cfg(feature = "surface")]
-    let user = if look.is_single { area.without(300).left(58) } else { area.without(214).left(144) };
+    let user = if look.is_single { area.without(310).left(48) } else { area.without(214).left(144) };
     #[cfg(not(feature = "surface"))]
     let user = area.without(214).left(188);
     let faint = scene.touch(user, Action::Go(Page::Profiles), Colour::PALE);
@@ -157,7 +157,7 @@ fn view(look: &Look, scene: &mut Scene) {
     if scene.album().is_none() {
         return;
     }
-    let usual = scene.touch(area, Action::View, Colour::FAINT);
+    let usual = scene.small(area, area, Action::View, Colour::FAINT);
     let part = if look.is_single {
         const { Part::named(Family::Sign, "overview") }
     } else {

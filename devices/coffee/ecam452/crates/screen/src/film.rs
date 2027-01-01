@@ -734,8 +734,15 @@ fn fill(vessel: &Shaped, level: u32, inside: Inside, scene: &mut Scene) {
         },
         Inside::Rinse | Inside::Water => {
             let [x, y] = edge.middle;
-            let lower = Ellipse { middle: [x, y.saturating_add(128)], ..edge };
-            let part = if inside == Inside::Water { part!("water_full") } else { part!("bowl_full") };
+            let middle = [x, y.saturating_add(128)];
+            let [width, height] = edge.axes;
+            // The thick wall of the bowl shows the water beside its surface,
+            // too.
+            let (lower, part) = if inside == Inside::Water {
+                (Ellipse { middle, ..edge }, part!("water_full"))
+            } else {
+                (Ellipse { axes: [width.saturating_mul(2), height], middle }, part!("bowl_full"))
+            };
             body(part, Body { edge: lower, feather: 16, ..plain });
         },
     }

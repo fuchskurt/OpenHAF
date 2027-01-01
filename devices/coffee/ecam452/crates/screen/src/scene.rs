@@ -223,6 +223,8 @@ impl Style {
 /// Look of a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Metal {
+    /// Copper for a short word.
+    Badge,
     /// Groove for a choice.
     Choice,
     /// What is chosen in it.
@@ -247,7 +249,7 @@ impl Metal {
     const fn colour(self) -> Colour {
         match self {
             Self::Choice | Self::Round | Self::Side | Self::Stop | Self::Tile => Colour::TILE,
-            Self::Chosen | Self::Main => Colour::AMBER,
+            Self::Badge | Self::Chosen | Self::Main => Colour::AMBER,
             #[cfg(feature = "surface")]
             Self::TileOn => Colour::GROOVE,
         }
@@ -255,7 +257,7 @@ impl Metal {
 
     /// Get the colour of a text on it.
     pub(crate) const fn ink(self) -> Colour {
-        if matches!(self, Self::Chosen | Self::Main) { Colour::INK } else { Colour::TEXT }
+        if matches!(self, Self::Badge | Self::Chosen | Self::Main) { Colour::INK } else { Colour::TEXT }
     }
 
     /// Get its picture.
@@ -267,6 +269,7 @@ impl Metal {
             };
         }
         match self {
+            Self::Badge => key!("badge"),
             Self::Choice => key!("choice"),
             Self::Chosen => key!("choice-chosen"),
             Self::Main => key!("start"),
@@ -685,6 +688,23 @@ impl Scene {
         }
         let own = centred(area, [Face::Signs.height(); 2]);
         self.symbol([own.x, own.y], sign.glyph(), colour);
+    }
+
+    /// Let a `zone` be touched, and draw a small disc in the middle of an area.
+    /// Returns the colour of its symbol, which is `usual` without a disc.
+    #[cfg(feature = "surface")]
+    pub(crate) fn small(&mut self, zone: Area, area: Area, action: Action, usual: Colour) -> Colour {
+        let colour = self.touch(zone, action, usual);
+        let is_pressed = colour != usual;
+        let part = const { Part::named(Family::Key, "round-small") };
+        let has_disc = self.corners(centred(area, [44; 2]), part, if is_pressed { HELD } else { u8::MAX });
+        if has_disc && !is_pressed { Colour::AMBER } else { colour }
+    }
+
+    /// Plain pages have no disc.
+    #[cfg(not(feature = "surface"))]
+    pub(crate) fn small(&mut self, zone: Area, _area: Area, action: Action, usual: Colour) -> Colour {
+        self.touch(zone, action, usual)
     }
 
     /// Draw a picture around a place.

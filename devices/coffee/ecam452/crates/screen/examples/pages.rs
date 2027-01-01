@@ -378,10 +378,15 @@ fn draw_programs(player: &mut Player, ready: State) -> Done {
     let waiting = State { function: Function::SwitchOn, question: Some(Question::Refresh), ..open };
     player.show("85-container", waiting)?;
     player.show("90-standby", State { alarms: alarms(&[Alarm::Descale]), function: Function::Standby, ..ready })?;
-    for place in [Touch::Tap(450, 20), Touch::Tap(80, 100), Touch::Tap(400, 100)] {
+    for (place, name) in [
+        (Touch::Tap(450, 20), "87-menu-standby"),
+        (Touch::Tap(80, 100), "88-care-due"),
+        (Touch::Tap(400, 100), "89-ask-standby"),
+    ] {
         player.touch(place);
+        player.save(name)?;
     }
-    player.save("89-ask-standby")
+    Ok(())
 }
 
 /// Draw the pages.
