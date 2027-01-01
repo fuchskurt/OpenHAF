@@ -36,7 +36,7 @@ The body has no zeros: a code byte in front of it and in the place of each zero 
 CRC-32/MPEG-2 covers kind, tag and content. A content has at most 180 bytes. Two packets may follow each other at once.
 
 The [loader](update.md#messages) of the power board and the firmware with version 2 of these messages have 500000 baud. The module looks for
-a firmware with a Hello at both rates in turn, 150 ms each, 2000000 baud first. It does so after its start and after 5 s without a state.
+a firmware with a Hello at both rates in turn, 60 ms each, 2000000 baud first. It does so after its start and after 5 s without a state.
 The first packet of the power board gets a Hello at once, as the loader of the display board listens only for 500 ms after the start.
 For an update it sends the Restart at the rate of the firmware and everything for the loader at 500000 baud, and then looks for the firmware
 again. A firmware with another version in its answer to Hello gets only the requests 01, 02 and 07, which never change.
