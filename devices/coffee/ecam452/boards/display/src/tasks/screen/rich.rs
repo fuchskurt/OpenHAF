@@ -7,7 +7,6 @@ use crate::{
         painter::Painter,
         panel::{Panel, Rate},
     },
-    logic::pace::{Pace, limit},
     tasks::screen::{Parts, follow},
     wires::{Wires, now},
 };
@@ -19,6 +18,7 @@ use ecam_pictures::{
 use ecam_screen::{
     boxes::{Boxes, Changes},
     client::Vitals,
+    pace::{Pace, limit},
     scene::Scene,
     screen::Screen,
     touch::Event,
@@ -66,7 +66,7 @@ impl Stage {
             self.pace = Pace::new();
             return;
         }
-        self.pace.add(time.as_micros().saturating_cast(), self.panel.hertz());
+        self.pace.add(time.as_micros().saturating_cast(), self.turns.remedy(), self.panel.hertz());
         // nonzero: one or two.
         let rate = self.panel.hertz().checked_div(self.pace.frames()).unwrap_or_default();
         // nonzero: a constant.
@@ -91,12 +91,12 @@ impl Stage {
         screen.open(album);
         follow(screen, first, [&mut *before, &mut *next], wires);
         let mut changes = Changes::between(before, next, album);
-        if album.is_some() != self.has_album {
-            self.has_album = album.is_some();
+        let has_album = album.is_some();
+        if has_album != self.has_album {
             changes.quick.add(ALL);
         }
         let is_moving = screen.is_moving(now(), &wires.client.borrow());
-        let (boxes, turns) = self.turns.take(&changes);
+        let (mut boxes, turns) = self.turns.take(&changes);
         if boxes.is_empty() {
             drop(lock);
             Timer::after(STILL).await;
@@ -106,13 +106,16 @@ impl Stage {
         let half = self.half.other();
         // What stays as it is comes from the picture that is shown.
         let old = self.missing;
-        self.painter.copy(self.half, old.iter().flat_map(|own| boxes.beside(own))).await;
+        if !self.painter.copy(self.half, old.iter().flat_map(|own| boxes.beside(own))).await {
+            boxes = boxes.with(&old);
+        }
         self.missing = boxes;
         let is_whole = self.painter.draw(half, next, &boxes, album, &wires.hand.is_new).await;
         drop(lock);
         if !is_whole {
             return false;
         }
+        self.has_album = has_album;
         self.turns = turns.told(begin.elapsed().as_micros().saturating_cast(), limit(self.panel.hertz()));
         self.judge(is_moving, begin.elapsed(), wires);
         if self.pace.frames() > 1 {

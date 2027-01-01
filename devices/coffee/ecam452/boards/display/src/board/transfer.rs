@@ -33,6 +33,109 @@ pub enum Colours {
     Part(Part, u8),
 }
 
+/// Blending of a picture into a strip.
+pub struct Blend<'flash> {
+    /// Opacity.
+    alpha:   u8,
+    /// Points of the strip before its first one.
+    before:  usize,
+    /// Colours of the picture.
+    colours: &'flash [u8],
+    /// Brightness.
+    dim:     u8,
+    /// Points between two lines of the strip.
+    gap:     u16,
+    /// Part with the picture.
+    part:    Part,
+    /// Points of the picture from the first one on.
+    points:  &'flash [u8],
+    /// Width and height.
+    size:    [u16; 2],
+    /// Points between two lines of the picture.
+    skipped: u16,
+}
+
+impl<'flash> Blend<'flash> {
+    /// Get that of a picture into the strip of a `window`, `None` if the
+    /// processor has to do it or is quicker.
+    pub fn new(window: Window, own: &Layer, album: &Album<'flash>) -> Option<Self> {
+        let Paint::Own(dim) = own.paint else { return None };
+        let picture = album.find(own.part)?;
+        if picture.entry.format != Format::Colours {
+            return None;
+        }
+        let whole = Window { from: [0; 2], size: [picture.entry.width, picture.entry.height] };
+        let part = own.window.unwrap_or(whole);
+        let clip = |index: usize| -> Option<[u16; 3]> {
+            let (place, first) = (i32::from(*own.place.get(index)?), i32::from(*part.from.get(index)?));
+            let (begin, count) = (i32::from(*window.from.get(index)?), i32::from(*window.size.get(index)?));
+            let size = i32::from(*part.size.get(index)?);
+            let from = place.max(begin);
+            let length = place.saturating_add(size).min(begin.saturating_add(count)).saturating_sub(from);
+            (length > 0_i32).then(|| {
+                [from.saturating_sub(begin), from.saturating_sub(place).saturating_add(first), length]
+                    .map(i32::saturating_cast)
+            })
+        };
+        let ([left, column, columns], [top, line, lines]) = (clip(0)?, clip(1)?);
+        if points(Window { from: [0; 2], size: [columns, lines] }) < MANY {
+            return None;
+        }
+        let [width, height] = whole.size.map(usize::from);
+        let colours = picture.bytes.get(..usize::from(picture.entry.colours).checked_mul(DOT)?)?;
+        // A line of the memory is a column, and the rightmost one comes first.
+        let skipped = width.checked_sub(usize::from(column).checked_add(columns.into())?)?;
+        let frame = width.checked_mul(height)?.checked_mul(own.frame.into())?;
+        let first = frame.checked_add(skipped.checked_mul(height)?)?.checked_add(line.into())?;
+        let after = usize::from(window.size[0]).checked_sub(usize::from(left).checked_add(columns.into())?)?;
+        Some(Self {
+            alpha: own.alpha,
+            before: after.checked_mul(window.size[1].into())?.checked_add(top.into())?,
+            colours,
+            dim,
+            gap: window.size[1].checked_sub(lines)?,
+            part: own.part,
+            points: picture.bytes.get(colours.len().checked_add(first)?..)?,
+            size: [columns, lines],
+            skipped: picture.entry.height.checked_sub(lines)?,
+        })
+    }
+
+    /// Set it for the strip at `base`. The colours are set if they are not the
+    /// `known` ones.
+    pub fn set(&self, base: usize, known: &mut Option<Colours>) {
+        let unit = pac::DMA2D;
+        let wanted = Some(Colours::Part(self.part, self.dim));
+        if *known != wanted {
+            *known = wanted;
+            for (number, &[blue, green, red, alpha]) in self.colours.as_chunks::<DOT>().0.iter().enumerate() {
+                let dimmed = if self.dim == u8::MAX {
+                    [blue, green, red]
+                } else {
+                    [blue, green, red].map(|channel| {
+                        // nonzero: a constant.
+                        u16::from(channel).saturating_mul(self.dim.into()).wrapping_div(255).saturating_cast::<u8>()
+                    })
+                };
+                unit.fgclut(number).write_value(Clut(u32::from_le_bytes([dimmed[0], dimmed[1], dimmed[2], alpha])));
+            }
+        }
+        unit.fgpfccr().write(|format| {
+            format.set_alpha(self.alpha);
+            format.set_am(Am::Multiply);
+            format.set_cm(FgpfccrCm::L8);
+        });
+        let target = base.saturating_add(self.before.saturating_mul(DOT)).saturating_cast::<u32>();
+        unit.fgmar().write(|from| from.set_ma(self.points.as_ptr().expose_provenance().saturating_cast()));
+        unit.fgor().write(|offset| offset.set_lo(self.skipped));
+        unit.bgmar().write(|from| from.set_ma(target));
+        unit.bgor().write(|offset| offset.set_lo(self.gap));
+        unit.omar().write(|into| into.set_ma(target));
+        unit.oor().write(|offset| offset.set_lo(self.gap));
+        set_size(self.size);
+    }
+}
+
 /// Get the points that two boxes have in common, `None` without one.
 pub fn common(one: Window, other: Window) -> Option<Window> {
     let span = |index: usize| {
@@ -135,80 +238,5 @@ fn set_target(window: Window, part: Window, base: usize) -> Option<()> {
     unit.omar().write(|into| into.set_ma(base.saturating_add(first.saturating_mul(DOT)).saturating_cast()));
     unit.oor().write(|offset| offset.set_lo(high.saturating_sub(part.size[1])));
     set_size(part.size);
-    Some(())
-}
-
-/// Set the blending of a picture into the strip at `base`, `None` if the
-/// processor has to do it or is quicker. Its colours are set if they are not
-/// the `known` ones.
-pub fn set_layer(
-    window: Window,
-    own: &Layer,
-    album: &Album<'_>,
-    base: usize,
-    known: &mut Option<Colours>,
-) -> Option<()> {
-    let Paint::Own(dim) = own.paint else { return None };
-    let picture = album.find(own.part)?;
-    if picture.entry.format != Format::Colours {
-        return None;
-    }
-    let whole = Window { from: [0; 2], size: [picture.entry.width, picture.entry.height] };
-    let part = own.window.unwrap_or(whole);
-    let clip = |index: usize| -> Option<[u16; 3]> {
-        let (place, first) = (i32::from(*own.place.get(index)?), i32::from(*part.from.get(index)?));
-        let (begin, count) = (i32::from(*window.from.get(index)?), i32::from(*window.size.get(index)?));
-        let size = i32::from(*part.size.get(index)?);
-        let from = place.max(begin);
-        let length = place.saturating_add(size).min(begin.saturating_add(count)).saturating_sub(from);
-        (length > 0_i32).then(|| {
-            [from.saturating_sub(begin), from.saturating_sub(place).saturating_add(first), length]
-                .map(i32::saturating_cast)
-        })
-    };
-    let ([left, column, columns], [top, line, lines]) = (clip(0)?, clip(1)?);
-    if points(Window { from: [0; 2], size: [columns, lines] }) < MANY {
-        return None;
-    }
-    let [width, height] = whole.size.map(usize::from);
-    let colours = picture.bytes.get(..usize::from(picture.entry.colours).checked_mul(DOT)?)?;
-    // A line of the memory is a column, and the rightmost one comes first.
-    let skipped = width.checked_sub(usize::from(column).checked_add(columns.into())?)?;
-    let frame = width.checked_mul(height)?.checked_mul(own.frame.into())?;
-    let first = frame.checked_add(skipped.checked_mul(height)?)?.checked_add(line.into())?;
-    let points_of = picture.bytes.get(colours.len().checked_add(first)?..)?;
-    let high = usize::from(window.size[1]);
-    let before = usize::from(window.size[0]).checked_sub(usize::from(left).checked_add(columns.into())?)?;
-    let place = before.checked_mul(high)?.checked_add(top.into())?.checked_mul(DOT)?;
-    let target = base.checked_add(place)?.saturating_cast::<u32>();
-    let gap = window.size[1].checked_sub(lines)?;
-    let unit = pac::DMA2D;
-    let wanted = Some(Colours::Part(own.part, dim));
-    if *known != wanted {
-        *known = wanted;
-        for (number, &[blue, green, red, alpha]) in colours.as_chunks::<DOT>().0.iter().enumerate() {
-            if dim == u8::MAX {
-                unit.fgclut(number).write_value(Clut(u32::from_le_bytes([blue, green, red, alpha])));
-                continue;
-            }
-            let dimmed = [blue, green, red].map(|channel| {
-                // nonzero: a constant.
-                u16::from(channel).saturating_mul(dim.into()).wrapping_div(255).saturating_cast::<u8>()
-            });
-            unit.fgclut(number).write_value(Clut(u32::from_le_bytes([dimmed[0], dimmed[1], dimmed[2], alpha])));
-        }
-    }
-    unit.fgpfccr().write(|format| {
-        format.set_alpha(own.alpha);
-        format.set_am(Am::Multiply);
-        format.set_cm(FgpfccrCm::L8);
-    });
-    unit.fgmar().write(|from| from.set_ma(points_of.as_ptr().expose_provenance().saturating_cast()));
-    unit.fgor().write(|offset| offset.set_lo(picture.entry.height.saturating_sub(lines)));
-    unit.bgmar().write(|from| from.set_ma(target));
-    unit.bgor().write(|offset| offset.set_lo(gap));
-    unit.omar().write(|into| into.set_ma(target));
-    unit.oor().write(|offset| offset.set_lo(gap));
-    set_size([columns, lines]);
     Some(())
 }

@@ -1,6 +1,9 @@
 //! What is drawn of a film whose changes take longer than a picture has time.
 
-use crate::boxes::{Boxes, Changes, edges, union};
+use crate::{
+    boxes::{Boxes, Changes, edges, union},
+    pace::Remedy,
+};
 
 /// Points of a film that a picture has time for at first.
 const USUAL: u32 = 18_000;
@@ -11,6 +14,10 @@ const LEAST: u32 = 6_000;
 /// Points of the display.
 const MOST: u32 = 153_600;
 
+/// Points of something calm up to which a picture hardly gets quicker without
+/// them.
+const FEW: u32 = 1_500;
+
 /// Columns between two places at which the turn of a film can end.
 const STEP: usize = 8;
 
@@ -20,9 +27,11 @@ const STEP: usize = 8;
 /// the left to the right, as the display itself shows one side after the other.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Turns {
+    /// Pictures that get all of what is calm.
+    count:   u32,
     /// Column at which the next picture goes on.
     from:    u16,
-    /// Whether the last picture had something calm.
+    /// Whether the last picture had much that is calm beside everything else.
     is_calm: bool,
     /// What waits for its turn.
     left:    Boxes,
@@ -31,10 +40,22 @@ pub struct Turns {
 }
 
 impl Turns {
+    /// Get what is drawn with a `calm` part, and the `next` turns with it.
+    fn drawn(changes: &Changes, calm: &Boxes, next: Self) -> (Boxes, Self) {
+        let all = changes.quick.with(calm);
+        let is_calm = all.points().saturating_sub(changes.quick.points()) > FEW;
+        (all, Self { is_calm, ..next })
+    }
+
     /// Begin with the points that take about the time of a picture.
     #[inline]
     #[must_use = "the turns are only made"]
-    pub fn new() -> Self { Self { from: 0, is_calm: false, left: Boxes::default(), most: USUAL } }
+    pub fn new() -> Self { Self { count: 1, from: 0, is_calm: false, left: Boxes::default(), most: USUAL } }
+
+    /// Get what can be done if the last picture took too long.
+    #[inline]
+    #[must_use = "the remedy is only told"]
+    pub const fn remedy(&self) -> Remedy { if self.is_calm && self.most > LEAST { Remedy::Less } else { Remedy::Wait } }
 
     /// Get what is drawn now, and the turns when it is shown.
     #[inline]
@@ -44,7 +65,7 @@ impl Turns {
         let count = calm.points();
         let room = self.most.saturating_sub(changes.quick.points()).max(LEAST);
         let Some(around) = calm.iter().reduce(union).filter(|_| count > room) else {
-            return (changes.quick.with(&calm), Self { is_calm: count > 0, left: Boxes::default(), ..*self });
+            return Self::drawn(changes, &calm, Self { count: 1, left: Boxes::default(), ..*self });
         };
         // All pictures have as much of it.
         // nonzero: at least `LEAST`.
@@ -56,19 +77,22 @@ impl Turns {
         // The last columns do not need a turn of their own.
         let until = stop.filter(|&x| calm.cut(x..end).points() >= wanted.wrapping_shr(2)).unwrap_or(end);
         let left = calm.cut(first..begin).with(&calm.cut(until..end));
-        (changes.quick.with(&calm.cut(begin..until)), Self { from: until, is_calm: true, left, ..*self })
+        Self::drawn(changes, &calm.cut(begin..until), Self { count: turns, from: until, left, ..*self })
     }
 
     /// Learn from the `time` of a picture how many points fit into its `limit`.
-    /// A quarter of it is to spare, as some columns take longer than others.
+    /// A quarter of it is to spare, as some columns take longer than others,
+    /// also if there is a turn less.
     #[inline]
     #[must_use = "the turns are only made"]
     pub fn told(self, time: u32, limit: u32) -> Self {
+        let wanted = limit.saturating_sub(limit.wrapping_shr(2));
+        let longer = time.saturating_mul(self.count).checked_div(self.count.saturating_sub(1));
         let most = if !self.is_calm {
             self.most
-        } else if time > limit.saturating_sub(limit.wrapping_shr(2)) {
+        } else if time > wanted {
             self.most.saturating_sub(self.most.wrapping_shr(3))
-        } else if time < limit.wrapping_shr(1).saturating_add(limit.wrapping_shr(3)) && !self.left.is_empty() {
+        } else if longer.is_some_and(|all| all < wanted) {
             self.most.saturating_add(self.most.wrapping_shr(5))
         } else {
             self.most

@@ -17,6 +17,7 @@ page is a list of areas and masks, which the DMA2D of the display board draws.
 | `keys`   | Which touch key a finger means                                                                   |
 | `light`  | Brightness, and the dark display in the standby                                                  |
 | `line`   | Short texts with numbers                                                                         |
+| `pace`   | Pictures for a second: each one of the display or every second one, feature `surface`            |
 | `pages`  | Drawing of each page                                                                             |
 | `paint`  | Place of each shape and its drawing into a strip, feature `surface`                              |
 | `roll`   | Movement of a page with the finger                                                               |

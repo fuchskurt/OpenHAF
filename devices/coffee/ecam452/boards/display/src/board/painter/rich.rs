@@ -6,7 +6,7 @@
 use crate::board::{
     areas::Caches,
     memory::{DOTS, Dots, Half},
-    transfer::{Colours, DOT, common, cut, formats, set_colours, set_copy, set_fill, set_glow, set_layer},
+    transfer::{Blend, Colours, DOT, common, cut, formats, set_colours, set_copy, set_fill, set_glow},
     unit::Unit,
 };
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -68,6 +68,12 @@ impl Ahead {
     const fn new(strip: Place, window: Window) -> Self {
         Self { is_filled: false, is_over: false, next: 0, strip, window }
     }
+
+    /// Go on to the next shape.
+    const fn proceed(&mut self) {
+        self.is_filled = false;
+        self.next = self.next.saturating_add(1);
+    }
 }
 
 /// One of both strips.
@@ -114,31 +120,33 @@ struct Task<'scene, 'flash> {
 /// Painter.
 pub struct Painter {
     /// Areas of the shapes of the scene that is drawn.
-    areas:  &'static mut [Edges; KEPT],
+    areas:   &'static mut [Edges; KEPT],
     /// Caches.
-    caches: Caches,
+    caches:  Caches,
     /// Depth of each point of the strip.
-    depth:  &'static mut [u8; DOTS],
+    depth:   &'static mut [u8; DOTS],
     /// Strips.
-    dots:   [&'static mut Dots; 2],
+    dots:    [&'static mut Dots; 2],
+    /// Whether a transfer of this picture has not ended.
+    is_lost: bool,
     /// Colours that the DMA2D has, `None` for none.
-    known:  Option<Colours>,
+    known:   Option<Colours>,
     /// Map of a glow.
-    map:    &'static mut Map,
+    map:     &'static mut Map,
     /// Middle of this glow, `None` if the DMA2D cannot read the map.
-    middle: Option<u16>,
+    middle:  Option<u16>,
     /// Points of all masks.
-    points: &'static [u8],
+    points:  &'static [u8],
     /// Steps of the colours.
-    shades: &'static Shades,
+    shades:  &'static Shades,
     /// DMA2D.
-    unit:   Unit,
+    unit:    Unit,
 }
 
 impl Painter {
     /// Let the DMA2D go on with the strip `ahead` if it has nothing to do.
     fn advance(&mut self, ahead: &mut Option<Ahead>, task: &Task<'_, '_>) {
-        if let Some(own) = ahead.as_mut().filter(|own| !own.is_over)
+        if let Some(own) = ahead.as_mut().filter(|own| !own.is_over && !self.is_lost)
             && self.unit.is_idle()
         {
             self.step(own, task);
@@ -156,12 +164,11 @@ impl Painter {
         own: &Layer,
         album: &Album<'_>,
     ) -> bool {
+        let Some(found) = Blend::new(window, own, album).filter(|_| !self.is_lost) else { return false };
         // It can be at the strip ahead.
         self.end().await;
         let base = self.base(strip);
-        if set_layer(window, own, album, base, &mut self.known).is_none() {
-            return false;
-        }
+        found.set(base, &mut self.known);
         if *writer == Writer::Processor {
             self.caches.release(base, bytes(window));
             *writer = Writer::Unit;
@@ -172,8 +179,8 @@ impl Painter {
     }
 
     /// Copy the `boxes` of the picture that the display shows into the other
-    /// one.
-    pub async fn copy<I>(&mut self, from: Half, boxes: I)
+    /// one. Returns whether all of them are there.
+    pub async fn copy<I>(&mut self, from: Half, boxes: I) -> bool
     where
         I: Iterator<Item = Window>,
     {
@@ -182,7 +189,11 @@ impl Painter {
                 self.unit.start(Mode::MemoryToMemory);
                 self.end().await;
             }
+            if self.is_lost {
+                return false;
+            }
         }
+        true
     }
 
     /// Get a strip.
@@ -211,29 +222,14 @@ impl Painter {
         }
         let has_depth = scene.shapes().iter().any(|shape| matches!(shape, Shape::Solid(_)));
         let task = Task { album, half, has_depth, shapes: scene.shapes() };
-        let mut windows = boxes.iter().flat_map(strips);
-        let mut next = windows.next().map(|window| Ahead::new(Place::First, window));
-        if let Some(own) = next.as_ref() {
-            self.caches.release(self.base(own.strip), bytes(own.window));
+        let mut is_whole = !self.is_lost && self.pass(boxes, &task, is_late).await;
+        if self.is_lost {
+            // Nobody knows what a transfer without an end has left, so that the
+            // processor draws everything.
+            is_whole = self.pass(boxes, &task, is_late).await;
+            self.is_lost = false;
         }
-        while let Some(mut own) = next.take() {
-            self.finish(&mut own, &task).await;
-            next = windows.next().map(|window| Ahead::new(own.strip.other(), window));
-            // SAFETY: the processor has written nothing into this strip since
-            // the cache was cleaned, and nothing else is in its lines.
-            unsafe { self.caches.forget(self.base(own.strip), bytes(own.window)) }
-            if let Some(after) = next.as_ref() {
-                self.caches.release(self.base(after.strip), bytes(after.window));
-            }
-            self.part(&own, &mut next, &task).await;
-            // The link goes on between two strips.
-            yield_now().await;
-            if is_late.load(Ordering::Relaxed) {
-                self.end().await;
-                return false;
-            }
-        }
-        true
+        is_whole
     }
 
     /// Draw the map of the glow with this `middle`.
@@ -246,6 +242,7 @@ impl Painter {
     async fn end(&mut self) {
         if self.unit.end().await {
             self.known = None;
+            self.is_lost = true;
         }
     }
 
@@ -253,7 +250,7 @@ impl Painter {
     async fn finish(&mut self, own: &mut Ahead, task: &Task<'_, '_>) {
         loop {
             self.end().await;
-            if own.is_over || !self.step(own, task) {
+            if own.is_over || self.is_lost || !self.step(own, task) {
                 return;
             }
         }
@@ -280,7 +277,7 @@ impl Painter {
         let (first, last) = (top.max(LINES.start), end.min(LINES.end));
         let inner = Window { from: [left, first], size: [width, last.saturating_sub(first)] };
         if last <= first {
-            ahead.next = ahead.next.saturating_add(1);
+            ahead.proceed();
             return false;
         }
         if middle != own.middle {
@@ -291,7 +288,7 @@ impl Painter {
             ahead.is_over = true;
             return false;
         }
-        ahead.next = ahead.next.saturating_add(1);
+        ahead.proceed();
         let colours = Some(Colours::Glow(own.tint));
         if self.known != colours {
             self.known = colours;
@@ -313,6 +310,7 @@ impl Painter {
             caches,
             depth: DEPTH.take(),
             dots,
+            is_lost: false,
             known: None,
             map,
             middle: Some(0),
@@ -372,6 +370,35 @@ impl Painter {
         }
     }
 
+    /// Draw the `boxes` without the DMA2D after the loss of a transfer. Returns
+    /// whether all is drawn, as it is given up at a loss and when `is_late`.
+    async fn pass(&mut self, boxes: &Boxes, task: &Task<'_, '_>, is_late: &AtomicBool) -> bool {
+        let was_lost = self.is_lost;
+        let mut windows = boxes.iter().flat_map(strips);
+        let mut next = windows.next().map(|window| Ahead::new(Place::First, window));
+        if let Some(own) = next.as_ref() {
+            self.caches.release(self.base(own.strip), bytes(own.window));
+        }
+        while let Some(mut own) = next.take() {
+            self.finish(&mut own, task).await;
+            next = windows.next().map(|window| Ahead::new(own.strip.other(), window));
+            // SAFETY: the processor has written nothing into this strip since
+            // the cache was cleaned, and nothing else is in its lines.
+            unsafe { self.caches.forget(self.base(own.strip), bytes(own.window)) }
+            if let Some(after) = next.as_ref() {
+                self.caches.release(self.base(after.strip), bytes(after.window));
+            }
+            self.part(&own, &mut next, task).await;
+            // The link goes on between two strips.
+            yield_now().await;
+            if is_late.load(Ordering::Relaxed) || self.is_lost != was_lost {
+                self.end().await;
+                return false;
+            }
+        }
+        true
+    }
+
     /// Whether the shape with this `number` is in a `window`.
     fn reaches(&self, number: usize, Window { from: [x, y], size: [width, height] }: Window) -> bool {
         self.areas.get(number).is_some_and(|&[left, top, right, bottom]| {
@@ -384,7 +411,7 @@ impl Painter {
     fn step(&mut self, own: &mut Ahead, task: &Task<'_, '_>) -> bool {
         while let Some(shape) = task.shapes.get(own.next) {
             if !self.reaches(own.next, own.window) {
-                own.next = own.next.saturating_add(1);
+                own.proceed();
                 continue;
             }
             match (*shape, task.album) {
@@ -397,11 +424,9 @@ impl Painter {
                     }
                 },
                 (Shape::Layer(layer), Some(album)) => {
-                    let base = self.base(own.strip);
-                    if set_layer(own.window, &layer, album, base, &mut self.known).is_none() {
-                        break;
-                    }
-                    own.next = own.next.saturating_add(1);
+                    let Some(found) = Blend::new(own.window, &layer, album) else { break };
+                    found.set(self.base(own.strip), &mut self.known);
+                    own.proceed();
                     self.unit.start(Mode::MemoryToMemoryPfcBlending);
                     return true;
                 },

@@ -1,8 +1,9 @@
 //! Drawing of the layers into a strip of the display with points of ARGB8888.
 //!
-//! The DMA2D of a board can take over [`Strip::layer`] and [`Strip::letter`],
-//! everything else is made by the processor. Nothing is inlined into another
-//! crate, so that it has the optimisation of this one.
+//! The DMA2D of a board can take over [`Strip::glow`], [`Strip::layer`] and the
+//! lower part of [`Strip::body`], everything else is made by the processor.
+//! Nothing is inlined into another crate, so that it has the optimisation of
+//! this one.
 
 use crate::{
     album::{Album, Picture},
@@ -689,7 +690,9 @@ impl<'memory> Strip<'memory> {
                     let rest = 256_u32.wrapping_sub(share);
                     let below = pairs(*dot).map(|pair| pair.wrapping_mul(rest).wrapping_add(HALF));
                     let above = u32::from_le_bytes(look(&table, share.wrapping_cast()));
-                    *dot = whole_of(below).wrapping_add(above).to_le_bytes();
+                    let (blended, is_whole) = whole_of(below).overflowing_add(above);
+                    // Both halves can round up to an alpha of 256.
+                    *dot = if is_whole { blended | WHOLE } else { blended }.to_le_bytes();
                 }
             };
             let mut upper = sums.next().unwrap_or_default();
@@ -1401,7 +1404,7 @@ mod tests {
     use crate::{
         album::Album,
         index::{Entry, Format, write},
-        layer::{Body, Dial, Ellipse, Glow, Layer, Paint, Rings, Scaled, Side, Solid, Tint, Veil, Window},
+        layer::{Body, Dial, Ellipse, Glow, Layer, Paint, Rings, Scaled, Side, Solid, Steam, Tint, Veil, Window},
         part::{Family, Part},
         sector::LENGTH,
     };
@@ -1461,6 +1464,21 @@ mod tests {
             }
         }
         lines
+    }
+
+    #[test]
+    fn steam_leaves_an_opaque_point_opaque() {
+        let own = part(Family::Film, 0);
+        for byte in 0..=u8::MAX {
+            let Some(known) = album(&[(own, Format::Haze, [0; 2], &[byte; 8])]) else { return };
+            for alpha in [70, 128, 140, 150, 255] {
+                let steam = Steam { alpha, frames: [0; 2], part: own, place: [100, 50], share: 100 };
+                let (mut dots, mut depth): ([Dot; 8], _) = ([[255; 4]; 8], [EMPTY; 8]);
+                let drawn = Strip::new(AREA, &mut dots, &mut depth).steam(&steam, &known);
+                assert_eq!(drawn, Some(()), "it is there");
+                assert!(dots.iter().all(|dot| dot[3] == u8::MAX), "{byte} with {alpha}: {dots:?}");
+            }
+        }
     }
 
     #[test]

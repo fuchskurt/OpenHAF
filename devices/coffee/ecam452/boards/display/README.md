@@ -20,7 +20,7 @@ Programs of the display board, which its [starter](../display-start/README.md) b
 | `board/touch`   | Touch controller at I2C3                                                                    |
 | `board/transfer` | Registers of the DMA2D for the surface                                                     |
 | `board/unit`    | Transfers of the DMA2D                                                                      |
-| `logic`         | Pictures for a second and tables of a tone, with tests on the host                          |
+| `logic`         | Tables of a tone, with tests on the host                                                    |
 | `tasks`         | One task for each of them, and the supervisor                                               |
 
 Each program has room for 262144 bytes:
