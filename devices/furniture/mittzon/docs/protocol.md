@@ -74,7 +74,7 @@ hot or whose supply was weak gives back at most 60 mm of its last way down, once
 | 88   | Incident  | Number, fault, or 0 for none. With a fault: time in s (4), and height (2) and readings of the measurement that showed it |
 
 The readings are currents, obstacle sensors (2 times 2 each), supply and temperature (2 each). Currents are in mA, the supply is in mV, the temperature is in 0.1 °C (signed), and the obstacle sensors are
-readings with 12 bits, 16 times those of the original firmware. All are 65535 while the desk sleeps and its converter is off. The desk may lift now if its last
+readings with 12 bits, 16 times those with 8 bits. All are 65535 while the desk sleeps and its converter is off. The desk may lift now if its last
 number is 0, and 65535 means that the time is not known. A supply that is still weak starts it again. While the desk sleeps, the number is up to 30 s old. The desk sends `Identity` without a request after its start. The flags of the reset are the highest
 byte of `RCC_CSR`: 02 option bytes, 04 any reset, 08 power, 10 software, 20 internal watchdog.
 

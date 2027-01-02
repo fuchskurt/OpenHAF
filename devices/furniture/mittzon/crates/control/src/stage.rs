@@ -11,7 +11,7 @@ use deskshift_model::{
     units::Duty,
 };
 
-/// Time between two changes, at least two clocks of 1 ms in the original.
+/// Time between two changes.
 const GAP: Span = Span::from_millis(2);
 
 /// State of the outputs.

@@ -1,7 +1,7 @@
 use super::{Counter, Window, Windows};
 use deskshift_model::units::{Level, Steps};
 
-/// Windows of the original firmware.
+/// Windows of the four states, with 8 bits.
 const WINDOWS: Windows = Windows([window(193, 220), window(245, 255), window(160, 189), window(87, 145)]);
 
 /// Voltages in the middle of the states, with 8 bits.

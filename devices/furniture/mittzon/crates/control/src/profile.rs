@@ -157,8 +157,8 @@ impl Gauges {
     pub const fn millivolts(&self, level: Level) -> Millivolts { Millivolts::new(self.supply.value(level)) }
 }
 
-/// Values of a desk, from its datasheets, measured at it or taken from its
-/// original firmware.
+/// Values of a desk, from its datasheets, measured at it or those of its
+/// original controller.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Profile {
     /// Way in steps that the desk backs off from an obstacle.

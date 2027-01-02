@@ -1,4 +1,4 @@
-//! Values of the desk, from its original firmware, its circuit and its type
+//! Values of the desk, from its original controller, its circuit and its type
 //! label.
 //!
 //! Lengths are in micrometres, speeds in micrometres per second, currents in

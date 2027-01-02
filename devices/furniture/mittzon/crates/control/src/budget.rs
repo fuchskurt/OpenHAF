@@ -143,7 +143,7 @@ mod tests {
     use super::{Allowance, Budget, Limits};
     use deskshift_model::time::{Moment, Span};
 
-    /// Limits of the original firmware.
+    /// Limits for the tests.
     const LIMITS: Limits = Limits { slow: Span::from_secs(150), stop: Span::from_secs(240) };
 
     /// Run for `seconds`, and get the time at the end.

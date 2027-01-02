@@ -2,7 +2,7 @@
 
 Controller Jiecang `JCB36NE2A4-230` of the IKEA MITTZON, the electric desk for sitting and standing.
 
-STM32G070CB, LQFP48, 128 KB flash, 36 KB RAM. The pins come from the original firmware. "Inferred" marks what only its behaviour shows.
+STM32G070CB, LQFP48, 128 KB flash, 36 KB RAM. The pins are those of the original controller. "Inferred" marks what only its behaviour shows.
 
 ## Pins
 
@@ -21,7 +21,7 @@ STM32G070CB, LQFP48, 128 KB flash, 36 KB RAM. The pins come from the original fi
 | PC13       | Supply of the sensors, by two transistors, high while they are used | Output                          |
 | PA2        | Low in the sleep, by 1 kΩ to `PS` of the connector with `5V`, `H1` and `H2`. Low lowers the supply from 36 V to 30 V | Output                             |
 
-The pins of the handset (PD0, PD1, PD2, PA15, PB8, PB9), of the test port (PA0, PA1) and PA4, PB13 and PD3 are not used. PB0, PB3, PB4, PA11 and PA12, which the original firmware uses, lead to parts that are not on the board.
+The pins of the handset (PD0, PD1, PD2, PA15, PB8, PB9), of the test port (PA0, PA1) and PA4, PB13 and PD3 are not used. PB0, PB3, PB4, PA11 and PA12 lead to parts that are not on the board.
 
 ## Type label
 
@@ -34,12 +34,12 @@ and 2.74 mA for a step. The end of the converter is 11.2 A, the limit for a moto
 
 ## Temperature
 
-NT1 has 12.8 kΩ at 28 °C, which reads 480. The limits of the original firmware are 0.75 kΩ, 178 (8 bits), and 4.8 kΩ, 67. With a typical B value of 3950, which is not
+NT1 has 12.8 kΩ at 28 °C, which reads 480. The limits are 0.75 kΩ, 178 (8 bits), and 4.8 kΩ, 67. With a typical B value of 3950, which is not
 measured, these are 111 °C and 52 °C.
 
 ## Supply
 
-A step of the converter is 11.5 mV: 36 V read 3120. The limits of the original firmware with 8 bits are 185 mV for a step: 151 is 27.9 V, 170 is 31.4 V.
+A step of the converter is 11.5 mV: 36 V read 3120. The limits with 8 bits are 185 mV for a step: 151 is 27.9 V, 170 is 31.4 V.
 
 ## Power stage
 

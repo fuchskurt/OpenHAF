@@ -26,7 +26,7 @@ fn it_goes_to_a_height() {
 }
 
 #[test]
-fn it_keeps_the_speed_of_the_original() {
+fn it_keeps_its_full_speed() {
     let mut bench = level(300);
     bench.start(Movement::Toward(Direction::Up));
     bench.run(2_000);

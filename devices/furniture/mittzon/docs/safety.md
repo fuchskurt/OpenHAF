@@ -83,7 +83,7 @@ running movement to a place outside of new limits stops.
 - It cannot turn off a shorted transistor of the power stage. Only pulling the plug can.
 - It has no key of its own, because the handset is not supported. The remote control stops the desk, and a
   push button at the ESP32 does so without Wi-Fi. Neither helps against a shorted power stage.
-- It does not know the forces: the limits are those of the original firmware, without a unit.
+- It does not know the forces: the limits are readings of the sensors, without a unit.
 - It cannot tell who sends a firmware. The [loader](update.md) installs and starts any firmware with a right length, CRC-32, stack pointer and reset vector that comes over the serial port,
   in the 0.5 s after each reset, and a resting desk restarts on `Restart`. No key and no mark of the board is checked. All limits of this page are in the firmware,
   so another firmware has others or none. Whoever reaches the connector of the remote control or can program the ESP32 can replace it: give the ESP32 a key for

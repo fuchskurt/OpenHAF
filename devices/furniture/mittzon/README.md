@@ -19,7 +19,7 @@ warranty, and can end that of the maker.
 
 ## Hardware
 
-Jiecang `JCB36NE2A4-230`, and no other type: STM32G070CB with the [pins](docs/hardware.md) of the original firmware. The handset is not supported: only the remote control moves the
+Jiecang `JCB36NE2A4-230`, and no other type: STM32G070CB with these [pins](docs/hardware.md). The handset is not supported: only the remote control moves the
 desk.
 
 ## Building

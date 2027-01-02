@@ -28,7 +28,7 @@ impl Height {
 pub struct Level(u16);
 
 impl Level {
-    /// Create from the thresholds of the original firmware, which have 8 bits.
+    /// Create from a reading with 8 bits.
     #[inline]
     #[must_use = "the reading is only made"]
     pub const fn from_byte(byte: u8) -> Self { Self(byte.saturating_cast::<u16>().saturating_mul(16)) }

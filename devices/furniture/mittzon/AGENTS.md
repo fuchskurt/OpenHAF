@@ -13,11 +13,11 @@ protections.
 - **Flash:** the motors start only after `keeper` has stored the note with the right number. An erase follows only a note of a resting desk.
 - **Loader:** it drives both enable lines low before anything else, never starts the bootloader in the ROM of the chip, never writes its own pages, and starts a
   firmware only with a right checksum. It stays below 4 KiB, without interrupts, and waits for one byte after the other. `docs/update.md` has its messages.
-- **Values:** pins, limits and values of the desk come from its original firmware, its type label, its datasheets or a measurement, never from estimates. They
+- **Values:** pins, limits and values of the desk come from its original controller, its type label, its datasheets or a measurement, never from estimates. They
   are in `boards/controller/src/profile.rs`, in physical units: mA, mV, µm, percent and °C. A test compares them with the
   readings of the converter. The shared crates have none of their own.
-- **Original firmware:** it is a source of facts, not of code. [docs/differences.md](docs/differences.md) lists its faults, which must not return, and
-  everything that is different. Add each new difference.
+- **Original firmware:** it is a source of facts, not of code. [docs/safety.md](docs/safety.md) has the protections that this firmware must keep, and
+  [docs/differences.md](docs/differences.md) what a user notices. Add each new difference there.
 - **Protocol:** a change of a message changes `docs/protocol.md`, the component for ESPHome, which is not in this repository, and, unless old remote controls still work, `VERSION`.
 - **Interrupts:** the high executor has lift, guard and the watch over the currents, the thread executor everything else. A critical section is a few
   instructions long.
