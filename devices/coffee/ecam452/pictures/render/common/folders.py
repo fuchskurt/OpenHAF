@@ -2,7 +2,7 @@
 
 import os
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.abspath(__file__).rsplit(os.sep, 3)[0]
 WORK = os.environ.get('PICTURES_WORK', HERE + '/work')
 for n in ('tex', 'm', 'r', 'care', 'films', 'metal', 'pages'):
     os.makedirs(f'{WORK}/{n}', exist_ok=True)

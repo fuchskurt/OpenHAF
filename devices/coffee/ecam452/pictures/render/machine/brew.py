@@ -1,11 +1,11 @@
-"""Brew unit at work, cut open, for the films while it moves: brew.py [PART...]. Shapes of our own, 1 unit = 1 cm.
+"""Brew unit at work, cut open, for the films while it moves: brew [PART...]. Shapes of our own, 1 unit = 1 cm.
 
 The chamber rises by 53.4 mm against the piston above it, whose sieve then touches the floor of the empty chamber. On the way home the floor lifts the
 pressed coffee to the rim, and the arm pushes it into the container in front. Each part is drawn alone, so that the firmware moves it as a whole."""
 
-from care import *
-from parts import palette, ss
-import store
+from render.machine.care import *
+from render.films.parts import palette, ss
+from render.common import store
 
 FLOOR_, RIM_, HEAD = 2.4, 4.0, 7.74  # floor of the chamber at home, its rim above it, sieve of the piston above
 R, WALL = 2.3, 0.32  # inside of the chamber

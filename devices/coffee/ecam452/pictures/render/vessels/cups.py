@@ -1,4 +1,4 @@
-from st import *
+from render.scene.stage import *
 
 which = sys.argv[1]
 test = len(sys.argv) > 2

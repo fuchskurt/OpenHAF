@@ -1,6 +1,6 @@
 # Surfaces of the films: crema that grows, milk that spreads in coffee.
-from tex import *
-import tex
+from render.surfaces.drinks import *
+from render.surfaces import drinks as tex
 
 
 def save2(n, c):

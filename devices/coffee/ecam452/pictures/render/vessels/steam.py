@@ -1,5 +1,6 @@
 # Steam: a small simulation of warm air (stable fluid), 32 pictures in a loop, half size.
-import folders, numpy as np
+import numpy as np
+from render.common import folders
 
 
 def sim(name, w, h, src, seed, n=36, warm=160, heat=0.045, every=2):

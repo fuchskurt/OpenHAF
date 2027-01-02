@@ -3,7 +3,8 @@
 Colours are a PNG with a palette, alpha not multiplied. Masks, haze and depth are gray. The pictures of a loop are one below the other. The text
 `part` has the kind, the number of pictures, and the place from the left and from the top."""
 
-import re, os, numpy as np, folders
+import re, os, numpy as np
+from render.common import folders
 from PIL import Image, PngImagePlugin
 
 OUT = folders.HERE + '/parts'

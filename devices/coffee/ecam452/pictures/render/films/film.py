@@ -1,8 +1,10 @@
 import sys, os, subprocess, math, numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from parts import *
-from look import glow_xy
-import flow, texts, controls
+from render.films.parts import *
+from render.common.look import glow_xy
+from render.films import flow
+from render.common import texts
+from render.controls import controls
 
 FD = '/usr/share/fonts/opentype/inter/'
 SIZES_ = dict(Light=(116,), Medium=(66, 44, 26, 21, 20, 18, 15), SemiBold=(30, 27, 22))  # the fonts of the display
@@ -26,7 +28,7 @@ def text(d, xy, s, font, fill, anchor='ls'):
 
 
 def tr(x):
-    "German text to the chosen language; all pairs are in texts.py"
+    "German text to the chosen language; all pairs are in `render.common.texts`"
     if texts.L == 0 or x is None:
         return x
     if x not in TR:

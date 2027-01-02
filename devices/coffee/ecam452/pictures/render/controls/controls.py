@@ -1,11 +1,11 @@
-"""Keys, controls and discs as the pages and the films use them. Each is a part of metal.py with its shadow, at the size of the display."""
+"""Keys, controls and discs as the pages and the films use them. Each is a part of `metal` with its shadow, at the size of the display."""
 
 import math, numpy as np
 from PIL import Image, ImageFilter
 
 GAP = 12
 SCALE = 3
-_c = {}  # the same as in metal.py
+_c = {}  # the same as in `metal`
 RING = 87  # radius of the line of light for the progress
 DIAL = 48  # the same around a disc of the menu
 LARGE = 22  # a large disc is wider than its 160 points by this at each side, for its groove

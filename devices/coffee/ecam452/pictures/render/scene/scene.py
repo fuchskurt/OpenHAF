@@ -2,7 +2,7 @@
 import bpy, bmesh, math, random, os
 import numpy as np
 from mathutils import Vector, Matrix, noise as mnoise
-import folders
+from render.common import folders
 
 pi = math.pi
 bpy.ops.wm.read_factory_settings(use_empty=True)

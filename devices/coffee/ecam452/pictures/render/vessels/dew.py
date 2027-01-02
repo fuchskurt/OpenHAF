@@ -1,7 +1,9 @@
 """Drops of water that run down a cold glass: one with its trail, one that hangs, and a bead."""
 
-import folders, numpy as np
-import export, store
+import numpy as np
+from render.common import folders
+from render.drinks import export
+from render.common import store
 
 W, H, K = 17, 56, 8
 

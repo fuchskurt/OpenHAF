@@ -1,5 +1,5 @@
 # Heating coil: cold, warm, glowing, and with limescale.
-from st import *
+from render.scene.stage import *
 
 test = len(sys.argv) > 1
 stage('coil', expo=0.9)

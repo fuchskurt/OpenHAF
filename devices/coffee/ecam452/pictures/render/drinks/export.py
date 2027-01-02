@@ -1,8 +1,9 @@
 # Makes the drinks for the display from m/*.npz: pictures with 256 colours and alpha in four sizes.
 import sys, os
-import folders, numpy as np
+import numpy as np
+from render.common import folders
 from PIL import Image, ImageDraw
-from comp import *
+from render.drinks.compose import *
 
 B8 = (
     np.array(
@@ -150,7 +151,7 @@ def show(idx, pal, bg):
 
 
 if __name__ == '__main__':
-    import store
+    from render.common import store
 
     for n in sys.argv[1:] or store.names('DRINKS'):
         for s, (p, a, o) in (

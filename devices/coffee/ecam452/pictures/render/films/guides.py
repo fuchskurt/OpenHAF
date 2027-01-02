@@ -1,11 +1,12 @@
-"""Films of care and hand movements, 60 pictures per second, both languages: films.py NAME...   LOOK=1 draws only the chosen pictures.
+"""Films of care and hand movements, 60 pictures per second, both languages: guides NAME...   LOOK=1 draws only the chosen pictures.
 A part is one picture with depth; it is moved as a whole, so a film needs no stored frames."""
 
-import sys, view as cg
-from film import *
-import film as FM
-from films import ends, share, onoff, Impact, drops as dropsat
-from look import glow
+import sys
+from render.scene import care_camera as cg
+from render.films.film import *
+from render.films import film as FM
+from render.films.films import ends, share, onoff, Impact, drops as dropsat
+from render.common.look import glow
 
 O = (0, 0, 0)
 lerp = lambda a, b, q: tuple(x + (y - x) * q for x, y in zip(a, b))

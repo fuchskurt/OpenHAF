@@ -1,6 +1,6 @@
 import sys, os
-import scene as S
-from scene import *
+from render.scene import scene as S
+from render.scene.scene import *
 
 name, W, HH, SA, OUT = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 CR = (0.52, 0.26, 0.085)

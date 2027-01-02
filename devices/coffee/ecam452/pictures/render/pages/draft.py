@@ -2,11 +2,13 @@
 import os, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-import comp, texts, controls
-from texts import t, num
-import film as fl
-from look import glow
-from parts import q565, d565
+from render.drinks import compose as comp
+from render.common import texts
+from render.controls import controls
+from render.common.texts import t, num
+from render.films import film as fl
+from render.common.look import glow
+from render.films.parts import q565, d565
 
 WHITE = (246, 247, 249)
 GREY = (196, 201, 209)
@@ -17,7 +19,7 @@ GOLD = (240, 200, 110)
 DARK = (42, 22, 5)
 INK = (255, 197, 118)
 FAINT = (130, 136, 146)
-from look import TINT
+from render.common.look import TINT
 
 ACC = dict(hot=AMBER, cold=ICE, togo=SILVER, gold=GOLD, care=AMBER)
 F = fl.F

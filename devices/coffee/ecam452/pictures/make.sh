@@ -3,21 +3,23 @@
 # What is in `work` already is made again only by a step that is named.
 cd "$(dirname "$0")" || exit 1
 PYTHON=${PYTHON:-python3}; export TH="${TH:-2}"
-run() { nice xargs -P 2 -L 1 "$PYTHON" -W ignore; }
+one() { nice "$PYTHON" -W ignore -m "render.$@"; }
+run() { sed 's/^/render./' | nice xargs -P 2 -L 1 "$PYTHON" -W ignore -m; }
 step() {
     case $1 in
-    textures) for n in tex tex2 tex3; do "$PYTHON" $n.py; done ;;
-    drinks) "$PYTHON" -c 'import store; print(*(f"drinks.py {n} 400 520 40 m/{n}" for n in store.names("DRINKS")), sep="\n")' | run ;;
-    vessels) printf '%s\n' 'cups.py esp' 'cups.py cof' 'cups.py togo' 'cups.py cam' 'cups.py cap' 'cups.py fw' 'glasses.py water' 'glasses.py cold' 'glasses.py tall' 'glasses.py bowl' drops.py steam.py grind.py coil.py | run ;;
-    care) printf 'care.py %s\n' 'm machine unit flap tank tankopen tankopenfull tanklid tankfull tray pucks cup filter bottletilt' \
+    textures) for n in drinks films milk; do one surfaces.$n; done ;;
+    drinks) "$PYTHON" -c 'from render.common import store; print(*(f"drinks.drinks {n} 400 520 40 m/{n}" for n in store.names("DRINKS")), sep="\n")' | run ;;
+    vessels) printf 'vessels.%s\n' 'cups esp' 'cups cof' 'cups togo' 'cups cam' 'cups cap' 'cups fw' 'glasses water' 'glasses cold' 'glasses tall' \
+            'glasses bowl' drops steam grind coil | run ;;
+    care) printf 'machine.care %s\n' 'm machine unit flap tank tankopen tankopenfull tanklid tankfull tray pucks cup filter bottletilt' \
             "m $(seq -f bin%g -s ' ' 0 11)" 'z machine unit milknoknob vessel vesselfull vesselwater flap milk spout' "z $(seq -f knob%g -s ' ' 0 11)" \
             'r machine unit tank brewunit' 'h machine beans hopperlid funnelflap bean0 bean1 bean2 funnelopen scoop scooptip' | run ;;
-    brew) nice "$PYTHON" -W ignore brew.py ;;
-    metal) "$PYTHON" -W ignore metal.py 64 ;;
-    films) printf 'films.py %s\n' espresso coffee togo latte water flatwhite cappu cold grind heat rinse scale | run
-        printf 'guides.py %s\n' milkclean tank grounds milkin milkout spoutin spoutout cupin filterin descaler brewunit beansin powder circuit | run ;;
-    parts) printf '%s\n' export.py finish.py dew.py | run ;;
-    pages) "$PYTHON" pages.py ;;
+    brew) one machine.brew ;;
+    metal) one controls.metal 64 ;;
+    films) printf 'films.films %s\n' espresso coffee togo latte water flatwhite cappu cold grind heat rinse scale | run
+        printf 'films.guides %s\n' milkclean tank grounds milkin milkout spoutin spoutout cupin filterin descaler brewunit beansin powder circuit | run ;;
+    parts) printf '%s\n' drinks.export controls.finish vessels.dew | run ;;
+    pages) one pages.pages ;;
     *) echo "unknown step $1" >&2; exit 2 ;;
     esac
 }

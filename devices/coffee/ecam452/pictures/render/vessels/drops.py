@@ -1,6 +1,6 @@
 # Falling drops, three forms each, and bubbles; on a transparent ground.
-from st import *
-import st
+from render.scene.stage import *
+from render.scene import stage as st
 
 stage('cold', samples=90, expo=0.95)
 for o in STAGE:

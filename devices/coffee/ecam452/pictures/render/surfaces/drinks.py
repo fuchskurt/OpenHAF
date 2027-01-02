@@ -1,5 +1,6 @@
 # Pictures of the surfaces of drinks, all computed.
-import folders, numpy as np
+import numpy as np
+from render.common import folders
 from PIL import Image, ImageFilter
 
 N = 768

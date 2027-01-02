@@ -1,30 +1,33 @@
 # Pictures of the display
 
-Sources and finished parts of all pictures, films, keys and fonts of the [surface](../docs/display-firmware.md). All of it is own work under
+Sources and finished parts of all pictures, films, keys and fonts of the [surface](../docs/display/firmware.md). All of it is own work under
 GPL-3.0-only, except the font in `parts/fonts`: its `.bin` files are made from Inter and stay under the
 [OFL-1.1](parts/fonts/LICENSE).
-[Pictures of the display](../docs/display-pictures.md) has the formats and the flash.
+[Pictures of the display](../docs/display/pictures.md) has the formats and the flash.
 
 ![Demo film](preview/demo-en.webp)
 
 ![Pages](preview/en.png)
 
-| Path                       | Contents                                                                                       |
-| -------------------------- | ---------------------------------------------------------------------------------------------- |
-| `parts`                    | Finished parts for the [tool](../tools/pictures), which makes the file for the radio module      |
-| `preview`                  | Pages as the [firmware draws them](../crates/screen/README.md), and the demo film of the same code, in German and English |
-| `texts.py`                 | All words in both languages                                                                    |
-| `metal.py`, `controls.py`  | Keys, controls and discs of one metal under one light, and how a page puts them together       |
-| `scene.py`, `tex*.py`      | Light, glass, porcelain and liquids, and the surfaces of the liquids                           |
-| `drinks.py`, `export.py`   | The 41 drinks and their four sizes                                                             |
-| `cups.py`, `glasses.py`, `geo.py`, `drops.py`, `steam.py`, `grind.py`, `coil.py`, `flow.py` | Vessels, streams and steam of the films |
-| `film.py`, `films.py`      | Films of the drinks                                                                            |
-| `care.py`, `view.py`, `guides.py` | Machine with its parts, and the films of the care and of the hand movements             |
-| `brew.py`                  | Brew unit at work, whose parts the firmware moves                                              |
-| `pg.py`, `pages.py`        | Drafts of the pages                                                                             |
-| `preview.py`               | Sheets and demo film from what the firmware draws                                              |
-| `dew.py`                   | Water drops at a cold glass                                                                     |
-| `finish.py`, `store.py`    | Keys, signs, fonts and tables, and how a part is written                                        |
+| Path         | Contents                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `parts`      | Finished parts for the [tool](../tools/pictures), which makes the file for the radio module                               |
+| `preview`    | Pages as the [firmware draws them](../crates/screen/README.md), and the demo film of the same code, in German and English |
+| `render`     | Scripts that make the parts                                                                                               |
+| `make.sh`    | Runs them in their order                                                                                                  |
+| `preview.py` | Sheets and demo film from what the firmware draws                                                                         |
+
+| Folder of `render` | Contents                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `common`           | All words in both languages, the background, and how a part is written                 |
+| `scene`            | Light, glass, porcelain and liquids, and the cameras of the vessels and of the machine |
+| `surfaces`         | Surfaces of the liquids                                                                |
+| `drinks`           | The 41 drinks and their four sizes                                                     |
+| `vessels`          | Cups, glasses, drops, steam, beans, heating coil, and the water drops at a cold glass  |
+| `machine`          | Machine with its parts, and the brew unit at work, whose parts the firmware moves      |
+| `controls`         | Keys, controls and discs of one metal under one light, signs, fonts and tables         |
+| `films`            | Films of the drinks, of the care and of the hand movements, with their streams         |
+| `pages`            | Drafts of the pages                                                                    |
 
 ## Making them again
 
@@ -34,6 +37,7 @@ Python 3.13 with the packages `bpy` 5.3, `numpy` and `pillow`, `ffmpeg`, and the
 ```sh
 PYTHON=venv/bin/python ./make.sh            # everything, some hours
 PYTHON=venv/bin/python ./make.sh metal parts pages
+venv/bin/python -m render.films.films espresso  # a single script, in this folder
 ```
 
 What is rendered goes to `work`, which Git ignores. A new part gets its name at the end of its list in `crates/pictures/src/names.rs` first.

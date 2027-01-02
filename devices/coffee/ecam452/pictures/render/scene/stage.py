@@ -1,14 +1,16 @@
-import sys, folders
-import scene as S
-from scene import *
-import geo, json
+import sys
+from render.common import folders
+from render.scene import scene as S
+from render.scene.scene import *
+import json
+from render.scene import vessel_camera as geo
 
 OUTD = 'r'
 STAGE = set()
 
 
 def stage(name, samples=64, expo=0.8, light=1.0):
-    "The light of drinks/src/t1.png with the camera of the films."
+    "The light of the drinks with the camera of the films."
     global CAM
     before = set(sc.objects)
     CAM = geo.Cam(name)

@@ -1,7 +1,8 @@
-"""All pages of the display in both languages: pages.py [BEGIN OF A NAME...]. They go to work/pages/de and en, with a sheet of each."""
+"""All pages of the display in both languages: pages [BEGIN OF A NAME...]. They go to work/pages/de and en, with a sheet of each."""
 
-import sys, folders
-from pg import *
+import sys
+from render.common import folders
+from render.pages.draft import *
 
 
 # --- drinks

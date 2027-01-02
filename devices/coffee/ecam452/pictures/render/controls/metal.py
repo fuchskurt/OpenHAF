@@ -1,11 +1,12 @@
-"""Keys, controls and discs with symbols, all of one metal under one light: metal.py SAMPLES [NAME...]
+"""Keys, controls and discs with symbols, all of one metal under one light: metal SAMPLES [NAME...]
 
 A unit is 46 points of the display, so a disc of the menu has the radius 1. The camera looks straight on without perspective, and only the
 surroundings give light, so every part is lit the same wherever it lies. Pills, grooves and tiles are the same over all of their width, and
 tiles over their height: the display makes a smaller one of the four corners."""
 
-import sys, json, scene as S
-from scene import *
+import sys, json
+from render.scene import scene as S
+from render.scene.scene import *
 
 U = 1 / 46.0
 SCALE = 3

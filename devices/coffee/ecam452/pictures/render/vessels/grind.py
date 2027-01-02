@@ -1,5 +1,5 @@
 # Beans drawn in by a turning burr. The loop is exact: each bean moves to the place of the next one, the burr turns by one flute.
-from st import *
+from render.scene.stage import *
 
 N = int(os.environ.get('N', '12'))
 ks = [int(a) for a in sys.argv[1:]] or range(N)

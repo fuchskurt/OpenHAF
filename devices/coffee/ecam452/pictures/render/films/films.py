@@ -1,8 +1,8 @@
-"""The ten films of 60 pictures per second in both languages: films.py NAME...   LOOK=1 draws only the chosen pictures."""
+"""The ten films of 60 pictures per second in both languages: films NAME...   LOOK=1 draws only the chosen pictures."""
 
-from film import *
-from parts import keep
-from look import blur
+from render.films.film import *
+from render.films.parts import keep
+from render.common.look import blur
 
 
 def volume(ves, zmax, z0=None):

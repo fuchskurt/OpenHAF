@@ -1,8 +1,9 @@
-"""Machine and its parts for the animations of care and hand movements, all shapes our own: care.py VIEW PART... ; each part gives r/VIEW_PART.npz with colour, alpha and depth."""
+"""Machine and its parts for the animations of care and hand movements, all shapes our own: care VIEW PART... ; each part gives care/VIEW_PART.npz with colour, alpha and depth."""
 
-import sys, os, scene as S
-from scene import *
-import view as geo
+import sys, os
+from render.scene import scene as S
+from render.scene.scene import *
+from render.scene import care_camera as geo
 from mathutils.bvhtree import BVHTree
 
 SAM = int(os.environ.get('SAM', '48'))

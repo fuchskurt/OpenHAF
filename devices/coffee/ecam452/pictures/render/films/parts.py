@@ -1,9 +1,10 @@
 """The parts of the films as the firmware gets them: RGB565 pictures (ordered dithering), A8 and A4 masks, L8 loops. Each is also packed with LZ4."""
 
 import sys, os, math, json, re, numpy as np
-import folders
-import geo, store
-from look import glow, blur, TINT
+from render.common import folders
+from render.scene import vessel_camera as geo
+from render.common import store
+from render.common.look import glow, blur, TINT
 
 B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
 BY = (np.block([[4 * B4, 4 * B4 + 2], [4 * B4 + 3, 4 * B4 + 1]]) + 0.5) / 64 - 0.5

@@ -1,9 +1,12 @@
-"""The finished parts that no film makes: keys, discs, signs, fonts and the table of the vessels: finish.py [FAMILY...]"""
+"""The finished parts that no film makes: keys, discs, signs, fonts and the table of the vessels: finish [FAMILY...]"""
 
 import sys, struct
-from pg import *
-import store, export, films, json
-from parts import Ves
+from render.pages.draft import *
+import json
+from render.common import store
+from render.drinks import export
+from render.films import films
+from render.films.parts import Ves
 
 SIGN = dict(
     back='back',
