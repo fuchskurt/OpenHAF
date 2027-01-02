@@ -9,7 +9,7 @@ T = {
     'espresso2': ('2x Espresso', '2x Espresso'),
     'coffee': ('Kaffee', 'Coffee'),
     'coffee_long': ('Langer Kaffee', 'Long Coffee'),
-    'doppio': ('Doppio+', 'Doppio+'),
+    'doppio': ('Doppio', 'Doppio'),
     'americano': ('Americano', 'Americano'),
     'pot': ('Kaffeekanne', 'Coffee Pot'),
     'cappuccino': ('Cappuccino', 'Cappuccino'),

@@ -285,8 +285,8 @@ These values can only be read. A pulse of the flow meter is 8/17 ml of water, an
 | 1007       | Drinks since the descaling became due                                                                    |
 | 1010, 1013, 1014 | Cleanings of the milk container, rinses, cleanings of the brew unit                                |
 | 2000–2004  | Drinks: coffee without milk, with milk, hot water, milk alone, black coffee                              |
-| 2009–2013  | Espresso, coffee, long coffee, doppio+, americano                                                        |
-| 2014–2020  | Cappuccino, latte macchiato, caffelatte, flat white, espresso macchiato, hot milk, cappuccino doppio+    |
+| 2009–2013  | Espresso, coffee, long coffee, doppio, americano                                                         |
+| 2014–2020  | Cappuccino, latte macchiato, caffelatte, flat white, espresso macchiato, hot milk, cappuccino doppio     |
 | 2023, 2029, 2041 | Hot water, tea, drinks to go                                                                       |
 | 3004–3006  | Pulses: coffee without milk and its water, coffee of drinks with milk, steam                              |
 | 4000       | Iced drinks                                                                                              |
@@ -315,7 +315,7 @@ A key has two bytes and names a recipe by drink, profile and size. A recipe has 
 | 3    |      |                             | Milk in steps of 0.5 s, 6 to 150, or water in steps of 5 ml, 4 to 100, or 0 for a drink without them |
 
 - A drink has coffee, milk or water only if its recipe of the firmware has them.
-- The strength 6 is the only one of the 2x Espresso and the two drinks with doppio+. The strength 0 of a drink with coffee is for coffee that is
+- The strength 6 is the only one of the 2x Espresso and the two drinks with doppio. The strength 0 of a drink with coffee is for coffee that is
   already ground. These three, the pots and cold brew do not have it.
 - The size of a pot is the number of its brewings: 2, 3 or 4.
 - The power board has room for 47 changed recipes of all profiles and sizes. A recipe that is equal to that of the firmware needs none.
@@ -347,7 +347,7 @@ The water of a coffee has at most 320 ml, so that an Americano fits into a trave
 | 2      | Hot   | 2x Espresso          | 80 ml, 6         |               |             |
 | 3      | Hot   | Kaffee               | 180 ml, 5        |               |             |
 | 4      | Hot   | Langer Kaffee        | 160 ml, 5        |               |             |
-| 5      | Hot   | Doppio+              | 120 ml, 6        |               |             |
+| 5      | Hot   | Doppio               | 120 ml, 6        |               |             |
 | 6      | Hot   | Americano            | 40 ml, 4         | 110 ml water  |             |
 | 7      | Hot   | Kaffeekanne          | 3 × 125 ml, 3    |               |             |
 | 8      | Hot   | Cappuccino           | 65 ml, 3         | 20.5 s milk   | Hot milk    |
@@ -355,7 +355,7 @@ The water of a coffee has at most 320 ml, so that an Americano fits into a trave
 | 10     | Hot   | Milchkaffee          | 60 ml, 4         | 43.5 s milk   | Hot milk    |
 | 11     | Hot   | Flat White           | 60 ml, 5, first  | 28 s milk     | Hot milk    |
 | 12     | Hot   | Espresso Macchiato   | 30 ml, 3         | 6 s milk      | Hot milk    |
-| 13     | Hot   | Cappuccino Doppio+   | 100 ml, 6        | 18.5 s milk   | Hot milk    |
+| 13     | Hot   | Cappuccino Doppio    | 100 ml, 6        | 18.5 s milk   | Hot milk    |
 | 14     | Hot   | Cappuccino Mix       | 65 ml, 3, first  | 20.5 s milk   | Hot milk    |
 | 15     | Hot   | Cortado              | 40 ml, 3, first  | 7 s milk      | Hot milk    |
 | 16     | Hot   | Heiße Milch          |                  | 44 s milk     | Hot milk    |

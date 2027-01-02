@@ -39,7 +39,7 @@ const REFILL: u16 = 14;
 /// Number of the parameter with the content of the grounds container.
 const GROUNDS: u16 = 1_001;
 /// Flow through 10.5 g of usual and of dense coffee in percent of the free
-/// flow. With weak mains and 48 % the 14 g of a doppio+ end with an alarm.
+/// flow. With weak mains and 48 % the 14 g of a doppio end with an alarm.
 const DENSITIES: [i64; 2] = [60, 50];
 
 /// Temperature of the machine that is switched on.
