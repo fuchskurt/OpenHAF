@@ -1,5 +1,5 @@
 //! Link between the display board and the power board, and what the loader of
-//! the display board fixes, see `docs/display-update.md`.
+//! the display board fixes, see `docs/display/update.md`.
 
 #![no_std]
 #![forbid(unsafe_code)]

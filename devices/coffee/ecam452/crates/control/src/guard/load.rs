@@ -17,8 +17,8 @@ const VALVE: u32 = 300_000;
 /// Time in milliseconds without flow that each pulse of the flow meter
 /// outweighs. The least flow of all patterns has two pulses in 2 s.
 const EXTENSION: u32 = 1_000;
-/// Most pulses of the flow meter between two checks. The pump gives up to
-/// 25.5 in a second.
+/// Most pulses of the flow meter that count between two checks, 40 in a second.
+/// The pump gives fewer.
 const FASTEST: u32 = 2;
 /// Shortest pause of a motor that restarts its time, in milliseconds. The brew
 /// unit brakes for as long, and the grinder runs out.

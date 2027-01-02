@@ -19,11 +19,11 @@ const FROZEN: Reading = Reading::new(30);
 const HOT: Reading = Reading::new(817);
 /// Reading at 160 °C, too hot for steam.
 const HOTTEST: Reading = Reading::new(895);
-/// Bad samples in a row that make a fault: 0.15 s of the 0.3 s that
-/// `docs/differences.md` allows.
+/// Bad samples in a row that make a fault: 0.15 s, so that the heater is off
+/// within 0.3 s.
 const SAMPLES: u8 = 3;
 /// Longest time without a sample in milliseconds: four samples, so that the
-/// loads are off within the same 0.3 s.
+/// heater is off within the same 0.3 s.
 const SILENCE: u32 = 200;
 /// Longest time in milliseconds that the controller may ask for power above
 /// [`HOT`].

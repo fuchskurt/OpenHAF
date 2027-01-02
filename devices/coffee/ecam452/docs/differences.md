@@ -51,8 +51,8 @@ Also in this firmware:
   and the coffee was rinsed off. The original does so only after it has turned itself off.
 - **Start of another program:** it is refused while one runs. A descaling, an emptying and the rinse of the filter go on with a confirmation
   after a pause.
-- **Restart:** the first time the machine is switched on, the brew unit presses once to find old coffee. The original does so only with a
-  cold boiler or without a learned stroke.
+- **Restart:** the first time the machine is switched on after a power cut, the brew unit presses once to find old coffee, also with a
+  warm boiler.
 - **Hot machine:** once the brew unit has lost its heat, about 5 to 17 minutes after the last coffee, the next one is brewed as hot as in a
   warm machine.
 - **Grinding time:** the thickness of the last two grindings corrects every dose, by at most 12 % each time. The first grinding below four
@@ -154,4 +154,3 @@ Also in this firmware:
 - Descaling: the brew unit goes home before the rest of the solution flows, not with it.
 - The EEPROM has a [format of its own](../crates/settings/README.md), in which a write goes to a free page only. Settings and
   counters of the original are not taken over, see [Flashing](flashing.md#eeprom-of-the-original).
-- The state `78` does not exist.

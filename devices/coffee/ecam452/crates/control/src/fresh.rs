@@ -2,8 +2,8 @@
 
 use ecam_model::time::Millis;
 
-/// Time after which a value is stale, in milliseconds, as in the first
-/// table of `docs/differences.md`.
+/// Time after which a value is stale, in milliseconds, see the layers
+/// in `docs/safety.md`.
 const LIFETIME: u32 = 300;
 
 /// Value that its source has to renew.

@@ -55,7 +55,7 @@ impl Gauge {
             self.next = now.after(interval(rhythm));
             self.samples.rotate_right(1);
             let [ref mut newest, ..] = self.samples;
-            // A sample has the low byte.
+            // The pump gives fewer than the 25.5 pulses in a second of a byte.
             let [low, _] = rate.to_le_bytes();
             *newest = low;
             self.count = self.count.saturating_add(1).min(SAMPLES);

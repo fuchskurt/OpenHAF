@@ -2,8 +2,8 @@
 
 use ecam_model::time::Millis;
 
-/// Time after which a permit is void, in milliseconds, as in the first
-/// table of `docs/differences.md`.
+/// Time after which a permit is void, in milliseconds, see the layers
+/// in `docs/safety.md`.
 const LIFETIME: u32 = 300;
 
 /// Loads other than the heater that may be on.

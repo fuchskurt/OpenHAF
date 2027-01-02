@@ -22,7 +22,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Mains signal fails      | —                                            | All off after 0.13 s                                                                    |
 | Stuck boiler sensor     | —                                            | Noticed at any temperature, but not always during steam                                 |
 | Steam                   | —                                            | No heat above 156 °C, fault at 160 °C                                                   |
-| Water stops             | —                                            | At most 3.5 s                                                                           |
+| Water stops             | —                                            | The boiler heats on for at most 3.5 s                                                   |
 | Blocked brew unit       | The motor pushes for 9 s                     | 0.5 s, at the start of a movement 1 s                                                   |
 | **Coffee and milk**     |                                              |                                                                                         |
 | Boiler                  | —                                            | Follows a model of the boiler, power in steps of 1 %                                    |
@@ -33,7 +33,7 @@ This firmware compared with the original of the De'Longhi Eletta Explore ECAM452
 | Tank or drawer out      | Ends a coffee while it grinds                | Coffee, hot water and milk go on when both are back                                     |
 | Used coffee             | The brew unit opens 3 s after the last water | After 5 s, so that the grounds are drier                                                |
 | Hot water               | 250 ml in about 95 s                         | About 81 s                                                                              |
-| Long coffee, rinse      | —                                            | 80 % of the time, 120 ml flow 14 to 24 s sooner                                         |
+| Long coffee, rinse      | —                                            | The pump works 80 % of the time, 120 ml flow 14 to 24 s sooner                          |
 | Steam after coffee      | —                                            | As hot as without a coffee before                                                       |
 | **Operation**           |                                              |                                                                                         |
 | Display                 | Pictures of the maker                        | Films of 21 drinks with the measured level, the others fill a picture                   |

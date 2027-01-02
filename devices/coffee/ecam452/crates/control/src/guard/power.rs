@@ -34,8 +34,8 @@ const WARMING: u32 = 419;
 /// ml of 23 °C into steam of 160 °C, which gives at least 8 pulses. The flow
 /// meter misses a part of this water.
 const STEAM: u32 = 330_000;
-/// Most pulses of the flow meter between two checks. The pump gives up to
-/// 25.5 in a second.
+/// Most pulses of the flow meter that count between two checks, 40 in a second.
+/// The pump gives fewer.
 const FASTEST: u32 = 2;
 
 /// Temperature below which no steam leaves the boiler.
@@ -49,8 +49,8 @@ const FLAT: u16 = 10;
 /// Length of a slice for the mean power in milliseconds, a tick of the
 /// regulator.
 const SLICE: u32 = 1_000;
-/// Slices above half power that make a fault. The longest heat-up takes 48 s
-/// at 207 V.
+/// Slices above half power that make a fault. The longest heat-up of the
+/// simulator has 26 at 200 V.
 const SLICES: u8 = 60;
 
 /// Time in milliseconds after which a heater that is off no longer warms the

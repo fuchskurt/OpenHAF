@@ -39,7 +39,8 @@ than about 95 s can lead to the fault `NoRise` although nothing is broken. A mil
    hangs, and each half wave needs a new one. TIM1 turns pump, grinder and brew unit motor off 30 ms after the last half wave that asked
    for them. Brew unit and grinder share a channel, so that only one of them can be on.
 2. **Half waves.** Triacs are switched per half wave. Without a valid zero crossing for 30 ms all triacs are off, after 100 ms also
-   valves and relays, both checked every 10 ms. This uses the clock, not the zero crossing.
+   valves and relays, both checked every 10 ms. This uses the clock, not the zero crossing. All loads are off 0.13 s
+   after the signal of the mains fails.
 3. **Permit.** The guard renews its permit every 50 ms. After 300 ms without a renewal all loads are off.
 4. **Guard.** A task of its own with its own measurements. It latches its faults.
 5. **Demand.** The program renews its demand every 10 ms. After 300 ms without a renewal all loads are off.
@@ -97,6 +98,7 @@ The firmware keeps these rules besides the limits:
 
 - No program heats with a broken sensor, and there is no service mode that does.
 - The measured temperature ends a heat-up. The time alone never does.
+- Once the water stops, the boiler heats on for at most 0.5 s and the pause of the pump pattern, together 3.5 s at most.
 - Turning the boiler off works from the next half wave on.
 - At most one relay of the brew unit is on, and 50 ms pass before the other one.
 - A blocked brew unit stops after 0.5 s, at the start of a movement after 1 s. A job has at most four movements.
@@ -120,7 +122,7 @@ The firmware keeps these rules besides the limits:
 | 16.8 kJ, 4 K             | 1399 W at 230 V for 12 s. The sensor follows still water after about 10 s                                 |
 | 0.3 and 0.6 W/K          | The boiler of an ECAM452.67.G loses 0.13 to 0.2 W/K, as measured. With steam the flow meter misses water  |
 | 5 °C                     | Cold water in the tank                                                                                    |
-| 60 s                     | The longest heat-up takes 48 s at 207 V                                                                   |
+| 60 s                     | The longest heat-up of the simulator has 26 s above half power, at 200 V from 5 °C                        |
 | 12 s, 10 counts          | Time in which full power has to show                                                                      |
 | 105 °C                   | Below it no steam leaves the boiler                                                                       |
 | 26 s and 9.5 s           | 25.5 s and 9 s for grinder and brew unit, and 0.5 s to stop                                               |

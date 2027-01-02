@@ -18,8 +18,8 @@ const NOISE: u8 = 4;
 /// half waves of 50 Hz.
 const INTERRUPTED: u32 = 30;
 /// Time without a half wave after which everything is off, in milliseconds: a
-/// block of ten half waves for the heater. With the triacs it makes the 0.13 s
-/// of `docs/differences.md`.
+/// block of ten half waves for the heater. All loads are off after 0.13 s, as
+/// in `docs/safety.md`.
 const LOST: u32 = 100;
 /// Resistance of the boiler in milliohms.
 const RESISTANCE: u32 = 37_786;

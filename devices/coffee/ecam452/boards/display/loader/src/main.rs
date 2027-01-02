@@ -1,4 +1,4 @@
-//! Loader for the display board of the ECAM452, see `docs/display-update.md`.
+//! Loader for the display board of the ECAM452, see `docs/display/update.md`.
 //!
 //! It has no interrupts and no tasks: each pass of its loop does one step, and
 //! the watchdog resets it if a step hangs.

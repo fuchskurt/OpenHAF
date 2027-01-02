@@ -62,7 +62,7 @@ fn draw(
 /// Draw all faces into the folder of the build.
 fn main() -> Result<(), Box<dyn Error>> {
     let mut out = io::stdout().lock();
-    for file in ["build", FONT, "src/symbol.rs"] {
+    for file in ["build", FONT, "src/draw/symbol.rs"] {
         writeln!(out, "cargo::rerun-if-changed={file}")?;
     }
     let bytes = fs::read(FONT)?;
