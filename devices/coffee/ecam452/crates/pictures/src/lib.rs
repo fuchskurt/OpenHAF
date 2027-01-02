@@ -1,5 +1,5 @@
 //! Pictures of the display in its external flash: their places, their index,
-//! and how they arrive, see `docs/display-pictures.md`.
+//! and how they arrive, see `docs/display/pictures.md`.
 
 #![no_std]
 #![forbid(unsafe_code)]

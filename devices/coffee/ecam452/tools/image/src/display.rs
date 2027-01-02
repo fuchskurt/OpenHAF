@@ -1,5 +1,5 @@
 //! Programs of the display board and the file for its update, see
-//! `docs/display-update.md`.
+//! `docs/display/update.md`.
 
 use crate::{
     firmware,

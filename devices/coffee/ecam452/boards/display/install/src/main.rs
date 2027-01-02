@@ -1,4 +1,4 @@
-//! Writes the loader of the display board, see `docs/display-update.md`.
+//! Writes the loader of the display board, see `docs/display/update.md`.
 //!
 //! A probe starts it in the RAM. It tells each step over RTT.
 

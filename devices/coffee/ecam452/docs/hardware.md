@@ -9,19 +9,19 @@ header included, can carry 230 V to earth.
 
 All are on at a high level. During a reset the pins float.
 
-| Pin  | Load                                                     |
-| ---- | -------------------------------------------------------- |
-| PA11 | Relay of the brew unit, up                               |
-| PA12 | Relay of the brew unit, home                             |
-| PA15 | Valve EV1: on to the thermoblock, off past it             |
-| PB3  | Triac of the brew unit motor, TIM1 channel 2             |
-| PB4  | Triac of the thermoblock, 1400 W, TIM3 channel 1         |
+| Pin  | Load                                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------- |
+| PA11 | Relay of the brew unit, up                                                                                          |
+| PA12 | Relay of the brew unit, home                                                                                        |
+| PA15 | Valve EV1: on to the thermoblock, off past it                                                                       |
+| PB3  | Triac of the brew unit motor, TIM1 channel 2                                                                        |
+| PB4  | Triac of the thermoblock, 1400 W, TIM3 channel 1                                                                    |
 | PB15 | [Auxiliary supply](architecture.md#auxiliary-supply), on for 0.1 s before the first load. Off in standby after 10 s |
-| PC13 | Radio module, high tells it to be off, low at the start  |
-| PD0  | Valve EV2: on to the outlet, off to the expansion chamber |
-| PD1  | Valve 3, which the ECAM452.67.G does not have            |
-| PD2  | Triac of the pump, TIM1 channel 1N                       |
-| PD3  | Triac of the grinder, TIM1 channel 2N                    |
+| PC13 | Radio module, high tells it to be off, low at the start                                                             |
+| PD0  | Valve EV2: on to the outlet, off to the expansion chamber                                                           |
+| PD1  | Valve 3, which the ECAM452.67.G does not have                                                                       |
+| PD2  | Triac of the pump, TIM1 channel 1N                                                                                  |
+| PD3  | Triac of the grinder, TIM1 channel 2N                                                                               |
 
 PB5, PC14, PC15 and PD1 are always low.
 
@@ -36,31 +36,31 @@ thermoblock.
 
 ## Sensors
 
-| Pin                    | Signal                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| PA0                    | Mains voltage, (raw · 285 + 2500) / 1024 V with 10 bits                      |
-| PA1                    | Not connected                                                                |
-| PB0                    | Wire to the display board over 100 Ω, not read. 0.33 V with a supply of 3.3 V |
-| PA2                    | Flow meter, 0.47 ml per pulse at full power                                  |
-| PA3                    | Encoder of the brew unit, counts both edges                                  |
-| PA4                    | Boiler, NTC to the supply: 0 °C is 30, 90 °C is 538, 200 °C is 963           |
-| PB1                    | Upper switch of the brew unit, high with pressure                            |
-| PB2                    | Home switch of the brew unit, low at home                                    |
-| PB10, PB11, PB14, PA8  | Code of the accessory at the outlet                                          |
-| PB12                   | Water high, low if the tank is full                                          |
-| PB13                   | Water low, high if the tank is almost empty                                  |
-| PC6                    | Tank (M4), high or pulsing at 50 Hz if it is missing                         |
-| PC7                    | Drawer with the grounds container (M3), the same                             |
-| PF0                    | Mains, one edge per half wave                                                |
-| PF1                    | Power key, low while pressed                                                 |
+| Pin                   | Signal                                                                        |
+| --------------------- | ----------------------------------------------------------------------------- |
+| PA0                   | Mains voltage, (raw · 285 + 2500) / 1024 V with 10 bits                       |
+| PA1                   | Not connected                                                                 |
+| PB0                   | Wire to the display board over 100 Ω, not read. 0.33 V with a supply of 3.3 V |
+| PA2                   | Flow meter, 0.47 ml per pulse at full power                                   |
+| PA3                   | Encoder of the brew unit, counts both edges                                   |
+| PA4                   | Boiler, NTC to the supply: 0 °C is 30, 90 °C is 538, 200 °C is 963            |
+| PB1                   | Upper switch of the brew unit, high with pressure                             |
+| PB2                   | Home switch of the brew unit, low at home                                     |
+| PB10, PB11, PB14, PA8 | Code of the accessory at the outlet                                           |
+| PB12                  | Water high, low if the tank is full                                           |
+| PB13                  | Water low, high if the tank is almost empty                                   |
+| PC6                   | Tank (M4), high or pulsing at 50 Hz if it is missing                          |
+| PC7                   | Drawer with the grounds container (M3), the same                              |
+| PF0                   | Mains, one edge per half wave                                                 |
+| PF1                   | Power key, low while pressed                                                  |
 
 The accessory has these levels at PB14, PB10, PB11 and PA8:
 
-| Levels | Accessory |
-| --- | --- |
-| 1, then any | None |
-| 0011 | Spout |
-| 0100, cleaning 0000 | Hot milk |
+| Levels              | Accessory |
+| ------------------- | --------- |
+| 1, then any         | None      |
+| 0011                | Spout     |
+| 0100, cleaning 0000 | Hot milk  |
 | 0101, cleaning 0001 | Cold milk |
 
 The boiler has the same sensor as the ECAM450, whose service manual gives 124.6 kΩ at 20 °C and 6.69 kΩ at 100 °C. It is connected to
@@ -73,13 +73,13 @@ ln R = -10.2452 + 5.0607 / T - 0.2291 / T² + 0.0119 / T³
 
 ## Buses
 
-| Pins      | Bus                                                                                              |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| PA5–PA7   | SPI1, slave of the control board, mode 3, without a chip select                                  |
-| PA9, PA10 | Service port, not used                                                                           |
-| PB6, PB7  | I2C1, EEPROM 24C32 with 4 KB at address 0x50, 16-bit places, usually at most 10 ms for a write    |
-| PB8, PB9  | USART3, radio module, 2000000 baud, for the loader 500000                                         |
-| PA13, PA14| SWD                                                                                              |
+| Pins       | Bus                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| PA5–PA7    | SPI1, slave of the control board, mode 3, without a chip select                                |
+| PA9, PA10  | Service port, not used                                                                         |
+| PB6, PB7   | I2C1, EEPROM 24C32 with 4 KB at address 0x50, 16-bit places, usually at most 10 ms for a write |
+| PB8, PB9   | USART3, radio module, 2000000 baud, for the loader 500000                                      |
+| PA13, PA14 | SWD                                                                                            |
 
 ## To measure
 

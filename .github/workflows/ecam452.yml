@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: cargo run --locked --release --manifest-path ../../../tools/arith-check/Cargo.toml -- boards crates tools
+      - run: cargo run --locked --release --manifest-path ../../../tools/arith-check/Cargo.toml -- boards crates simulation tools
       - run: cargo fmt --manifest-path tools/image/Cargo.toml --check
       - run: cargo clippy --locked --all-targets --all-features --manifest-path tools/image/Cargo.toml
       - run: cargo test --locked --all-features --manifest-path tools/image/Cargo.toml

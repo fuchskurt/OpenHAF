@@ -16,5 +16,6 @@ Actuators, boiler control and protections of the power board.
 The board calls `Filters::sample` every 2 ms, `Machinery::step` every 10 ms and `Guard::check` every 50 ms. For each half wave of
 `HalfWaves::judge` it calls `Waves::next` with the outputs that the last permit allows.
 
-A job that stopped goes on only as a new job, a pump job with `Amount::Resume`. Brew unit and grinder never work at the same time. Brew unit and pump only do for `Pattern::Cool`
-while the unit presses, grinder and pump only for steam. A valve closes only after the pump has stopped.
+A job that stopped goes on only as a new job, a pump job with `Amount::Resume`. Brew unit and grinder never work at the same time. Brew unit
+and pump only do for `Pattern::Cool` while the unit presses, grinder and pump only for steam. A valve closes only after the pump has
+stopped.

@@ -21,15 +21,16 @@ The option bytes protect the pages of the loader against an erase and a write. T
 1. The loader sets all loads, the auxiliary supply and PC13 to low outputs and starts the watchdog with 2 s. The radio module is on.
 2. It checks the length and the CRC-32 of the seal, and the first two words of the firmware: a stack pointer from 0x20000008 to 0x20009000
    that is a multiple of 8, and an odd reset vector from 0x08001008 on, in the bytes that the seal counts.
-3. It listens for 500 ms, and for 4 s after the supply came on, because the module starts with it. Without a request it starts the firmware, with the loads still off and the watchdog running.
+3. It listens for 500 ms, and for 4 s after the supply came on, because the module starts with it. Without a request it starts the firmware,
+   with the loads still off and the watchdog running.
 
 Without a whole firmware it waits for one, with all loads off. After a `Page` or a `Seal` it waits 5 s for the next request before it
 starts a whole firmware. Of several `Hold` in a row only the first one begins these 5 s.
 
 ## Messages
 
-The port of the loader has 500000 baud, 8 data bits, no parity and one stop bit. The firmware has [2000000 baud](protocol.md#radio-module). Numbers are little endian, and the CRC-32 (IEEE 802.3) covers all bytes
-before it.
+The port of the loader has 500000 baud, 8 data bits, no parity and one stop bit. The firmware has [2000000 baud](protocol.md#radio-module).
+Numbers are little endian, and the CRC-32 (IEEE 802.3) covers all bytes before it.
 
 ```
 Request: <kind> <number> 5A A5 <content> <CRC-32>
@@ -56,11 +57,11 @@ remembers the installation meanwhile.
 
 ## What a loader in a machine fixes
 
-Only a probe changes it. Each later module has to keep the 500000 baud of the loader, and each later firmware and module the start of the firmware at 0x08001000, its
-room, the place of the seal and version 1 of the messages. `crates/loader/src/lib.rs` has them as constants.
+Only a probe changes it. Each later module has to keep the 500000 baud of the loader, and each later firmware and module the start of the
+firmware at 0x08001000, its room, the place of the seal and version 1 of the messages. `crates/loader/src/lib.rs` has them as constants.
 
-Each later firmware has to send its first block to the display board within 15 s after the supply came on, the 4 s of the loader included, as the
-[loader of the display board](display-update.md#start) waits no longer.
+Each later firmware has to send its first block to the display board within 15 s after the supply came on, the 4 s of the loader included,
+as the [loader of the display board](display/update.md#start) waits no longer.
 
 ## File
 
@@ -74,9 +75,9 @@ this one as `ecam452-esphome`, and otherwise into this folder. Without a version
 
 ## What can go wrong
 
-| Event                             | Effect                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------- |
-| Plug is pulled during an update   | The loader waits for a firmware, with all loads off. Install it again     |
-| Module or cable is lost           | The same                                                                  |
-| Firmware does not answer          | Start the installation, then pull the plug and put it in again            |
-| Firmware of another board         | The loader only checks length, CRC-32, stack pointer and reset vector, and starts it |
+| Event                           | Effect                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| Plug is pulled during an update | The loader waits for a firmware, with all loads off. Install it again                |
+| Module or cable is lost         | The same                                                                             |
+| Firmware does not answer        | Start the installation, then pull the plug and put it in again                       |
+| Firmware of another board       | The loader only checks length, CRC-32, stack pointer and reset vector, and starts it |

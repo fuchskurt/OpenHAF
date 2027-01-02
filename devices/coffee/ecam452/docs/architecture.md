@@ -2,26 +2,30 @@
 
 ## Layout
 
-| Path               | Contents                                                                     |
-| ------------------ | ---------------------------------------------------------------------------- |
-| `crates/model`     | Units, measurements, demands, reports and faults                             |
-| `crates/settings`  | Settings in the EEPROM                                                       |
-| `crates/messages`  | Drinks, recipes, settings, state and requests that both boards share         |
-| `crates/protocol`  | Link of the power board to the display board and the radio module            |
-| `crates/control`   | Filters, actuators, boiler control and the guard                             |
-| `crates/display`   | Blocks between both boards, and the loader and the updates of the display    |
-| `crates/pictures`  | Index, formats and arrival of the pictures in the external flash of the display |
-| `crates/talk`      | Messages between the radio module and the firmware of the display            |
-| `crates/screen`    | Pages of the display, and its talk with the power board                      |
-| `crates/session`   | Programs of the machine                                                      |
-| `crates/loader`    | Checks the firmware at the start and takes a new one                         |
-| `crates/simulator` | Runs programs, actuators and guard with a simulated machine, for tests and for a browser |
-| `boards/power`     | Tasks and drivers for the STM32G070CB                                        |
-| `boards/loader`    | The loader on the STM32G070CB                                                |
-| `boards/display*`  | Programs, starter, loader, installer and drivers for the STM32H7B0VB         |
-| `boards/browser`   | Surface of the display and the simulated machine as a page for a browser     |
-| `tools/image`      | Makes the content of the flash and the update, and the page for a browser, checks a dump of the original |
-| `tools/pictures`   | Makes the file with the pictures of the display from `pictures/parts`        |
+| Path                      | Contents                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `crates/model`            | Units, measurements, demands, reports and faults                                                         |
+| `crates/settings`         | Settings in the EEPROM                                                                                   |
+| `crates/messages`         | Drinks, recipes, settings, state and requests that both boards share                                     |
+| `crates/protocol`         | Link of the power board to the display board and the radio module                                        |
+| `crates/control`          | Filters, actuators, boiler control and the guard                                                         |
+| `crates/display`          | Blocks between both boards, and the loader and the updates of the display                                |
+| `crates/pictures`         | Index, formats and arrival of the pictures in the external flash of the display                          |
+| `crates/talk`             | Messages between the radio module and the firmware of the display                                        |
+| `crates/screen`           | Pages of the display, and its talk with the power board                                                  |
+| `crates/session`          | Programs of the machine                                                                                  |
+| `crates/loader`           | Checks the firmware at the start and takes a new one                                                     |
+| `crates/simulator`        | Runs programs, actuators and guard with a simulated machine, for tests and for a browser                 |
+| `boards/power/firmware`   | Tasks and drivers for the STM32G070CB                                                                    |
+| `boards/power/loader`     | The loader on the STM32G070CB                                                                            |
+| `boards/display/firmware` | Firmware and surface, two programs for the STM32H7B0VB                                                   |
+| `boards/display/start`    | Starter in the flash, which brings one of both into the RAM                                              |
+| `boards/display/loader`   | The loader on the STM32H7B0VB                                                                            |
+| `boards/display/install`  | Writes this loader by a probe                                                                            |
+| `boards/display/chip`     | Drivers that these programs share                                                                        |
+| `simulation`              | Surface of the display and the simulated machine as a page for a browser                                 |
+| `tools/image`             | Makes the content of the flash and the update, and the page for a browser, checks a dump of the original |
+| `tools/pictures`          | Makes the file with the pictures of the display from `pictures/parts`                                    |
 
 The crate in `crates/model` is `ecam-model`, and so on. The library crates do not access the hardware. They are tested on the host.
 
@@ -64,34 +68,34 @@ The display board and the radio module have another supply and always answer.
 
 ## Tasks
 
-`boards/power/src/wires.rs` connects the tasks. Each state has one writer.
+`boards/power/firmware/src/wires.rs` connects the tasks. Each state has one writer.
 
-| State          | Written by | Read by        |
-| -------------- | ---------- | -------------- |
-| `acknowledged` | control    | guard          |
-| `asked`        | control    | power, guard   |
-| `boiler`       | converter  | guard, office  |
-| `encoder`      | encoder    | control        |
-| `fault`        | guard      | control        |
-| `flow`         | flow meter | control, guard |
-| `half_wave`    | power      | control, guard |
-| `heard`        | office     | control        |
-| `inputs`       | switches   | control, guard |
-| `measured`     | converter  | control, guard |
-| `permit`       | guard      | power          |
-| `snapshot`     | control    | office, storage |
+| State          | Written by | Read by                                      |
+| -------------- | ---------- | -------------------------------------------- |
+| `acknowledged` | control    | guard                                        |
+| `asked`        | control    | power, guard                                 |
+| `boiler`       | converter  | guard, office                                |
+| `encoder`      | encoder    | control                                      |
+| `fault`        | guard      | control                                      |
+| `flow`         | flow meter | control, guard                               |
+| `half_wave`    | power      | control, guard                               |
+| `heard`        | office     | control                                      |
+| `inputs`       | switches   | control, guard                               |
+| `measured`     | converter  | control, guard                               |
+| `permit`       | guard      | power                                        |
+| `snapshot`     | control    | office, storage                              |
 | `supplied`     | control    | encoder, flow meter, office, power, switches |
-| `switched`     | power      | guard          |
+| `switched`     | power      | guard                                        |
 
 `asked`, `inputs` and `measured` expire after 300 ms. An expired demand turns all loads off, and expired inputs count as an open machine.
 Loads need a steady `supplied`.
 
-| Event or queue     | From           | To             |
-| ------------------ | -------------- | -------------- |
-| `arrival`          | switches       | control        |
-| `changed`          | office         | storage        |
-| `commands`         | office         | control        |
-| `configured`       | office         | radio          |
-| `radio`            | office         | radio          |
-| `records`          | control        | storage        |
-| `settings`         | office         | control        |
+| Event or queue | From     | To      |
+| -------------- | -------- | ------- |
+| `arrival`      | switches | control |
+| `changed`      | office   | storage |
+| `commands`     | office   | control |
+| `configured`   | office   | radio   |
+| `radio`        | office   | radio   |
+| `records`      | control  | storage |
+| `settings`     | office   | control |

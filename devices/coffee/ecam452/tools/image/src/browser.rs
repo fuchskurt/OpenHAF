@@ -5,7 +5,7 @@ use core::error::Error;
 use std::{env, fs, path::Path};
 
 /// Page in the folder of the device.
-const PAGE: &str = "boards/browser/page.html";
+const PAGE: &str = "simulation/page.html";
 
 /// Licences of the fonts in the pictures and in the program.
 const FONTS: [&str; 2] = ["pictures/parts/fonts/LICENSE", "crates/screen/font/LICENSE"];

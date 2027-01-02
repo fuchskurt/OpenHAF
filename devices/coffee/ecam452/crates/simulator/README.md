@@ -1,7 +1,7 @@
 # ecam-simulator
 
 Runs the tasks of `ecam452-power` with a simulated machine. Its tests break the parts of the machine, and `play` is the machine of
-[ecam452-browser](../../boards/browser/README.md), which a person uses at the display.
+[ecam452-browser](../../simulation/README.md), which a person uses at the display.
 
 - `bench`: machine with its board and its user
 - `board`: tasks of the firmware with their intervals, order and channels
@@ -32,6 +32,7 @@ descaling count as no flow.
   writes and reads back the retained bytes. `Defect::Eeprom` makes page writes fail.
 - Messages: `play` has the link of the power board, without the bytes at the wires. The tests send the commands directly.
 - Not simulated: the electrical behavior of the EEPROM, timing of the hardware and the thermal fuses.
-- The flow through the coffee is assumed: 10.5 g let 60 % of the free flow through, dense coffee 50 %. More coffee resists in proportion to its
-  thickness, in series with the pump, and a brew unit without coffee resists like 10.5 g. With 207 V and dense coffee of 48 % the 14 g of a doppio end with the alarm of the water circuit.
+- The flow through the coffee is assumed: 10.5 g let 60 % of the free flow through, dense coffee 50 %. More coffee resists in proportion to
+  its thickness, in series with the pump, and a brew unit without coffee resists like 10.5 g. With 207 V and dense coffee of 48 % the 14 g
+  of a doppio end with the alarm of the water circuit.
 - The boiler is fitted to reports of an ECAM452.67.G. The spread of other machines is assumed.

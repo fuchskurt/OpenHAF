@@ -1,4 +1,4 @@
-//! External flash, a W25Q128FV at OCTOSPI1, see `docs/display-pictures.md`.
+//! External flash, a W25Q128FV at OCTOSPI1, see `docs/display/pictures.md`.
 
 use crate::checksum::Checker;
 use core::hint;

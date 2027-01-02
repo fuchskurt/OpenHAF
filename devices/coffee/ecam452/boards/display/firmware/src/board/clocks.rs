@@ -1,4 +1,4 @@
-//! Clocks, see `docs/display-firmware.md`.
+//! Clocks, see `docs/display/firmware.md`.
 
 #[cfg(feature = "surface")]
 use embassy_stm32::rcc::Sysclk;

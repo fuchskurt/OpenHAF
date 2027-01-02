@@ -151,7 +151,7 @@ fn the_linker_and_the_loader_have_the_same_layout() {
     assert_eq!(LOADER, 0x0800_0000..0x0800_1000, "two pages");
     assert_eq!(ROOM.end.strict_add(8), 0x0802_0000, "the seal ends with the flash");
     assert_eq!(FIRMWARE.strict_add(PAGE.strict_mul(PAGES)), FLASH_SIZE, "whole pages");
-    for (file, part) in [("boards/loader/memory.x", LOADER), ("boards/power/memory.x", ROOM)] {
+    for (file, part) in [("boards/power/loader/memory.x", LOADER), ("boards/power/firmware/memory.x", ROOM)] {
         assert_eq!(memory(file, "FLASH"), Some([part.start, part.end.strict_sub(part.start)]), "{file}");
         assert_eq!(memory(file, "RAM"), Some([0x2000_0000, 0x9000]), "{file}");
     }
@@ -197,9 +197,9 @@ fn the_linker_has_the_layout_of_the_display_board() {
     assert_eq!(display::LOADER, 0x0800_0000..0x0800_8000, "four sectors");
     assert_eq!(display::ROOM, 0x0800_8000..0x0801_FFF0, "up to the seal");
     for (file, part) in [
-        ("boards/display/memory.x", display::PROGRAM),
-        ("boards/display-loader/memory.x", display::LOADER),
-        ("boards/display-start/memory.x", display::ROOM),
+        ("boards/display/firmware/memory.x", display::PROGRAM),
+        ("boards/display/loader/memory.x", display::LOADER),
+        ("boards/display/start/memory.x", display::ROOM),
     ] {
         assert_eq!(memory(file, "FLASH"), Some([part.start, part.end.strict_sub(part.start)]), "{file}");
         assert_eq!(memory(file, "RAM"), Some([0x2000_0000, 0x2_0000]), "{file}");
@@ -253,7 +253,7 @@ fn the_page_has_its_program_and_its_pictures() {
     assert!(browser::fill("{{licences}} {{program}} {{pictures}}", "", b"foo", b"bar").is_err(), "no pictures");
     assert!(browser::fill("{{licences}} {{pictures}} {{program}}", "", b"foo", b"ECPU").is_err(), "another order");
     assert!(browser::fill("{{licences}} {{program}} {{pictures}}", "-->", b"foo", b"ECPU").is_err(), "no comment");
-    let own = root().and_then(|folder| Ok(fs::read_to_string(folder.join("boards/browser/page.html"))?));
+    let own = root().and_then(|folder| Ok(fs::read_to_string(folder.join("simulation/page.html"))?));
     assert!(own.is_ok_and(|text| browser::fill(&text, "", b"foo", b"ECPU").is_ok()), "the page of the device");
 }
 

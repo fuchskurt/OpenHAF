@@ -23,7 +23,7 @@ replaces that of the maker on the power board and on the display, and an ESP32 w
 
 - Films of 21 drinks that fill with the measured amounts, the others light up their picture
 - German and English
-- Pages that follow the finger, and [gestures](docs/display-firmware.md) from the edges
+- Pages that follow the finger, and [gestures](docs/display/firmware.md) from the edges
 - Large time with three tiles of Home Assistant in the standby, and up to 15 more beside it
 
 **Smart home**
@@ -48,8 +48,9 @@ and can end that of the maker.
 
 - **Power board** of the ECAM452.67.G, De'Longhi spare part `AS00010614`. [Hardware](docs/hardware.md) has its pins. A
   probe writes the [loader and the first firmware](docs/flashing.md).
-- **[Display board](docs/display.md)**: a probe writes its [loader](docs/display-update.md) once, the [firmware](docs/display-firmware.md) comes
-  by WLAN. It needs the new firmware, as the original one has another [link](docs/protocol.md#display-board).
+- **[Display board](docs/display/hardware.md)**: a probe writes its [loader](docs/display/update.md) once, the
+  [firmware](docs/display/firmware.md) comes by WLAN. It needs the new firmware, as the original one has another
+  [link](docs/protocol.md#display-board).
 - **Radio module**: an ESP32-C6, whose connections are in [ecam452-esphome](https://github.com/fuchskurt/ecam452-esphome).
 
 ## Display
@@ -58,8 +59,8 @@ Pages of the firmware:
 
 ![Pages of the display](pictures/preview/en.png)
 
-Pictures and films are in the external flash of the display board, and the radio module [loads them](docs/display-pictures.md#installation) from
-the network. Without them all pages are there with plain areas. The same pages in [German](pictures/preview/de.png).
+Pictures and films are in the external flash of the display board, and the radio module [loads them](docs/display/pictures.md#installation)
+from the network. Without them all pages are there with plain areas. The same pages in [German](pictures/preview/de.png).
 
 ### In a browser
 
@@ -72,7 +73,7 @@ cargo make browser <folder>
 ```
 
 The panel below the display does what a user does at the machine: water tank, grounds container, beans and accessories. It also
-lets the time of the machine pass faster. [ecam452-browser](boards/browser/README.md) has the details.
+lets the time of the machine pass faster. [ecam452-browser](simulation/README.md) has the details.
 
 ## Building
 
@@ -91,10 +92,10 @@ cargo make browser        # page with the display and a simulated machine
 cargo make release 1.0.1  # all three files for the radio module, and the page
 ```
 
-The flash commands are for the power board. **Choose one of them after the [backup](docs/flashing.md#backup).** Each installation erases the entire main flash,
-including the bootloader, writes a loader and the firmware, verifies them and programs RDP 1. Afterwards the radio module can install
-[updates](docs/update.md) without a probe. Connect a single ST-Link or CMSIS-DAP with SWD
-on an isolated bench. Disconnect the probe and cycle board power afterwards. See [Flashing](docs/flashing.md).
+The flash commands are for the power board. **Choose one of them after the [backup](docs/flashing.md#backup).** Each installation erases the
+entire main flash, including the bootloader, writes a loader and the firmware, verifies them and programs RDP 1. Afterwards the radio module
+can install [updates](docs/update.md) without a probe. Connect a single ST-Link or CMSIS-DAP with SWD on an isolated bench. Disconnect the
+probe and cycle board power afterwards. See [Flashing](docs/flashing.md).
 
 `heater` is the default for `cargo image` and `cargo make flash`.
 The installer uses the probe-rs library.
@@ -111,12 +112,13 @@ The installer uses the probe-rs library.
 
 ## Folders
 
-| Path       | Contents                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `boards`   | Programs for the power board and the display board with their loaders, and for a browser      |
-| `crates`   | Crates without hardware, see [Architecture](docs/architecture.md)                             |
-| `docs`     | [Documentation](docs/README.md)                                                               |
-| `pictures` | [Sources and parts](pictures/README.md) of the pictures of the display                        |
-| `tools`    | Makes and checks the images and the file with the pictures, and checks a dump of the original |
+| Path         | Contents                                                                                      |
+| ------------ | --------------------------------------------------------------------------------------------- |
+| `boards`     | `power` and `display`, each with its firmware and its loader                                  |
+| `crates`     | Crates without hardware, see [Architecture](docs/architecture.md)                             |
+| `docs`       | [Documentation](docs/README.md)                                                               |
+| `pictures`   | [Sources and parts](pictures/README.md) of the pictures of the display                        |
+| `simulation` | [Page for a browser](simulation/README.md) with the display and a simulated machine           |
+| `tools`      | Makes and checks the images and the file with the pictures, and checks a dump of the original |
 
 [AGENTS.md](AGENTS.md) has the rules and checks for changes, beside those of the [repository](../../../AGENTS.md).

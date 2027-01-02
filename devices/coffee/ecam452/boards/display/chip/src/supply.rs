@@ -1,4 +1,4 @@
-//! Supply of the chip, see `docs/display-firmware.md`.
+//! Supply of the chip, see `docs/display/firmware.md`.
 
 use core::hint;
 use embassy_stm32::pac::PWR;

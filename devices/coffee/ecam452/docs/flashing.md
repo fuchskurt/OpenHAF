@@ -47,11 +47,11 @@ sudo cmp original-eeprom.bin /sys/bus/i2c/devices/1-0050/eeprom
 
 ## Builds
 
-| Build | Loads |
-| --- | --- |
-| `cargo image` | All, including the heater |
-| `cargo image --no-default-features` | None, standby. The auxiliary supply stays on for the measurements |
-| `cargo image --no-default-features --features mechanics` | Brew unit, grinder, pump and valves, cold |
+| Build                                                    | Loads                                                             |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `cargo image`                                            | All, including the heater                                         |
+| `cargo image --no-default-features`                      | None, standby. The auxiliary supply stays on for the measurements |
+| `cargo image --no-default-features --features mechanics` | Brew unit, grinder, pump and valves, cold                         |
 
 Cargo features are additive. Selecting `mechanics` alone leaves the default heater enabled.
 
@@ -83,17 +83,18 @@ cargo make flash-mechanics # cold operation
 cargo make flash-standby   # all loads off
 ```
 
-Choose one installation command. The installer checks the release image, device family, density and write protection.
-It needs the option bits `RAM_PARITY_CHECK`, `nBOOT_SEL` and `nBOOT0` set, as from the factory. It accepts no write protection of other pages than those of the loader, which it removes.
-At RDP 0 it requests a mass erase. At RDP 1 it returns to level 0, which erases main flash and the TAMP backup registers.
-Neither operation erases the external EEPROM or OTP. The installer checks the erased bank, writes and verifies the image,
-then writes RDP 1 (`0xBB`) and the write protection of the pages 0 and 1, and checks the flash controller for errors. The option registers show the previous values until reload. It never requests permanent level 2.
+Choose one installation command. The installer checks the release image, device family, density and write protection. It needs the option
+bits `RAM_PARITY_CHECK`, `nBOOT_SEL` and `nBOOT0` set, as from the factory. It accepts no write protection of other pages than those of the
+loader, which it removes. At RDP 0 it requests a mass erase. At RDP 1 it returns to level 0, which erases main flash and the TAMP backup
+registers. Neither operation erases the external EEPROM or OTP. The installer checks the erased bank, writes and verifies the image, then
+writes RDP 1 (`0xBB`) and the write protection of the pages 0 and 1, and checks the flash controller for errors. The option registers show
+the previous values until reload. It never requests permanent level 2.
 
-**Disconnect the probe and fully cycle the isolated 3.3 V supply.** A reset alone is insufficient after setting RDP 1 over SWD.
-See [RM0454, section 3.5.1](https://www.st.com/resource/en/reference_manual/rm0454-stm32g0x0-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
-To check the loaded options after power-up, reconnect on the isolated bench and run `cargo make flash-status`.
-This halts the MCU without programming. Disconnect and cycle power again before use.
-If installation fails, keep mains disconnected. The image may be incomplete or unprotected.
+**Disconnect the probe and fully cycle the isolated 3.3 V supply.** A reset alone is insufficient after setting RDP 1 over SWD. See [RM0454,
+section 3.5.1](https://www.st.com/resource/en/reference_manual/rm0454-stm32g0x0-advanced-armbased-32bit-mcus-stmicroelectronics.pdf). To
+check the loaded options after power-up, reconnect on the isolated bench and run `cargo make flash-status`. This halts the MCU without
+programming. Disconnect and cycle power again before use. If installation fails, keep mains disconnected. The image may be incomplete or
+unprotected.
 
 Later versions come over the [radio module](update.md). A probe is only needed for another loader or a build without heater.
 
@@ -115,11 +116,11 @@ counters are as old as the dump, so empty the grounds container first.
 
 Do one step after the other, and go on only when everything is as expected.
 
-1. **Loads at rest.** Use `cargo make flash-standby`. Measure all [load pins](hardware.md#loads) against ground with a multimeter during power-on and reset. None may
-   be above 0.5 V, except PB15.
-2. **Machine closed, standby build.** Remove the probe, close the machine, plug it in behind a residual current device. The
-   display board needs its own firmware for this [link](protocol.md#display-board), and has to show standby without an error for ten minutes. The radio module can read the state in this
-   build: compare tank, grounds container, accessory and the temperature of the boiler with the machine.
+1. **Loads at rest.** Use `cargo make flash-standby`. Measure all [load pins](hardware.md#loads) against ground with a multimeter during
+   power-on and reset. None may be above 0.5 V, except PB15.
+2. **Machine closed, standby build.** Remove the probe, close the machine, plug it in behind a residual current device. The display board
+   needs its own firmware for this [link](protocol.md#display-board), and has to show standby without an error for ten minutes. The radio
+   module can read the state in this build: compare tank, grounds container, accessory and the temperature of the boiler with the machine.
 3. **Mechanics, cold.** Use `cargo make flash-mechanics`. Switch on, rinse, cold water. Pull the tank and the grounds container during each
    movement: everything has to stop within a second. When they are back, coffee and rinses go on by themselves. So does the grinder, with
    the rest of the dose. Hot water and milk go on, too.

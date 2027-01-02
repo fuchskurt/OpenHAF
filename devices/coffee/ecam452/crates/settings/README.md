@@ -31,18 +31,18 @@ defaults until its first pages are written, so that a new version can add groups
 
 ## Groups
 
-| Groups | Parameters   | Width   | Contents                                                          |
-| ------ | ------------ | ------- | ----------------------------------------------------------------- |
-| 0–5    | 0 to 61      | 16 bits | Settings of the machine and learned values                        |
-| 6–11   | 500 to 1014  | 32 bits | Identity, counters of water, grounds and care                     |
-| 12–19  | 2000 to 2089 | 16 bits | Counters of the drinks                                            |
-| 20–31  | 3000 to 3068 | 32 bits | Pulses of the drinks                                              |
-| 32–34  | 4000 to 5005 | 16 bits | Further counters                                                  |
-| 35–41  | 7000 to 7509 | 32 bits | Values since the last care                                        |
-| 42     | 8000 to 8005 | 32 bits | Energy, coffee, time, starts, rinse water, cold brews             |
+| Groups | Parameters   | Width   | Contents                                                                                                                              |
+| ------ | ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0–5    | 0 to 61      | 16 bits | Settings of the machine and learned values                                                                                            |
+| 6–11   | 500 to 1014  | 32 bits | Identity, counters of water, grounds and care                                                                                         |
+| 12–19  | 2000 to 2089 | 16 bits | Counters of the drinks                                                                                                                |
+| 20–31  | 3000 to 3068 | 32 bits | Pulses of the drinks                                                                                                                  |
+| 32–34  | 4000 to 5005 | 16 bits | Further counters                                                                                                                      |
+| 35–41  | 7000 to 7509 | 32 bits | Values since the last care                                                                                                            |
+| 42     | 8000 to 8005 | 32 bits | Energy, coffee, time, starts, rinse water, cold brews                                                                                 |
 | 43–50  | 9000 to 9047 | 32 bits | 9000: active profile, active beans, brightness and display. Then 47 [changed recipes](../../docs/protocol.md#recipes), one value each |
-| 51–54  | 9048 to 9071 | 32 bits | Four profiles, one in each group: name of 16 bytes, 50 favourites |
-| 55–58  | 9072 to 9095 | 32 bits | Four beans, one in each group: name of 16 bytes, what they change |
+| 51–54  | 9048 to 9071 | 32 bits | Four profiles, one in each group: name of 16 bytes, 50 favourites                                                                     |
+| 55–58  | 9072 to 9095 | 32 bits | Four beans, one in each group: name of 16 bytes, what they change                                                                     |
 
 [Settings](../../docs/protocol.md#settings) has the bits of 9000 to 9095. Their default is 0: the first profile, no beans, full
 brightness, the recipes of the firmware, no names and no favourites. Profiles and beans do not cross a page, so a loss of the supply leaves
@@ -50,15 +50,15 @@ either the old or the new one.
 
 ## Room and wear
 
-| Pages | Use                                                         |
-| ----- | ----------------------------------------------------------- |
-| 128   | All                                                         |
-| 86    | Groups 0 to 42, each twice                                  |
-| 32    | Groups 43 to 58, each twice                                 |
+| Pages | Use                                                                                 |
+| ----- | ----------------------------------------------------------------------------------- |
+| 128   | All                                                                                 |
+| 86    | Groups 0 to 42, each twice                                                          |
+| 32    | Groups 43 to 58, each twice                                                         |
 | 10    | Free. A change needs one of them, and up to 9 more if pages do not hold their bytes |
 
-All 200 recipes of a size, 50 drinks for 4 profiles, would need 34 groups, and the number of a group has room for 5 more. So only changes are
-kept.
+All 200 recipes of a size, 50 drinks for 4 profiles, would need 34 groups, and the number of a group has room for 5 more. So only changes
+are kept.
 
 A page is free again once a newer one has replaced it, so the free pages and the two of the changed group take turns. If only one group
 changes, 12 pages share its writes. A coffee with milk changes about 12 groups, and the group 42 changes about twice a minute while the

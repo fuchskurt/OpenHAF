@@ -1,7 +1,7 @@
 # ecam452-display-chip
 
-Drivers for the display board that its loader, the [program that installs it](../display-install/README.md), the
-[starter](../display-start/README.md) and its [programs](../display/README.md) use. They use the registers of the chip without the drivers of
+Drivers for the display board that its loader, the [program that installs it](../install/README.md), the
+[starter](../start/README.md) and its [programs](../firmware/README.md) use. They use the registers of the chip without the drivers of
 Embassy and without interrupts. Every wait has a timeout.
 
 - **Loader and installer:** the link to the power board, the CRC unit, the clock, the watchdog and the lights. The chip runs with its HSI of

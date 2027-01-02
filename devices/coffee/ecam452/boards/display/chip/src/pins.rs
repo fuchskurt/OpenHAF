@@ -1,4 +1,4 @@
-//! Pins of the display board, see `docs/display.md`.
+//! Pins of the display board, see `docs/display/hardware.md`.
 
 use ecam_display::loader::Light;
 use embassy_stm32::pac::{

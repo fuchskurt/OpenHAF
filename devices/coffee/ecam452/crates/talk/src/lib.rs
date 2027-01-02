@@ -1,6 +1,6 @@
 //! Messages between the radio module and the firmware of the display board. The
 //! power board passes them in the kinds 07 and 87 without a look, see
-//! `docs/display-module.md`.
+//! `docs/display/module.md`.
 
 #![no_std]
 #![forbid(unsafe_code)]

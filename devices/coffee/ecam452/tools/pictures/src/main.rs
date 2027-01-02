@@ -1,5 +1,5 @@
 //! Makes the file with the pictures of the display from their parts, see
-//! `docs/display-pictures.md`.
+//! `docs/display/pictures.md`.
 
 #![forbid(unsafe_code)]
 

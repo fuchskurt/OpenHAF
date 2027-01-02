@@ -1,7 +1,7 @@
 # ecam-loader
 
-Checks the firmware at the start and takes a new one from the radio module, see [docs/update.md](../../docs/update.md). `boards/loader`
-runs it on the chip.
+Checks the firmware at the start and takes a new one from the radio module, see [docs/update.md](../../docs/update.md).
+`boards/power/loader` runs it on the chip.
 
 Its constants are the layout of the flash for the loader, the firmware and `tools/image`. Both `memory.x` repeat it, and a test compares
 them.
