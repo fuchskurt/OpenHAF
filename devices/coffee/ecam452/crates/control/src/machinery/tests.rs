@@ -268,7 +268,7 @@ fn an_hour_at_90_degrees_does_not_trip_the_guard() {
     machine.demand.heat = Heat::Hold(at(90));
     machine.run(3_600_000);
     assert_eq!(machine.guard.fault(), None, "no fault");
-    // The law of the original lets the boiler fall a little.
+    // The law for still water lets the boiler fall a little.
     assert!((70_000_000..=92_000_000).contains(&machine.plant.water), "still at {}", machine.plant.water);
 }
 
@@ -561,7 +561,7 @@ fn water_past_the_boiler_does_not_fill_it() {
 }
 
 #[test]
-fn the_report_shows_what_the_original_tells() {
+fn the_report_shows_the_heat_and_the_water() {
     let mut machine = Machine::new();
     machine.demand.heat = Heat::HeatUp(at(90));
     machine.step();

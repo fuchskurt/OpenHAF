@@ -111,8 +111,8 @@ impl Beverage {
     /// Get the part with `index`, `None` after the last one.
     pub fn part(&self, index: usize) -> Option<Part> { self.parts().nth(index) }
 
-    /// Get the parts in their order. A combination that the original does not
-    /// know has none.
+    /// Get the parts in their order. An unknown combination has
+    /// none.
     pub fn parts(&self) -> impl Iterator<Item = Part> {
         let recipe = &self.recipe;
         let has_coffee = recipe.coffee > Millilitres::ZERO;

@@ -20,15 +20,14 @@ const CLOCKS: u8 = 9;
 /// Half a clock period while the bus is freed.
 const HALF_CLOCK: Duration = Duration::from_micros(5);
 
-/// Time limit of a transfer, which the original gives each page.
+/// Time limit of a transfer.
 const LIMIT: Duration = Duration::from_millis(50);
 
 /// Interval between two questions whether a write is over.
 const POLL: Duration = Duration::from_millis(1);
 
-/// Number of questions, together at least the 50 ms that the original gives
-/// each page. The maker of the 24C32 is unknown. Most need at most 10 ms for a
-/// write.
+/// Number of questions, together at least 50 ms. The maker of the 24C32 is
+/// unknown. Most need at most 10 ms for a write.
 const POLLS: u8 = 50;
 
 /// Number of bytes of an address.

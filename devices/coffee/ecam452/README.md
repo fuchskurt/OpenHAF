@@ -2,7 +2,7 @@
 
 [![Demo film of the display](pictures/preview/demo-en.webp)](https://fuchskurt.github.io/OpenHAF/coffee/ecam452/)
 
-New firmware for the whole electronics of the De'Longhi Eletta Explore ECAM452, written in Rust with [Embassy](https://embassy.dev). It
+Firmware for the whole electronics of the De'Longhi Eletta Explore ECAM452, written in Rust with [Embassy](https://embassy.dev). It
 replaces that of the maker on the power board and on the display, and an ESP32 with ESPHome takes the place of the radio module.
 
 **[What is better and what is different](IMPROVEMENTS.md)**
@@ -46,7 +46,7 @@ and can end that of the maker.
 
 ## Hardware
 
-- **Power board** of the ECAM452.67.G, De'Longhi spare part `AS00010614`. Its [pins](docs/hardware.md) come from the original firmware. A
+- **Power board** of the ECAM452.67.G, De'Longhi spare part `AS00010614`. [Hardware](docs/hardware.md) has its pins. A
   probe writes the [loader and the first firmware](docs/flashing.md).
 - **[Display board](docs/display.md)**: a probe writes its [loader](docs/display-update.md) once, the [firmware](docs/display-firmware.md) comes
   by WLAN. It needs the new firmware, as the original one has another [link](docs/protocol.md#display-board).

@@ -93,7 +93,7 @@ impl Grounds {
         }
     }
 
-    /// Write the content as the original firmware does.
+    /// Write the content, its share and the coffees that are left.
     fn write(&self, ledger: &mut Ledger) {
         let rest = u32::from(FULL.saturating_sub(self.content));
         let left = if rest == 0 { 0 } else { rest.checked_div(COFFEE).unwrap_or(0).saturating_add(1) };
@@ -149,7 +149,7 @@ mod tests {
         assert!(!grounds.combine(&mut ledger) && !grounds.is_full(), "80 % are not enough");
         grounds.add(10, &mut ledger);
         assert!(grounds.combine(&mut ledger) && grounds.is_full(), "nearly full");
-        assert_eq!(ledger.take(), Some(Record::Set(parameter::GROUNDS, 563)), "the mark of the original");
+        assert_eq!(ledger.take(), Some(Record::Set(parameter::GROUNDS, 563)), "the mark of a full container");
         assert_eq!(ledger.take(), Some(Record::Set(parameter::GROUNDS_SHARE, 81)), "percent");
         assert_eq!(ledger.take(), Some(Record::Set(parameter::GROUNDS_LEFT, 2)), "coffees");
     }

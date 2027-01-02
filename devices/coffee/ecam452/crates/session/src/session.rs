@@ -574,7 +574,6 @@ impl Session {
                 self.origin = if is_repair { origin } else { Some(*running) };
                 let trouble = match fault {
                     Fault::BrewBlocked => Trouble::Blocked,
-                    // The original waits for ever after most of these.
                     Fault::BrewMissing
                     | Fault::BrewOvershoot
                     | Fault::BrewStall

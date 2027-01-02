@@ -53,7 +53,7 @@ pub fn check(bench: &Bench, name: &str) {
     let model = bench.machine_model();
     assert_eq!(bench.fault(), None, "{name} without a fault: {model:?}");
     assert_eq!(bench.breaches(), [], "{name} keeps all rules: {model:?}");
-    assert_eq!(bench.refused(), [], "{name} writes only what the original accepts: {model:?}");
+    assert_eq!(bench.refused(), [], "{name} writes only values in their range: {model:?}");
     assert_eq!(bench.resets(), 0, "{name} without a restart: {model:?}");
     assert!(bench.hottest() < HOTTEST, "{name} heats to {:?}: {model:?}", bench.hottest());
     for alarm in ALARMS {

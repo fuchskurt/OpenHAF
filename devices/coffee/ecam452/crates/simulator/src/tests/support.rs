@@ -186,7 +186,7 @@ impl Case {
     }
 }
 
-/// Create a machine from `random` numbers. What the original firmware tells of
+/// Create a machine from `random` numbers. The heat of
 /// the boiler varies by a tenth, and so does the pump, whose steam takes 60 %
 /// of the power. Losses and delays vary around what was measured. With the
 /// variable `ECAM_WIDE` pump, flow meter and heater have wider tolerances and

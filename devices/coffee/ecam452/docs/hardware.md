@@ -7,7 +7,7 @@ header included, can carry 230 V to earth.
 
 ## Loads
 
-All are on at a high level. During a reset the pins float, as with the original firmware.
+All are on at a high level. During a reset the pins float.
 
 | Pin  | Load                                                     |
 | ---- | -------------------------------------------------------- |
@@ -83,10 +83,10 @@ ln R = -10.2452 + 5.0607 / T - 0.2291 / T² + 0.0119 / T³
 
 ## To measure
 
-The pins and polarities come from the original firmware of this board. The following is only known for the ECAM450 or not at all. The
+The pins and polarities are those of the original controller. The following is only known for the ECAM450 or not at all. The
 firmware does not rely on it:
 
-- two thermal fuses for 192 °C in series with the thermoblock, about 35 Ω together. The original firmware calculates with 37.8 Ω
+- two thermal fuses for 192 °C in series with the thermoblock, about 35 Ω together
 - drawer (M3) and tank (M4) also interrupt the supply of the brew unit motor
 - both valves have three ways: EV1 off leads the water past the thermoblock, EV2 off leads the pressure to the expansion chamber
 - what else the auxiliary supply at PB15 feeds. The board (spare part AS00008656) has only two relays, those of the brew unit, so a

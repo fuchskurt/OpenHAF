@@ -1,5 +1,4 @@
-//! Volume of the pulses of the flow meter, as the original firmware has it.
-//! The guard has a table of its own.
+//! Volume of the pulses of the flow meter. The guard has a table of its own.
 
 use ecam_model::demand::Pattern;
 

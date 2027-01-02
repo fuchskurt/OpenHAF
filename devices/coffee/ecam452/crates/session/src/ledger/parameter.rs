@@ -1,4 +1,4 @@
-//! Numbers of the values in the original firmware.
+//! Numbers of the values, as in `docs/protocol.md`.
 
 use ecam_model::record::Parameter;
 

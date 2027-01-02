@@ -20,13 +20,13 @@ const HOT: Reading = Reading::new(817);
 /// Reading at 160 °C, too hot for steam.
 const HOTTEST: Reading = Reading::new(895);
 /// Bad samples in a row that make a fault: 0.15 s of the 0.3 s that
-/// `docs/differences.md` allows. The original takes the mean of ten.
+/// `docs/differences.md` allows.
 const SAMPLES: u8 = 3;
 /// Longest time without a sample in milliseconds: four samples, so that the
 /// loads are off within the same 0.3 s.
 const SILENCE: u32 = 200;
 /// Longest time in milliseconds that the controller may ask for power above
-/// [`HOT`]. As long the original heats after the last pulse of the flow meter.
+/// [`HOT`].
 const INSISTENCE: u32 = 5_000;
 
 /// Checks of the sensor and of the highest temperatures.

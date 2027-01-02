@@ -1,4 +1,4 @@
-//! Filters of the slow inputs with the samples of the original firmware.
+//! Filters of the slow inputs.
 
 use ecam_model::{
     observation::{Accessory, Inputs},

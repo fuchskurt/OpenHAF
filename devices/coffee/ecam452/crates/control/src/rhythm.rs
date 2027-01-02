@@ -88,7 +88,7 @@ impl Rhythm {
             Pattern::Soak => Self::checked(12, 50, (55, 16), 3, 2_000),
             Pattern::Steam => Self::checked(4, 60, (9, 1), 2, 4_000),
             Pattern::SteamStart => Self::checked(16, 26, (7, 4), 2, 2_000),
-            // A weak pump does not reach the 2 s of the original.
+            // A weak pump does not give this in 2 s.
             Pattern::Trickle => Self::checked(8, 90, (69, 16), 3, 4_000),
             Pattern::Water => Self::checked(12, 20, (39, 16), 3, 2_000),
             Pattern::WeakTea => Self::checked(8, 20, (45, 16), 3, 2_000),
@@ -134,7 +134,7 @@ mod tests {
         ] {
             let rhythm = Rhythm::new(pattern, None);
             assert_eq!(rhythm.count(Millilitres::new(volume)), pulses, "{pattern:?}");
-            assert_eq!(rhythm.volume(pulses), Millilitres::new(back), "{pattern:?}, as the original shows it");
+            assert_eq!(rhythm.volume(pulses), Millilitres::new(back), "{pattern:?}, back in millilitres");
         }
         assert_eq!(Rhythm::new(Pattern::Full, None).volume(u32::MAX), Millilitres::new(u16::MAX), "saturated");
     }

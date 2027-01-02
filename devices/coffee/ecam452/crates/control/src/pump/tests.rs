@@ -301,7 +301,7 @@ fn an_empty_circuit_needs_no_flow() {
         assert_eq!(bench.run(3_000, DRY, FREE), 2_000, "20 s");
         assert_eq!(bench.pump.progress(), Progress::Done(bench.job), "finished");
     }
-    // What the original pumps to see whether water flows again.
+    // The pumping that shows whether water flows again.
     bench.order(Pattern::Retry, Amount::Volume(Millilitres::new(38)));
     assert_eq!(bench.run(3_000, DRY, FREE), 1_000, "10 s");
     assert_eq!(bench.pump.progress(), Progress::Failed(bench.job, Fault::NoFlow), "no water came");

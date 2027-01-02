@@ -61,8 +61,7 @@ pub enum Stroke {
     Press,
 }
 
-/// Use of the boiler. The targets are readings of its sensor, as in the tables
-/// of the original firmware.
+/// Use of the boiler. The targets are readings of its sensor.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Heat {
     /// Heat water that flows. Without flow the heater is off.

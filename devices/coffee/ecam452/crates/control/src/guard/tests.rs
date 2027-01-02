@@ -534,7 +534,7 @@ fn a_broken_sensor_during_steam_allows_cold_water_for_4_s() {
         bench.step();
         time = time.strict_add(PACE);
     }
-    assert_eq!(time, 4_000, "the time of the original");
+    assert_eq!(time, 4_000, "the longest time");
     for _ in 0_u32..1_000 {
         bench.step();
         assert!(!bench.permit.cooling(bench.now), "only once");

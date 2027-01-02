@@ -42,8 +42,8 @@ pub struct Model {
     pub resisted:  i64,
     /// Speed of the brew unit in encoder edges per second.
     pub speed:     u16,
-    /// Flow of the pump in ml per 100 s. With 450 the steam takes the 60 % of
-    /// the power that the original gives it.
+    /// Flow of the pump in ml per 100 s. With 450 the steam takes 60 % of
+    /// the power.
     pub strength:  i64,
     /// Mains voltage.
     pub volts:     u16,

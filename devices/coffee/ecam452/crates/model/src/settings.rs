@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn the_empty_stroke_follows_larger_positions() {
-        // First stroke, positions, and what the original learns from them.
+        // First stroke, positions, and what is learned from them.
         let mut strokes = Strokes { count: 0, first: 470, sum: 0, tolerance: 14, top: 470 };
         assert_eq!(Strokes::new(470), Some(strokes), "the first one");
         for (position, expected) in [

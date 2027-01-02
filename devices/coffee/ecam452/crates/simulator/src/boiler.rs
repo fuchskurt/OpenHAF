@@ -16,8 +16,7 @@ const WARMING: i64 = 419;
 const STEAM: i64 = 2_257;
 /// Heat by which hotter water needs less, in millijoules for 1 ml and 1 K.
 const RELIEF: i64 = 2_800;
-/// Heat capacity that the boiler loses with its water, in joules per kelvin:
-/// 365 less 319 in the original firmware.
+/// Heat capacity that the boiler loses with its water, in joules per kelvin.
 const WATER: i64 = 46;
 /// Steps of the converter for each count of 10 bits.
 pub const FINE: u16 = 64;

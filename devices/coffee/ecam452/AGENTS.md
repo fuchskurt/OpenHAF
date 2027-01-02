@@ -11,8 +11,8 @@ protections.
 - **EEPROM:** only `boards/power/src/tasks/storage.rs` uses it, with the steps of `ecam_settings::writer`. The format is in
   [crates/settings](crates/settings/README.md). A write never touches the newest values of a group before new ones were read back. Without
   all groups nothing is written. Keep a dump before the first start. Nothing reads the format of the original.
-- **Original firmware:** it is a source of facts, not of code. [docs/original.md](docs/original.md) lists its faults, which must not
-  return.
+- **Original firmware:** it is a source of facts, not of code. [docs/safety.md](docs/safety.md) has the rules that this firmware must keep, and
+  [docs/differences.md](docs/differences.md) what a user notices. Add each new difference there.
 - **Interrupts:** the high executor has half waves and guard, the thread executor everything else. A critical section is a few
   instructions long.
 - **Loader:** a loader in a machine cannot be updated. Never change its port, layout or messages, see [docs/update.md](docs/update.md) and

@@ -17,7 +17,7 @@ const VALVE: u32 = 300_000;
 /// Time in milliseconds without flow that each pulse of the flow meter
 /// outweighs. The least flow of all patterns has two pulses in 2 s.
 const EXTENSION: u32 = 1_000;
-/// Most pulses of the flow meter between two checks. The original counts up to
+/// Most pulses of the flow meter between two checks. The pump gives up to
 /// 25.5 in a second.
 const FASTEST: u32 = 2;
 /// Shortest pause of a motor that restarts its time, in milliseconds. The brew
@@ -29,9 +29,9 @@ const REST: u32 = 3_000;
 /// Shortest time with the pump off and all valves closed that restarts the
 /// volume, in milliseconds, as at the end of the rinse.
 const CLOSED: u32 = 1_000;
-/// Most water without a rest of [`CLOSED`] in microlitres. The largest run of
-/// the original rinses with a tank of water after the descaling: 1658 ml in its
-/// entries and the 160 ml that the last one takes below the low level.
+/// Most water without a rest of [`CLOSED`] in microlitres. The largest run
+/// rinses with a tank of water after the descaling: 1658 ml in its entries and
+/// the 160 ml that the last one takes below the low level.
 const MOST: u32 = 1_818_000;
 
 /// Time of a load that needs flow.

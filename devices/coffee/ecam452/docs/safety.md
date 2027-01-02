@@ -26,8 +26,7 @@ the display board can fail.
 | Flow meter that counts noise, steam after a coffee | 181 °C | 178 °C |
 
 The boiler is the measured one of an ECAM452.67.G. The wider tolerances are 15 % for the flow meter, 20 % for the pump, 13 % for the heater,
-19 % for the heat capacity and a delay of the sensor of up to 17 s. The original
-firmware has no limit for a sensor that sticks above 35 °C or shows too little.
+19 % for the heat capacity and a delay of the sensor of up to 17 s.
 
 A machine that is opened 14 times in a row while its sensor sticks at the start of the milk lets the boiler get to 214 °C.
 
@@ -89,25 +88,43 @@ A boiler fault during steam lets 5 ml of cold water through the boiler, for at m
 accessory. The heater stays off.
 
 The repair of a brew unit that the user has to fit ends only when the tank is taken out and put back, not with the grounds container.
-Switching on or off, the rinse, the emptying, the removal of the brew unit and the descaling then begin again without a command, as in the
-original. The descaling begins with its question, the one for fresh water if the solution was used up. Other programs end in standby.
+Switching on or off, the rinse, the emptying, the removal of the brew unit and the descaling then begin again without a command. The descaling begins with its question, the one for fresh water if the solution was used up. Other programs end in standby.
 
-## Origin of the limits
+## Rules
 
-| Limit | From the original |
+The firmware keeps these rules besides the limits:
+
+- No program heats with a broken sensor, and there is no service mode that does.
+- The measured temperature ends a heat-up. The time alone never does.
+- Turning the boiler off works from the next half wave on.
+- At most one relay of the brew unit is on, and 50 ms pass before the other one.
+- A blocked brew unit stops after 0.5 s, at the start of a movement after 1 s. A job has at most four movements.
+- After a pause of 10 s or more the boiler heats up before water flows, also in the descaling and the emptying.
+- The solution of the descaling flows until it is used up, and never counts as rinse water. After a fault only the descaling can start.
+- The machine counts as empty before the emptying blows air through the boiler, so that no start heats a dry one.
+- An error of the setup turns all loads off and restarts the processor.
+- A telegram with a wrong length or a wrong value is rejected, and a running recipe never changes. An unknown request has no answer.
+- No request switches a single load, or changes the serial number or a counter. A repeated command is done once.
+- An EEPROM that cannot be read is left alone. Both copies of a value are compared and repaired.
+
+## Reasons of the limits
+
+| Limit | Reason |
 | --- | --- |
-| 15 and 1004 | Its range of the sensor |
-| 0, 120 and 136 °C | Start of its table, its limit for a test, its limit for hot water |
-| 160 °C | None, it has no limit for steam and aims at up to 163 °C, 18 K above its target of 145 °C. 160 °C is below the fuses |
-| 156 °C in the controller | 4 K less, the difference that it allows between its calculated temperature and the sensor |
-| 16.8 kJ, 4 K | 1399 W at 230 V for the 12 s of its check, and the difference that it allows between its calculated temperature and the sensor |
-| 0.3 and 0.6 W/K | None. The boiler of an ECAM452.67.G loses 0.13 to 0.2 W/K, as measured. With steam the flow meter misses water |
-| 5 °C | None, it calculates with water of 23 °C |
-| 60 s, 12 s, 10 counts | Its two checks of the temperature |
-| 105 °C | Temperature from which it counts the heat of steam |
+| 15 and 1004 | Range of the sensor. An open one reads 0, a shorted one 1023 |
+| 0 °C | Start of the table of the sensor |
+| 136 °C | Above every target for coffee and water |
+| 160 °C | Above the 156 °C of the controller and below the thermal fuses |
+| 156 °C in the controller | 4 K less, so that the heat ends before the guard acts |
+| 16.8 kJ, 4 K | 1399 W at 230 V for 12 s. The sensor follows still water after about 10 s |
+| 0.3 and 0.6 W/K | The boiler of an ECAM452.67.G loses 0.13 to 0.2 W/K, as measured. With steam the flow meter misses water |
+| 5 °C | Cold water in the tank |
+| 60 s | The longest heat-up takes 48 s at 207 V |
+| 12 s, 10 counts | Time in which full power has to show |
+| 105 °C | Below it no steam leaves the boiler |
 | 26 s and 9.5 s | 25.5 s and 9 s for grinder and brew unit, and 0.5 s to stop |
-| 180 s and 300 s | Longest milk and longest test |
-| 1818 ml | Its largest run, the rinse with fresh water in the descaling: 1658 ml in the entries and 160 ml below the low level |
-| 265 V | None, it has no upper limit. Up to 253 V are normal, 230 V and 10 % |
-| 200 V | None, it has no lower limit. From 207 V on are normal. A reading of 200 V at 230 V hides a quarter of the heat |
-| 4 s | Longest cold water after a fault |
+| 180 s and 300 s | More than the 75 s of the longest milk, and than the three minutes in which a pause keeps the valves open |
+| 1818 ml | The largest run, the rinse with fresh water in the descaling: 1658 ml, and 160 ml below the low level |
+| 265 V | Up to 253 V are normal, 230 V and 10 % |
+| 200 V | From 207 V on are normal. A reading of 200 V at 230 V hides a quarter of the heat |
+| 4 s | Time for 5 ml of cold water after a fault |

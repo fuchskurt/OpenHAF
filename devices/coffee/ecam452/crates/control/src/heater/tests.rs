@@ -94,8 +94,7 @@ fn a_heat_up_takes_the_time_of_its_heat() {
 
 #[test]
 fn a_hot_boiler_gets_a_higher_target_for_steam() {
-    // The original has 158 and 163 °C at the end, but steam gets no heat above
-    // 156 °C.
+    // Steam gets no heat above 156 °C.
     for (target, start, raised) in [
         (135, 110, None),
         (135, 130, Some(140)),

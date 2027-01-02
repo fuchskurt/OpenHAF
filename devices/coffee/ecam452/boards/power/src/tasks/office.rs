@@ -180,8 +180,8 @@ impl Office {
         })
     }
 
-    /// Apply a change by the program or the mechanics. One that the original
-    /// does not accept is left out.
+    /// Apply a change by the program or the mechanics. One with a value
+    /// out of its range is left out.
     pub fn record(&mut self, record: Record) {
         let before = self.parameters.choices();
         if self.parameters.apply(record).is_err() {

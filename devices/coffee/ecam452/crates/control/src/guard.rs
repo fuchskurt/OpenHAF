@@ -22,14 +22,14 @@ use sensor::Sensor;
 
 /// Voltages at which the heater may work: 230 V and 10 %, with some room for
 /// the error of the measurement. A reading that is too low hides heat from the
-/// guard. The original has no limits.
+/// guard.
 const VOLTAGES: RangeInclusive<Volts> = Volts::new(200)..=Volts::new(265);
 /// Time in milliseconds after which an open machine loses pump, grinder and
 /// brew unit, whose shortest brake it is. The relay needs the time to end in
 /// order.
 const OPEN: u32 = 500;
 /// Longest time in milliseconds for cold water after a fault of the boiler
-/// during steam, as in the original.
+/// during steam.
 const COOLING: u32 = 4_000;
 
 /// Conversion of the boiler sensor.

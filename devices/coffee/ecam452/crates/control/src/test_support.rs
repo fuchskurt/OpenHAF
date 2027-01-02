@@ -87,8 +87,7 @@ impl Stream {
 }
 
 /// Boiler with a slow sensor. Temperatures are in microkelvins above 0 °C. Heat
-/// capacity, losses and delay are near the measured ones, the room is that of
-/// the original firmware.
+/// capacity, losses and delay are near the measured ones.
 #[derive(Clone, Debug)]
 pub struct Plant {
     /// Heat capacity in joules per kelvin.

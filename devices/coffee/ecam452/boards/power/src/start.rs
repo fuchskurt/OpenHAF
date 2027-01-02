@@ -35,8 +35,7 @@ use embassy_stm32::{
 };
 use static_cell::StaticCell;
 
-/// Timeout of the watchdog in µs, 65 periods of 256 clocks of 32 kHz as in the
-/// original.
+/// Timeout of the watchdog in µs, 65 periods of 256 clocks of 32 kHz.
 const TIMEOUT: u32 = 520_000;
 
 /// Priority of [`HIGH`], below all interrupts of the drivers. The Cortex-M0+

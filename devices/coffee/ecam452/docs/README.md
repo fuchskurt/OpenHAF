@@ -1,7 +1,7 @@
 # Documentation
 
 - [Architecture](architecture.md): crates, tasks and the data they share
-- [Protections](safety.md): layers and limits
+- [Protections](safety.md): layers, limits and rules
 - [Hardware](hardware.md): pins, sensors and loads of the power board
 - [Display board](display.md): processor, pins and touch panel of the control board
 - [Firmware of the display board](display-firmware.md): tasks, pages, pictures and memory
@@ -12,6 +12,5 @@
 - [Flashing](flashing.md): backup, first tests, and the way back to the original firmware
 - [Updates](update.md): loader, messages and file of an update by the radio module
 - [Differences](differences.md): what this firmware does otherwise than the original
-- [Original firmware](original.md): its faults, which this firmware does not have
 
 See [AGENTS.md](../AGENTS.md) for the rules, checks and commands.

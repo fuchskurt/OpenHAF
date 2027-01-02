@@ -2,11 +2,9 @@
 
 use ecam_model::{command::Command, time::Millis};
 
-/// Silence in ms after which nothing starts: the time that the original gives
-/// the control board for an answer.
+/// Silence in ms after which nothing starts.
 pub const QUIET: u32 = 500;
-/// Silence in ms after which the program ends: all five transmissions of a
-/// notice of the original.
+/// Silence in ms after which the program ends.
 const SILENT: u32 = 2_500;
 /// Silence in ms after which the machine goes to standby.
 const LOST: u32 = 10_000;

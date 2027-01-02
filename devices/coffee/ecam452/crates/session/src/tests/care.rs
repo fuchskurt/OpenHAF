@@ -229,7 +229,7 @@ fn an_empty_circuit_is_dried_with_a_way_out() {
         }
         machine.answer();
     }
-    assert_eq!(most, Temperature::from_degrees(110), "the heat of the original");
+    assert_eq!(most, Temperature::from_degrees(110), "the heat of the emptying");
     assert!(records(&mut machine).contains(&Record::SetBits(Parameter::new(3), 1)), "the machine is new again");
     machine.send(Command::Confirm);
     assert_eq!(machine.view.function, Function::Standby, "standby");

@@ -1,7 +1,7 @@
 //! Tank, pump and flow meter.
 //!
 //! It is a model for tests. The water between both levels and the volume of a
-//! pulse are those of the original firmware, the strength of the pump is
+//! pulse are those that the programs count with, the strength of the pump is
 //! assumed.
 
 use ecam_control::rhythm::Rhythm;
@@ -13,7 +13,7 @@ const FULL: i64 = 1_200_000_000;
 /// above [`LOW`].
 const HIGH: i64 = 1_160_000_000;
 /// Content below which the lower sensor of the tank reports little water, more
-/// than the 360 ml that the original still takes from it.
+/// than the 360 ml that a program still takes from it.
 const LOW: i64 = 450_000_000;
 
 /// Tank and pump with its flow meter.
@@ -85,7 +85,7 @@ impl Water {
     pub const fn total(&self) -> i64 { self.total.wrapping_div(1_000_000) }
 }
 
-/// Get the volume of a pulse in nanolitres, as the original firmware has it.
+/// Get the volume of a pulse in nanolitres.
 fn pulse(pattern: Pattern) -> i64 {
     let (pulses, millilitres) = Rhythm::new(pattern, None).pulses;
     // nonzero: the table has no pulse count of 0.

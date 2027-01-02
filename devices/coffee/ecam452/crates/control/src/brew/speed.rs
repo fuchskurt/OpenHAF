@@ -1,4 +1,4 @@
-//! Speed of the brew unit in windows, as the original firmware measures it.
+//! Speed of the brew unit in windows.
 
 use ecam_model::time::Millis;
 

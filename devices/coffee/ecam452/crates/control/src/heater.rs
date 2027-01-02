@@ -28,7 +28,6 @@ use steam::SteamObserver;
 /// Counts below the target from which the boiler is ready.
 const NEAR: u16 = 38;
 /// Highest temperature with heat for steam, 4 K below the limit of the guard.
-/// As far the calculated temperature of the original may be from the sensor.
 const HOTTEST: Temperature = Temperature::from_degrees(156);
 /// Most by which the sensor is behind a boiler that a coffee has cooled, in
 /// 0.01 K.
@@ -286,8 +285,7 @@ impl Heater {
 }
 
 /// Get how much hotter than its target the boiler has to be while `flow` in
-/// tenths of a millilitre per second passes it. The original reaches this with
-/// its usual water and mains.
+/// tenths of a millilitre per second passes it.
 fn lead(flow: u8) -> i32 {
     let above = i32::from(flow).saturating_mul(22).saturating_sub(275).max(0_i32).saturating_mul(100).wrapping_shr(7);
     let share = i32::from(flow).saturating_mul(42).saturating_add(3_200);

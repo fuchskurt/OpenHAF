@@ -41,8 +41,7 @@ impl Encoder {
     }
 }
 
-/// Counter of the flow meter with the filter of the original firmware for its
-/// rate.
+/// Counter of the flow meter with a filter for its rate.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Meter {
     /// Edges since the last standstill, at most [`FIRST`].
@@ -134,7 +133,6 @@ mod tests {
             meter.edge(Millis::new(at.into()), at.is_multiple_of(100));
             *rate = meter.state().rate;
         }
-        // From a run of the original.
         assert_eq!(rates.first_chunk(), Some(&[0, 400, 400, 625, 1_000, 312, 204]), "the filter begins");
         assert_eq!(meter.state(), FlowMeter { pulses: 12, rate: 100 }, "ten pulses per second");
         meter.edge(Millis::new(9_000), true);

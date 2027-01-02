@@ -1,8 +1,8 @@
 # Display board
 
 The board with the display and the touch panel, the control board of this documentation. It has its own
-[loader and firmware](display-update.md), as the original firmware does not work with the power board of this one. Everything here comes
-from this board and the boot program of its factory.
+[loader and firmware](display-update.md), as the original firmware does not work with the power board of this one. Everything here holds
+for this board as it leaves the factory.
 
 > **Danger**
 > The flat cable connects the board with the power board, which is not isolated from the mains. Never plug in while a probe is connected

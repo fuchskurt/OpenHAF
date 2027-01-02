@@ -343,7 +343,7 @@ fn is_quiet(machine: &Machine) -> bool {
 /// Whether `machine` is turning off.
 const fn is_turning_off(machine: &Machine) -> bool { matches!(machine.view.function, Function::SwitchOff) }
 
-/// Get the degrees that the original holds in `start` while tank or grounds
+/// Get the degrees that the boiler holds in `start` while tank or grounds
 /// container are missing, `None` for a boiler that stays off.
 fn held(start: &Machine) -> Option<&'static [u8]> {
     let is_asking = start.is_asking();
@@ -365,7 +365,7 @@ fn held(start: &Machine) -> Option<&'static [u8]> {
 }
 
 #[test]
-fn in_an_open_machine_only_the_boiler_and_the_valves_of_the_original_work() {
+fn in_an_open_machine_only_the_boiler_and_its_valves_work() {
     for (name, start) in walk() {
         for (tank, container) in [(false, true), (true, false), (false, false)] {
             let mut machine = start.clone();
@@ -405,7 +405,7 @@ fn a_pause_keeps_the_valves_open_for_three_minutes() {
     machine.set_closed(false);
     machine.idle(100);
     let hold = Heat::Hold(Reading::at(Temperature::from_degrees(100)));
-    assert_eq!(machine.demand, Demand { heat: hold, valves: BREW_PATH, ..Demand::default() }, "as in the original");
+    assert_eq!(machine.demand, Demand { heat: hold, valves: BREW_PATH, ..Demand::default() }, "warm, with open valves");
     machine.idle(179_800);
     assert_eq!(machine.demand.valves, BREW_PATH, "just before");
     machine.idle(200);
@@ -437,7 +437,7 @@ fn water_flows_at_once_after_a_short_pause() {
 fn the_boiler_is_hot_before_water_flows_after_a_pause() {
     for (name, start) in walk() {
         if is_off(&start.demand) && start.is_asking() {
-            // A question is no pause. The boiler is off as in the original.
+            // A question is no pause. The boiler is off.
             continue;
         }
         let mut machine = start.clone();
@@ -456,7 +456,7 @@ fn the_boiler_is_hot_before_water_flows_after_a_pause() {
             if let Heat::Flow(target) = machine.demand.heat
                 && machine.demand.pump.is_some()
             {
-                // The original cleans from 70 °C and rinses from 80 °C on.
+                // The cleaning begins at 70 °C and the rinse at 80 °C.
                 let least = match machine.code() {
                     0x6D => 80,
                     0x6E => 70,
@@ -614,7 +614,7 @@ fn a_stop_turns_the_loads_off_and_ends_the_program() {
     for (name, mut machine) in walk() {
         let function = machine.view.function;
         machine.send(Command::Stop);
-        // The original ignores the stop in these programs, or asks again.
+        // These programs ignore the stop, or ask again.
         if matches!(function.code(), 0x6A..=0x6C | 0x6F | 0x70 | 0x73..=0x75) {
             follow(&mut machine, &mut Vec::new());
             continue;

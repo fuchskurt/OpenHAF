@@ -27,7 +27,7 @@ const LONGEST: u32 = 9_000;
 /// Time without an edge after which the motor is blocked, in milliseconds.
 const STALL: u32 = 500;
 /// Time in which the motor may start without an edge, in milliseconds. With
-/// [`STALL`] it is the 1000 ms of the original.
+/// [`STALL`] it is 1000 ms.
 const START: u32 = 500;
 /// Most movements of a job.
 const LEGS: u8 = 4;

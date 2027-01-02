@@ -61,8 +61,7 @@ const MUCH_COFFEE: u16 = 61;
 /// guard allows 300 s without flow, and a coffee takes at most 85 s to its
 /// first water.
 const VENTING: u32 = 180_000;
-/// Shortest pause in ms after which the boiler heats up again. For as long the
-/// original trusts the calculated temperature more than the sensor.
+/// Shortest pause in ms after which the boiler heats up again.
 const COOLED: u32 = 10_000;
 /// Time in ms for which the user sees a notice.
 pub const NOTICE: u32 = 15_000;
@@ -980,7 +979,6 @@ impl Running {
         let heat = self.phase().heat;
         let has_cooled = matches!(self.stage, Stage::Paused(since) if self.is_unheated || now.since(since) >= COOLED);
         if has_cooled && !self.is_leaving() && heat.target().is_some() && !heat.is_steam() {
-            // The original goes on with a cooler boiler.
             self.stage = Stage::Warming;
             return;
         }

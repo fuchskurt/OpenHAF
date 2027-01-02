@@ -10,15 +10,12 @@ use ecam_model::{
     units::{Temperature, Volts},
 };
 
-/// Heat that has to show in millijoules: 1399 W, the power at 230 V, for the
-/// 12 s of the check of the original for full power. The sensor follows still
-/// water after about 10 s.
+/// Heat that has to show in millijoules: 1399 W, the power at 230 V, for
+/// 12 s. The sensor follows still water after about 10 s.
 const HEAT: u32 = 16_788_000;
-/// Time in which [`HEAT`] has to show in milliseconds, as in the check of the
-/// original for still water.
+/// Time in which [`HEAT`] has to show in milliseconds.
 const PATIENCE: u32 = 60_000;
-/// Rise that counts in 0.01 K. As far the calculated temperature of the
-/// original may be from the sensor.
+/// Rise that counts in 0.01 K.
 const RISE: i32 = 400;
 
 /// Most power that a boiler without steam loses, in milliwatts per kelvin above
@@ -37,15 +34,14 @@ const WARMING: u32 = 419;
 /// ml of 23 °C into steam of 160 °C, which gives at least 8 pulses. The flow
 /// meter misses a part of this water.
 const STEAM: u32 = 330_000;
-/// Most pulses of the flow meter between two checks. The original counts up to
+/// Most pulses of the flow meter between two checks. The pump gives up to
 /// 25.5 in a second.
 const FASTEST: u32 = 2;
 
-/// Temperature below which no steam leaves the boiler, where the original
-/// counts the heat of the steam from.
+/// Temperature below which no steam leaves the boiler.
 const BOILING: Temperature = Temperature::from_degrees(105);
 /// Longest time in milliseconds that a sensor may show less with steam without
-/// a rise, as in the check of the original for full power.
+/// a rise.
 const SAGGING: u32 = 12_000;
 /// Counts of the sensor that are no rise in the same check.
 const FLAT: u16 = 10;
@@ -53,15 +49,14 @@ const FLAT: u16 = 10;
 /// Length of a slice for the mean power in milliseconds, a tick of the
 /// regulator.
 const SLICE: u32 = 1_000;
-/// Slices above half power that make a fault. The original checks still water
-/// every 60 s, and its longest heat-up takes 48 s at 207 V.
+/// Slices above half power that make a fault. The longest heat-up takes 48 s
+/// at 207 V.
 const SLICES: u8 = 60;
 
 /// Time in milliseconds after which a heater that is off no longer warms the
 /// sensor, which is up to 13 s late.
 const REST: u32 = 15_000;
 /// Time in milliseconds over which the rise of a resting boiler is measured.
-/// As long the original heats after the last pulse of the flow meter.
 const WINDOW: u32 = 5_000;
 /// Rise within [`WINDOW`] of a heater that cannot be turned off, in 0.01 K.
 /// Four of ten half waves at 230 V warm the measured 255 J/K by more.

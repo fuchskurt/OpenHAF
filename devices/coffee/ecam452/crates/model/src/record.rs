@@ -2,7 +2,7 @@
 
 use crate::settings::{Coasts, Contents, Grindings, Strokes};
 
-/// Number of a parameter in the original firmware.
+/// Number of a parameter, as in `docs/protocol.md`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Hash)]
 pub struct Parameter(u16);
 
@@ -12,7 +12,7 @@ impl Parameter {
     #[must_use = "the number is only read"]
     pub const fn get(self) -> u16 { self.0 }
 
-    /// Create from the internal number of the original firmware.
+    /// Create from the number in the messages.
     #[inline]
     #[must_use = "the number is only made"]
     pub const fn new(number: u16) -> Self { Self(number) }

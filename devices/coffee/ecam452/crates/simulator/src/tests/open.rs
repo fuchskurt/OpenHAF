@@ -26,8 +26,7 @@ const TIMES: [u32; 3] = [5_000, 60_000, 600_000];
 /// Interval between two places with the last time.
 const SPARSE: usize = 4;
 /// Difference to the target or to a run without a pause that counts as the
-/// same, in 0.01 K. The law of the original holds still water up to 6 K below
-/// its target.
+/// same, in 0.01 K. Still water is held up to 6 K below its target.
 const SAME: i32 = -600;
 /// Time in ms after the first pause in which a pause keeps the valves open.
 const VENTING: u32 = 180_000;
@@ -86,7 +85,7 @@ fn is_pouring(bench: &Bench) -> bool {
 fn least(bench: &Bench, usual: &Usual) -> Temperature {
     let target = bench.demand().heat.target().unwrap_or_default().temperature();
     let coldest = usual.lowest.get(&key(bench)).copied().unwrap_or(target).min(target);
-    // The original waits for 80 and 70 °C.
+    // The rinse begins at 80 °C and the cleaning at 70 °C.
     match bench.view().function.code() {
         0x6D => Temperature::from_degrees(80),
         0x6E => Temperature::from_degrees(70),

@@ -38,8 +38,7 @@ impl Gauge {
         self.last = 0;
     }
 
-    /// Forget the first sample after its use, as the original does for 5 ms,
-    /// and get whether there was one.
+    /// Forget the first sample after its use, and get whether there was one.
     pub const fn drop_first(&mut self) -> bool {
         let is_first = self.is_new;
         if is_first {
@@ -56,7 +55,7 @@ impl Gauge {
             self.next = now.after(interval(rhythm));
             self.samples.rotate_right(1);
             let [ref mut newest, ..] = self.samples;
-            // The original keeps the low byte.
+            // A sample has the low byte.
             let [low, _] = rate.to_le_bytes();
             *newest = low;
             self.count = self.count.saturating_add(1).min(SAMPLES);

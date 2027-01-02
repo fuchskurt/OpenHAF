@@ -27,7 +27,7 @@ pub fn check(dump: &[u8]) -> Result<u32, Box<dyn Error>> {
     if stored == sum { Ok(sum) } else { Err(format!("checksum {sum:#010X} instead of {stored:#010X}").into()) }
 }
 
-/// Get the checksum that the original bootloader requires.
+/// Get the checksum of an application.
 pub fn checksum(data: &[u8]) -> u32 {
     data.iter().fold(START, |sum, &byte| if byte == 0 { sum.rotate_left(1) } else { sum.wrapping_add(byte.into()) })
 }

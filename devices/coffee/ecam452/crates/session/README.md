@@ -30,7 +30,7 @@ actuators and the view for the other boards.
 | `0x74` | Emptying of the water circuit |
 | `0x79` | Removal of the brew unit for cleaning |
 
-`Session::record` returns each change of a counter or a setting once, with the numbers and the units of the original firmware. Learned
+`Session::record` returns each change of a counter or a setting once, with the numbers and the units of the [protocol](../../docs/protocol.md#counters-and-shares). Learned
 grindings and a learned stroke come from the actuators.
 
 `Session::supply` is the auxiliary supply of flow meter, encoder and accessory. It is on while the machine is not in standby, and in standby
