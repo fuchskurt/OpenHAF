@@ -1,6 +1,6 @@
 //! Kinds of texts and the fonts that they have.
 
-use crate::face::{Face, Glyph};
+use crate::draw::face::{Face, Glyph};
 use core::iter;
 #[cfg(feature = "surface")]
 use ecam_pictures::{
@@ -227,7 +227,7 @@ fn letter(font: &Picture<'static>, code: u16) -> Option<(Mark, u8)> {
 #[cfg(test)]
 mod tests {
     use super::Font;
-    use crate::face::Face;
+    use crate::draw::face::Face;
     use alloc::vec::Vec;
 
     #[test]

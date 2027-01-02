@@ -2,12 +2,14 @@
 //! that the power board measures.
 
 use crate::{
-    brew::Unit,
-    camera::{Camera, Place, Spot},
-    hand::room,
-    scene::{Scene, Shape},
+    draw::scene::{Scene, Shape},
+    films::{
+        brew::Unit,
+        camera::{Camera, Place, Spot},
+        hand::room,
+        vessel,
+    },
     screen::Look,
-    vessel,
 };
 use ecam_messages::{
     drink::{Drink, Extra, Page},

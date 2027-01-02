@@ -1,7 +1,7 @@
 //! Touch panel: a maXTouch at I2C3. It is only read.
 
 use crate::board::Irqs;
-use ecam_screen::touch::{ENTRY, Event, HEAD, MESSAGE, OBJECTS, Objects};
+use ecam_screen::input::touch::{ENTRY, Event, HEAD, MESSAGE, OBJECTS, Objects};
 use embassy_stm32::{
     Peri,
     exti::ExtiInput,

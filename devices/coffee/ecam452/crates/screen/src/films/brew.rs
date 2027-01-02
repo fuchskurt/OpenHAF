@@ -1,7 +1,7 @@
 //! Brew unit cut open: its chamber follows the measured position, presses the
 //! coffee and throws it out.
 
-use crate::scene::Scene;
+use crate::draw::scene::Scene;
 use ecam_messages::state::{Function, State, Step};
 use ecam_model::time::Millis;
 use ecam_pictures::{

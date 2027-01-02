@@ -7,7 +7,7 @@ use core::{cell::RefCell, mem::take};
 use ecam_messages::setting::Language;
 use ecam_model::observation::Accessory;
 use ecam_pictures::album::Album;
-use ecam_screen::{action::Key, touch::Event};
+use ecam_screen::{action::Key, input::touch::Event};
 use ecam_simulator::play::Deed;
 use ecam_talk::request::Clock;
 

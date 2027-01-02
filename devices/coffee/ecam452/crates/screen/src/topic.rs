@@ -2,8 +2,7 @@
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
 use crate::{
-    face::Icon,
-    line::Line,
+    draw::{face::Icon, line::Line},
     store::Store,
     words::{self, Words},
 };

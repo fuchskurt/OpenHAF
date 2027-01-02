@@ -3,12 +3,14 @@
 use crate::{
     action::{Action, Chore, Filter, Key, Letter, Owner, Page, Value, Way},
     client::Client,
-    face::Face,
-    scene::{Area, Scene, Shape},
+    draw::{
+        face::Face,
+        scene::{Area, Scene, Shape},
+    },
+    input::touch::Event,
     screen::{Look, Screen, Served},
     tone::Tone,
     topic::Topic,
-    touch::Event,
     words,
 };
 use alloc::{boxed::Box, format, vec::Vec};

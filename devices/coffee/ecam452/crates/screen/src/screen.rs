@@ -3,21 +3,21 @@
 use crate::{
     action::{Action, Filter, Key, Letter, Owner, Page, Value, Way},
     client::{Client, Failure, NO_NEWS},
-    gesture::Edge,
+    draw::{
+        line::Line,
+        scene::{Frame, Scene},
+    },
+    input::{gesture::Edge, roll::Roll, touch::Event},
     light::Light,
-    line::Line,
     pages::{self, update::Target},
-    roll::Roll,
-    scene::{Frame, Scene},
     tone::{Sound, Tone},
     topic::Topic,
-    touch::Event,
 };
 #[cfg(feature = "surface")]
 use crate::{
     advice::{Advice, Taste},
-    film::Film,
-    gesture::Motion,
+    films::film::Film,
+    input::gesture::Motion,
 };
 #[cfg(feature = "surface")]
 use core::num::NonZeroU16;

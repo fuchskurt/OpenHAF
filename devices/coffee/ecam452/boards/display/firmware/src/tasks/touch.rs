@@ -7,7 +7,7 @@ use crate::{
 };
 use core::sync::atomic::Ordering;
 use cortex_m::peripheral::SCB;
-use ecam_screen::{keys::Keys, touch::Event};
+use ecam_screen::input::{keys::Keys, touch::Event};
 use ecam452_display_chip::mark;
 use embassy_time::{Duration, Instant, Timer};
 

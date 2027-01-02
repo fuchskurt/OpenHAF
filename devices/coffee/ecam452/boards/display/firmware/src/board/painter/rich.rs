@@ -18,7 +18,7 @@ use ecam_pictures::{
     canvas::{self, LINES, Map, Shades, Strip, WIDTH, multiply},
     layer::{Body, Glow, Layer, Lens, Tint, Window},
 };
-use ecam_screen::{
+use ecam_screen::draw::{
     boxes::{Boxes, points},
     scene::{Group, Scene, Shape},
 };

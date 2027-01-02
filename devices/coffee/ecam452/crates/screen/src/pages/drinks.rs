@@ -6,12 +6,14 @@ use super::{colour, handle, place};
 use crate::{
     action::{Action, Filter, Page},
     client::Client,
-    font::Type,
-    line::Line,
-    roll::{Axis, Reach},
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
+    input::roll::{Axis, Reach},
     screen::{Look, choices},
-    symbol::Sign,
     words::{self, Words},
 };
 use ecam_messages::{
@@ -25,9 +27,9 @@ use ecam_model::time::Millis;
 use {
     super::idle,
     crate::{
-        milk,
-        scene::{Shape, centred},
-        vessel,
+        draw::scene::{Shape, centred},
+        films::milk,
+        films::vessel,
     },
     ecam_messages::{
         drink::Extra,

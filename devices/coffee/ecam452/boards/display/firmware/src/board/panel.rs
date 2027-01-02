@@ -3,7 +3,7 @@
 
 use crate::board::memory::Half;
 use core::{iter, ptr::with_exposed_provenance};
-use ecam_screen::scene::{HEIGHT, WIDTH};
+use ecam_screen::draw::scene::{HEIGHT, WIDTH};
 #[cfg(feature = "surface")]
 use embassy_stm32::pac::rcc::vals::{Plldiv, Plln};
 use embassy_stm32::{

@@ -5,12 +5,14 @@ use super::{COLUMN, KEY, KEYS, key};
 use crate::{
     action::Action,
     client::Client,
-    face::Disc,
-    font::Type,
-    line::Line,
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        face::Disc,
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
     screen::Look,
-    symbol::Sign,
     words::Words,
 };
 use ecam_model::time::Millis;

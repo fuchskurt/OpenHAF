@@ -1,8 +1,8 @@
 //! What is drawn of a film whose changes take longer than a picture has time.
 
 use crate::{
-    boxes::{Boxes, Changes, edges, union},
-    pace::Remedy,
+    draw::boxes::{Boxes, Changes, edges, union},
+    films::pace::Remedy,
 };
 
 /// Points of a film that a picture has time for at first.
@@ -109,7 +109,7 @@ impl Default for Turns {
 #[cfg(test)]
 mod tests {
     use super::{LEAST, Turns};
-    use crate::boxes::{Boxes, Changes};
+    use crate::draw::boxes::{Boxes, Changes};
     use ecam_pictures::layer::Window;
 
     /// Time in µs that a picture may take.

@@ -3,9 +3,11 @@
 
 use crate::{
     action::Action,
-    face::{Disc, Face, Glyph, Icon},
-    font::{Font, Mark, Type},
-    symbol::Sign,
+    draw::{
+        face::{Disc, Face, Glyph, Icon},
+        font::{Font, Mark, Type},
+        symbol::Sign,
+    },
 };
 #[cfg(feature = "surface")] use core::iter;
 use ecam_messages::setting::Language;
@@ -1085,7 +1087,7 @@ const fn share(length: u16, number: u16, count: u16, gap: u16) -> (u16, u16) {
 #[cfg(test)]
 mod tests {
     use super::{Align, Area, Colour, Flow, Frame, Scene, Shape, Style};
-    use crate::{action::Action, font::Type};
+    use crate::{action::Action, draw::font::Type};
     use alloc::boxed::Box;
     use ecam_messages::setting::Language;
     #[cfg(feature = "surface")]

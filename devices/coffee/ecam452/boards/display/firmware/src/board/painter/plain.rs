@@ -1,7 +1,7 @@
 //! Drawing of the firmware: the DMA2D makes each shape in the picture.
 
 use crate::board::{memory::Half, unit::Unit};
-use ecam_screen::{
+use ecam_screen::draw::{
     face::Glyph,
     scene::{Area, Colour, HEIGHT, Shape, WIDTH},
 };

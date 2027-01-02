@@ -5,12 +5,14 @@ use super::{KEYS, key, list, title};
 use crate::{
     action::{Action, Owner, Page, Value},
     client::Client,
-    face::Icon,
-    font::Type,
-    line::Line,
-    scene::{Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        face::Icon,
+        font::Type,
+        line::Line,
+        scene::{Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
     screen::{Look, choices},
-    symbol::Sign,
     words::{self, Words},
 };
 use ecam_messages::setting::Place;
@@ -19,8 +21,8 @@ use {
     super::{COLUMN, GAP},
     crate::{
         advice::{Advice, Drift, Taste},
+        films::vessel,
         screen::Tasting,
-        vessel,
     },
     ecam_messages::{drink::Drink, state::Function},
     ecam_pictures::{

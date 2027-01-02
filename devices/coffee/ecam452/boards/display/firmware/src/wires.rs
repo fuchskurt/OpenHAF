@@ -10,8 +10,8 @@ use ecam_model::time::Millis;
 use ecam_screen::{
     action::Key,
     client::{Client, Vitals},
+    input::touch::Event,
     tone::Sound,
-    touch::Event,
 };
 use ecam_talk::desk::Desk;
 use ecam452_display_chip::mark;

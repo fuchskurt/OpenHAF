@@ -9,17 +9,18 @@ use crate::pages::drinks;
 use crate::{
     action::Action,
     client::Client,
-    font::Type,
-    hand::Hand,
-    line::Line,
-    milk,
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
+    films::{hand::Hand, milk},
     screen::{Look, Served},
-    symbol::Sign,
     words::{self, Words},
 };
 #[cfg(feature = "surface")]
-use crate::{film, hand::room};
+use crate::{films::film, films::hand::room};
 use ecam_messages::{
     drink::{Drink, Extra, Page as Deck},
     request::{Act, Greeting},

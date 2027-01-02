@@ -11,7 +11,7 @@
 
 mod face;
 mod shape;
-#[path = "../src/symbol.rs"] mod symbol;
+#[path = "../src/draw/symbol.rs"] mod symbol;
 mod symbols;
 
 use crate::{

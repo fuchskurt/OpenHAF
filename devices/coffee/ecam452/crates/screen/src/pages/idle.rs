@@ -1,7 +1,7 @@
 //! What moves at the large drink in the middle while nobody touches it: steam
 //! above hot ones, water drops at cold glasses, and light over a closed cup.
 
-use crate::{scene::Scene, vessel};
+use crate::{draw::scene::Scene, films::vessel};
 use ecam_messages::drink::Drink;
 use ecam_pictures::{
     layer::{Layer, Paint, Steam, Window},

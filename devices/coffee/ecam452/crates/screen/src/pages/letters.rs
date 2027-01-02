@@ -5,11 +5,13 @@
 use super::{head, key};
 use crate::{
     action::{Action, Letter},
-    font::Type,
-    line::Line,
-    scene::{Align, Area, Colour, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Metal, Scene, Style},
+        symbol::Sign,
+    },
     screen::{Caps, Look},
-    symbol::Sign,
     words::Words,
 };
 

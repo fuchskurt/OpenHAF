@@ -24,10 +24,12 @@ use ecam_pictures::{album::Album, canvas::Strip, layer::Window};
 use ecam_screen::{
     action::Key,
     client::{Client, Vitals},
-    face::{POINTS, unpack},
-    scene::{Colour, HEIGHT, Scene, Shape, WIDTH},
+    draw::{
+        face::{POINTS, unpack},
+        scene::{Colour, HEIGHT, Scene, Shape, WIDTH},
+    },
+    input::touch::Event,
     screen::Screen,
-    touch::Event,
 };
 use std::{
     env,

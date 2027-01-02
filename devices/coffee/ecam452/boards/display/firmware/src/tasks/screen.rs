@@ -14,7 +14,7 @@ use crate::{
     wires::{Glow, Wires, count, now},
 };
 use core::sync::atomic::Ordering;
-use ecam_screen::{scene::Scene, screen::Screen, touch::Event};
+use ecam_screen::{draw::scene::Scene, input::touch::Event, screen::Screen};
 use embassy_futures::select::{Either3, select3};
 use embassy_time::{Duration, Timer};
 use static_cell::StaticCell;

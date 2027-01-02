@@ -4,8 +4,10 @@ use super::{KEYS, drinks, key, recipe, title};
 use crate::{
     action::{Action, Page},
     client::Client,
-    font::Type,
-    scene::{Align, Area, Colour, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        scene::{Align, Area, Colour, Metal, Scene, Style},
+    },
     screen::choices,
     topic::Topic,
     words::{self, Words},

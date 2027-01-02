@@ -1,7 +1,7 @@
 //! Words in German and English for what the power board tells.
 #![expect(clippy::non_ascii_literal, reason = "the display has German words")]
 
-use crate::{action::Filter, client::Failure, line::Line};
+use crate::{action::Filter, client::Failure, draw::line::Line};
 use ecam_messages::{
     drink::{Drink, Page as Deck},
     recipe::{Shift, Size, Strength, Tea},

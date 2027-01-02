@@ -2,11 +2,13 @@
 
 use crate::{
     action::{Action, Value, Way},
-    face::Icon,
-    font::Type,
-    roll::{Axis, Reach},
-    scene::{Align, Area, Colour, Scene, Style},
-    symbol::Sign,
+    draw::{
+        face::Icon,
+        font::Type,
+        scene::{Align, Area, Colour, Scene, Style},
+        symbol::Sign,
+    },
+    input::roll::{Axis, Reach},
     words::Words,
 };
 

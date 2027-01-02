@@ -9,7 +9,7 @@ use ecam_pictures::{
     layer::{Body, Layer, Paint, Tint, Window},
     part::Part,
 };
-use ecam_screen::boxes::points;
+use ecam_screen::draw::boxes::points;
 use embassy_stm32::pac::{
     self,
     dma2d::{

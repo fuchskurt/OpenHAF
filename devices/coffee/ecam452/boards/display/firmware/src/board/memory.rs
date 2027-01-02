@@ -13,7 +13,7 @@ use ecam_pictures::{
     canvas::{Dot, Map, Shades},
     layer::Window,
 };
-use ecam_screen::{
+use ecam_screen::draw::{
     face::{POINTS, unpack},
     scene::{HEIGHT, WIDTH},
 };

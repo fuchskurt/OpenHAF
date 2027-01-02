@@ -18,13 +18,15 @@ use ecam_pictures::{
 };
 use ecam_screen::{
     action::Key,
-    boxes::{Boxes, Changes, points},
     client::{Client, Vitals},
-    face::{POINTS, unpack},
-    scene::{Group, Scene},
+    draw::{
+        boxes::{Boxes, Changes, points},
+        face::{POINTS, unpack},
+        scene::{Group, Scene},
+    },
+    input::touch::Event,
     screen::Screen,
     tone::Sound,
-    touch::Event,
 };
 use ecam_simulator::play::Play;
 use ecam_talk::request::Clock;

@@ -1,6 +1,6 @@
 //! Parts of a picture that differ from the one before.
 
-use crate::scene::{Scene, Shape};
+use crate::draw::scene::{Scene, Shape};
 use core::ops::Range;
 use ecam_pictures::{
     album::Album,

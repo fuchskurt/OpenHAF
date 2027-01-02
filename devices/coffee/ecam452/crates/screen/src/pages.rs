@@ -20,11 +20,13 @@ pub mod update;
 use crate::{
     action::{Action, Filter, Page},
     client::{Client, Panel, Peer},
-    font::Type,
-    roll::Reach,
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
+    input::roll::Reach,
     screen::Look,
-    symbol::Sign,
     words::{self, Words},
 };
 use ecam_messages::{drink::Page as Deck, state::Function};

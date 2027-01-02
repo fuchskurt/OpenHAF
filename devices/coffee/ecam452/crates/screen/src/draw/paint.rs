@@ -1,6 +1,6 @@
 //! Drawing of a shape into a strip of the display, and the place that it takes.
 
-use crate::scene::{Area, Shape};
+use crate::draw::scene::{Area, Shape};
 use ecam_pictures::{album::Album, canvas::Strip, layer::Window};
 
 impl From<Area> for Window {

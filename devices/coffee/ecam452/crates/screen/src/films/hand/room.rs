@@ -1,7 +1,7 @@
 //! Room with the parts of the machine, and the loops of the hand movements.
 
 use super::Hand;
-use crate::scene::{Scene, Shape};
+use crate::draw::scene::{Scene, Shape};
 use ecam_pictures::{
     layer::{Layer, Paint, Plane, Solid, Window},
     part::{Family, Part},

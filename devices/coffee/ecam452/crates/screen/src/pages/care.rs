@@ -5,14 +5,16 @@ use super::{ABOVE, KEYS, head, key, list, machine, menu, place, title};
 use crate::{
     action::{Action, Chore, Page},
     client::Client,
-    face::{Disc, Icon},
-    font::Type,
-    hand::Hand,
-    line::Line,
-    roll::Reach,
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        face::{Disc, Icon},
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
+    films::hand::Hand,
+    input::roll::Reach,
     screen::Look,
-    symbol::Sign,
     words::{self, Words},
 };
 use ecam_messages::{

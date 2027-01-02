@@ -19,7 +19,7 @@ const MANY: u8 = 50;
 /// What can be done if a picture takes too long.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Remedy {
-    /// The next pictures draw less, see [`crate::turns::Turns`].
+    /// The next pictures draw less, see [`crate::films::turns::Turns`].
     Less,
     /// Only the slow pace is left.
     Wait,
@@ -109,7 +109,7 @@ pub fn limit(hertz: u8) -> u32 { 1_000_000_u32.checked_div(hertz.into()).unwrap_
 #[cfg(test)]
 mod tests {
     use super::{Pace, Remedy, limit};
-    use crate::{boxes::Changes, turns::Turns};
+    use crate::{draw::boxes::Changes, films::turns::Turns};
     use ecam_pictures::layer::Window;
 
     /// Take the same time this often.

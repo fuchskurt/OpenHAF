@@ -234,7 +234,7 @@ which lights up from below with the same share.
 ### Camera
 
 A new step does not cut to its film: the camera goes there. It draws back from the vessel until it stands on the drip tray, goes through the
-front of the machine and stops before what works inside. The way out is the same backwards. `crates/screen/src/camera.rs` has the places.
+front of the machine and stops before what works inside. The way out is the same backwards. `crates/screen/src/films/camera.rs` has the places.
 
 | Film                     | Place in the machine                                             |
 | ------------------------ | ---------------------------------------------------------------- |
@@ -256,7 +256,7 @@ front of the machine and stops before what works inside. The way out is the same
 ### Brew unit
 
 An open view of the brew unit follows its position in the [state](../protocol.md#state), with 0.11 mm for an encoder edge. The time of a
-movement is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges in a second. `crates/screen/src/brew.rs` places its
+movement is that of the motor, 3 to 5.5 s from one end to the other with 90 to 160 edges in a second. `crates/screen/src/films/brew.rs` places its
 parts.
 
 | Function           | Step  | What the state tells                                  | Film                                                                                                                                                                                                                                                                                     |

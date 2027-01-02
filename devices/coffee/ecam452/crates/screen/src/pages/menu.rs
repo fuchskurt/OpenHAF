@@ -4,9 +4,11 @@ use super::{place, title};
 use crate::{
     action::{Action, Page},
     client::Client,
-    face::Disc,
-    font::Type,
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        face::Disc,
+        font::Type,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    },
     words::{self, Words},
 };
 use ecam_messages::state::Function;

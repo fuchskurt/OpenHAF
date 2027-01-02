@@ -5,12 +5,14 @@ use super::{KEYS, drinks, head, key, list, round, title};
 use crate::{
     action::{Action, Page, Value, Way},
     client::Client,
-    font::Type,
-    line::Line,
-    milk,
-    scene::{Align, Area, Colour, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Metal, Scene, Style},
+        symbol::Sign,
+    },
+    films::milk,
     screen::Look,
-    symbol::Sign,
     words::{self, Words},
 };
 use ecam_messages::{
@@ -19,7 +21,7 @@ use ecam_messages::{
 };
 #[cfg(feature = "surface")]
 use {
-    crate::vessel,
+    crate::films::vessel,
     ecam_pictures::layer::{Layer, Paint},
 };
 

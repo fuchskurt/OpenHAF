@@ -1,6 +1,6 @@
 //! Faces: characters and symbols as masks that the build has drawn.
 
-use crate::symbol::Sign;
+use crate::draw::symbol::Sign;
 use core::{iter, ops::Range};
 #[cfg(feature = "surface")]
 use ecam_pictures::part::{Family, Part};
@@ -318,7 +318,7 @@ pub fn unpack(into: &mut [u8]) {
 #[cfg(test)]
 mod tests {
     use super::{Face, POINTS, unpack};
-    use crate::symbol::Sign;
+    use crate::draw::symbol::Sign;
     use alloc::vec;
 
     #[test]

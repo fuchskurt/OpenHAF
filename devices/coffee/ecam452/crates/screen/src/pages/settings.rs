@@ -5,11 +5,13 @@ use super::{list, recipe, title};
 use crate::{
     action::{Action, Page},
     client::Client,
-    face::Icon,
-    font::Type,
-    line::Line,
-    roll::Reach,
-    scene::{Align, Area, Colour, Flow, Scene, Style},
+    draw::{
+        face::Icon,
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Scene, Style},
+    },
+    input::roll::Reach,
     screen::{Look, choices},
     topic::Topic,
     words,
@@ -18,7 +20,7 @@ use ecam_messages::state::Function;
 #[cfg(feature = "surface")]
 use {
     super::{BODY, KEYS, key},
-    crate::{scene::Metal, tone::Tone, words::Words},
+    crate::{draw::scene::Metal, tone::Tone, words::Words},
 };
 
 /// Draw the list of the settings.

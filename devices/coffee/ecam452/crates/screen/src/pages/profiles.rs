@@ -4,10 +4,12 @@ use super::{drinks, list, title};
 use crate::{
     action::{Action, Owner, Page},
     client::Client,
-    face::Icon,
-    scene::{Colour, Scene},
+    draw::{
+        face::Icon,
+        scene::{Colour, Scene},
+        symbol::Sign,
+    },
     screen::choices,
-    symbol::Sign,
     words,
 };
 use ecam_messages::recipe::Profile;

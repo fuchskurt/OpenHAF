@@ -5,10 +5,12 @@ use super::{KEYS, drinks, handle, key, title};
 use crate::{
     action::{Action, Page},
     client::Client,
-    font::Type,
-    line::Line,
-    roll::{Axis, Reach},
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    },
+    input::roll::{Axis, Reach},
     screen::Look,
     words::{self, Words},
 };

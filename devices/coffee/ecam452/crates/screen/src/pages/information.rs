@@ -6,13 +6,15 @@ use super::{drinks, key, title};
 use crate::{
     action::{Action, Chore, Page},
     client::{Client, Peer},
-    face::{Disc, Icon},
-    font::Type,
-    line::Line,
-    roll::{Axis, Reach},
-    scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        face::{Disc, Icon},
+        font::Type,
+        line::Line,
+        scene::{Align, Area, Colour, Flow, Metal, Scene, Style},
+        symbol::Sign,
+    },
+    input::roll::{Axis, Reach},
     screen::Look,
-    symbol::Sign,
     words::{self, Words},
 };
 use ecam_display::trial::Program;
@@ -25,7 +27,7 @@ use ecam_model::{settings::Contents, time::Millis, view::Alarm};
 use ecam_talk::news::{Item, Stage};
 #[cfg(feature = "surface")]
 use {
-    crate::{scene::centred, screen::FILLING, vessel},
+    crate::{draw::scene::centred, films::vessel, screen::FILLING},
     ecam_messages::drink::Drink,
     ecam_pictures::{
         layer::{Layer, Paint},

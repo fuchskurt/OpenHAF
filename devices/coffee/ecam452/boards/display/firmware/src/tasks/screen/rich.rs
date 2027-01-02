@@ -16,13 +16,17 @@ use ecam_pictures::{
     layer::Window,
 };
 use ecam_screen::{
-    boxes::{Boxes, Changes},
     client::Vitals,
-    pace::{Pace, limit},
-    scene::Scene,
+    draw::{
+        boxes::{Boxes, Changes},
+        scene::Scene,
+    },
+    films::{
+        pace::{Pace, limit},
+        turns::Turns,
+    },
+    input::touch::Event,
     screen::Screen,
-    touch::Event,
-    turns::Turns,
 };
 use embassy_time::{Duration, Instant, Timer};
 

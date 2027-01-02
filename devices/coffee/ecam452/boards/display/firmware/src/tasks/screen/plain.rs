@@ -6,7 +6,7 @@ use crate::{
     tasks::screen::{Parts, follow},
     wires::{Wires, now},
 };
-use ecam_screen::{scene::Scene, screen::Screen, touch::Event};
+use ecam_screen::{draw::scene::Scene, input::touch::Event, screen::Screen};
 use embassy_time::Duration;
 
 /// Display with its painter.

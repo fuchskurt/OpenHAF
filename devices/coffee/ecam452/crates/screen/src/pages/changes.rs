@@ -5,9 +5,11 @@ use super::{KEYS, key, list, title};
 use crate::{
     action::{Action, Page},
     client::Client,
-    font::Type,
-    roll::Reach,
-    scene::{Area, Colour, Flow, Metal, Scene, Style},
+    draw::{
+        font::Type,
+        scene::{Area, Colour, Flow, Metal, Scene, Style},
+    },
+    input::roll::Reach,
     screen::{Look, choices},
     words::{self, Words},
 };
