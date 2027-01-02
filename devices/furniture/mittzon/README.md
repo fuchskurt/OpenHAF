@@ -1,4 +1,4 @@
-# DeskShift
+# MITTZON
 
 Firmware for the controller of the IKEA MITTZON, a standing desk with two motors, written in Rust with [Embassy](https://embassy.dev).
 
@@ -19,8 +19,8 @@ warranty, and can end that of the maker.
 
 ## Hardware
 
-Jiecang `JCB36NE2A4-230`, and no other type: STM32G070CB with these [pins](docs/hardware.md). The handset is not supported: only the remote control moves the
-desk.
+Jiecang `JCB36NE2A4-230`, and no other type: STM32G070CB with these [pins](docs/hardware.md). The handset is not supported: only the remote
+control moves the desk.
 
 ## Building
 
@@ -34,8 +34,9 @@ cargo make flash-keep  # write it by a probe and keep position, presets and sett
 cargo make ota 1.0.1   # set the version and build the file for an update by the remote control
 ```
 
-**Read [Flashing](docs/flashing.md) and make a [backup](docs/flashing.md#backup) before the first installation.** It erases the original firmware. After
-`cargo make flash` the desk needs its reference and new presets: send `Home`, the button "Find Reference" of the component for ESPHome.
+**Read [Flashing](docs/flashing.md) and make a [backup](docs/flashing.md#backup) before the first installation.** It erases the original
+firmware. After `cargo make flash` the desk needs its reference and new presets: send `Home`, the button "Find Reference" of the component
+for ESPHome.
 
 Later firmwares come by the remote control and keep position, presets and settings, see [Updates](docs/update.md).
 
@@ -43,7 +44,7 @@ Later firmwares come by the remote control and keep position, presets and settin
 
 | Path     | Contents                                                          |
 | -------- | ----------------------------------------------------------------- |
-| `boards` | Firmware of the controller with its drivers, and its loader       |
+| `boards` | `controller` with its firmware and its loader                     |
 | `crates` | Crates without hardware, see [Architecture](docs/architecture.md) |
 | `docs`   | [Documentation](docs/README.md)                                   |
 | `tools`  | Makes and checks the image                                        |

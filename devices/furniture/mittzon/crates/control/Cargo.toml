@@ -1,5 +1,5 @@
 [package]
-name = "deskshift-control"
+name = "mittzon-control"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,7 +7,7 @@ publish.workspace = true
 description = "Movement and protections of a standing desk"
 
 [dependencies]
-deskshift-model.workspace = true
+mittzon-model.workspace = true
 
 [lib]
 bench = false

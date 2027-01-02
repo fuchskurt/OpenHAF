@@ -17,14 +17,6 @@ use crate::{
 };
 use controller::PROFILE;
 use cortex_m_rt::entry;
-use deskshift_app::{
-    board::System as _,
-    channels::wiring::{self, Ports, Wires},
-    storage::{Layout, Memory, Store},
-};
-use deskshift_loader::{PAGE_U32, RECORDS_U32};
-use deskshift_model::legs::Legs;
-use deskshift_protocol::{VERSION, reply::Identity};
 use embassy_executor::{Executor, InterruptExecutor, SpawnError, SpawnToken, Spawner};
 use embassy_futures::block_on;
 use embassy_stm32::{
@@ -35,6 +27,14 @@ use embassy_stm32::{
     usart::Uart,
     wdg::IndependentWatchdog,
 };
+use mittzon_app::{
+    board::System as _,
+    channels::wiring::{self, Ports, Wires},
+    storage::{Layout, Memory, Store},
+};
+use mittzon_loader::{PAGE_U32, RECORDS_U32};
+use mittzon_model::legs::Legs;
+use mittzon_protocol::{VERSION, reply::Identity};
 use static_cell::StaticCell;
 
 /// Pages of the records.

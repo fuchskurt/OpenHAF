@@ -1,14 +1,14 @@
 //! Desk with its guard and its flash.
 
 use crate::leg::Leg;
-use deskshift_control::{
+use mittzon_control::{
     desk::{Desk, Experience, Facts, Note},
     guard::{Evidence, Guard, permit::Permit},
     profile::Profile,
     sensors::{SCANS, Scan},
     stage::Output,
 };
-use deskshift_model::{
+use mittzon_model::{
     command::{Command, Movement, Ticket},
     fault::Fault,
     legs::Legs,

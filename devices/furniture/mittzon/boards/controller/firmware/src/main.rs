@@ -1,4 +1,4 @@
-//! `DeskShift` for a board with the STM32G070CB.
+//! Firmware for the controller of the MITTZON with the STM32G070CB.
 
 #![cfg_attr(target_arch = "arm", no_std, no_main)]
 #![cfg_attr(target_arch = "arm", feature(const_trait_impl, impl_trait_in_assoc_type, integer_casts))]

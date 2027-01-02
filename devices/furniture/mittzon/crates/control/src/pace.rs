@@ -1,7 +1,7 @@
 //! Speeds of both legs on the way to a height.
 
 use crate::speed::INTERVAL;
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     legs::Legs,
     units::{Speed, Steps},
@@ -287,7 +287,7 @@ mod tests {
     use super::{Pace, Pacing, Strain};
     use alloc::vec::Vec;
     use core::iter::repeat_with;
-    use deskshift_model::{
+    use mittzon_model::{
         command::Direction,
         legs::Legs,
         units::{Speed, Steps},

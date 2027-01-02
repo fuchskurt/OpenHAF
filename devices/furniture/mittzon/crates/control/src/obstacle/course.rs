@@ -4,7 +4,7 @@
 //! the last free ways does not.
 
 use super::{Limits, Relief};
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     units::{Speed, Steps},
 };

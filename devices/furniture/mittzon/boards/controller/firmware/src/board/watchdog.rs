@@ -1,7 +1,7 @@
 //! Independent watchdog.
 
-use deskshift_app::board::Watchdog;
 use embassy_stm32::{peripherals::IWDG, wdg::IndependentWatchdog};
+use mittzon_app::board::Watchdog;
 
 /// Timeout in µs.
 pub const TIMEOUT: u32 = 250_000;

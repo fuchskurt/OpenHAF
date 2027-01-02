@@ -1,4 +1,4 @@
-# deskshift-app
+# mittzon-app
 
 Tasks, channels and records of a standing desk, independent of the chip and the board.
 

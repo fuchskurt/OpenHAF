@@ -12,14 +12,14 @@ use crate::board::{
 };
 use controller::PROFILE;
 use core::future::Future;
-use deskshift_app::{
+use embassy_stm32::{flash::Flash, mode::Async};
+use mittzon_app::{
     storage::Store,
     tasks::{guard, keeper, lift, remote, supervisor},
 };
-use deskshift_control::desk::{Experience, Note};
-use deskshift_model::settings::Settings;
-use deskshift_protocol::reply::Identity;
-use embassy_stm32::{flash::Flash, mode::Async};
+use mittzon_control::desk::{Experience, Note};
+use mittzon_model::settings::Settings;
+use mittzon_protocol::reply::Identity;
 
 /// Records in the flash of the chip.
 pub type Records = Store<Flash<'static, Async>, Checker>;

@@ -14,7 +14,7 @@ use std::{
 };
 
 /// Aliases of the loader and the firmware for Cargo, with their names.
-const PROGRAMS: [[&str; 2]; 2] = [["loader", "deskshift-stm32g070-loader"], ["image", "deskshift-stm32g070"]];
+const PROGRAMS: [[&str; 2]; 2] = [["loader", "mittzon-controller-loader"], ["image", "mittzon-controller"]];
 
 /// Folder for the built programs, which its end removes.
 struct Folder(PathBuf);

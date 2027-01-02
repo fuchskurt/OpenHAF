@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["boards/*", "crates/*"]
+members = ["boards/*/*", "crates/*"]
 # Host tools with their own workspaces.
 exclude = ["tools"]
 
@@ -13,11 +13,6 @@ publish = false
 [workspace.dependencies]
 cortex-m = { git = "https://github.com/rust-embedded/cortex-m", branch = "main" }
 cortex-m-rt = { git = "https://github.com/rust-embedded/cortex-m", branch = "main" }
-deskshift-app = { path = "crates/app" }
-deskshift-control = { path = "crates/control" }
-deskshift-loader = { path = "crates/loader" }
-deskshift-model = { path = "crates/model" }
-deskshift-protocol = { path = "crates/protocol" }
 embassy-executor = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
 embassy-futures = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
 # Its handler of the NMI is in `rt`, and the loader has one of its own.
@@ -26,6 +21,11 @@ embassy-sync = { git = "https://github.com/embassy-rs/embassy", branch = "main" 
 embassy-time = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
 embassy-time-driver = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
 embassy-time-queue-utils = { git = "https://github.com/embassy-rs/embassy", branch = "main" }
+mittzon-app = { path = "crates/app" }
+mittzon-control = { path = "crates/control" }
+mittzon-loader = { path = "crates/loader" }
+mittzon-model = { path = "crates/model" }
+mittzon-protocol = { path = "crates/protocol" }
 portable-atomic = { git = "https://github.com/taiki-e/portable-atomic", branch = "main" }
 static_cell = { git = "https://github.com/embassy-rs/static-cell", branch = "main" }
 

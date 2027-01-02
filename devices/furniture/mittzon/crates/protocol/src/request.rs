@@ -4,7 +4,7 @@ use crate::{
     codec::{Reader, Writer},
     frame::Packet,
 };
-use deskshift_model::{
+use mittzon_model::{
     command::{Direction, Ticket},
     settings::{Lock, Sensitivity, Share, Slot},
     units::Height,
@@ -180,7 +180,7 @@ impl Request {
 mod tests {
     use super::{Interval, Request, Travel};
     use crate::frame::{Bytes, Packet};
-    use deskshift_model::{
+    use mittzon_model::{
         command::{Direction, Ticket},
         settings::{Lock, Sensitivity, Share, Slot},
         units::Height,

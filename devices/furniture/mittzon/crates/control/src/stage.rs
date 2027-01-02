@@ -4,7 +4,7 @@
 //! there only the enable lines keep the motors off. So a line is low before its
 //! enable line rises, and the enable lines are low before it is released.
 
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     legs::Legs,
     time::{Moment, Span},
@@ -97,7 +97,7 @@ impl Stage {
 #[cfg(test)]
 mod tests {
     use super::{Output, Stage};
-    use deskshift_model::{
+    use mittzon_model::{
         command::Direction,
         legs::Legs,
         time::{Moment, Span},

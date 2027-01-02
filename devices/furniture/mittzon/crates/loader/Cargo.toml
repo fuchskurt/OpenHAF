@@ -1,5 +1,5 @@
 [package]
-name = "deskshift-loader"
+name = "mittzon-loader"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,10 +7,10 @@ publish.workspace = true
 description = "Check and installation of the firmware, independent of the chip"
 
 [dependencies]
-deskshift-model.workspace = true
+mittzon-model.workspace = true
 
 [dev-dependencies]
-deskshift-protocol.workspace = true
+mittzon-protocol.workspace = true
 
 [lib]
 bench = false

@@ -5,14 +5,14 @@ use crate::board::{
     motors::{self, Motors, Trip},
     surge::Surge,
 };
-use deskshift_app::board::{Lapse, Lift};
-use deskshift_control::{sensors::Frame, stage::Output};
 use embassy_stm32::{
     Peri,
     gpio::{Level, Output as Line, Speed},
     peripherals::{ADC1, DMA1_CH1, PA2, PC13},
 };
 use embassy_time::{Duration, Timer};
+use mittzon_app::board::{Lapse, Lift};
+use mittzon_control::{sensors::Frame, stage::Output};
 
 /// Time until the sensors are ready.
 const SETTLING: Duration = Duration::from_millis(100);

@@ -7,10 +7,10 @@ use crate::{
     channels::port::{Reader, Writer},
     storage::{Memory, Store, journal::Failure},
 };
-use deskshift_control::desk::{Experience, Note};
-use deskshift_model::{checksum::Checksum, settings::Settings};
 use embassy_futures::select::{Either3, select3};
 use embedded_storage_async::nor_flash::NorFlash;
+use mittzon_control::desk::{Experience, Note};
+use mittzon_model::{checksum::Checksum, settings::Settings};
 
 /// Attempts to write a record.
 const TRIES: u8 = 3;
@@ -130,17 +130,17 @@ mod tests {
         storage::{Layout, Memory, Store},
         test_support::{Memory as Chip, PAGE},
     };
-    use deskshift_control::{
+    use embassy_futures::block_on;
+    use mittzon_control::{
         desk::{Experience, Note},
         obstacle::start::{Extent, Habit},
     };
-    use deskshift_model::{
+    use mittzon_model::{
         checksum::Software,
         legs::Legs,
         settings::{Lock, Settings},
         units::{Duty, Level, Speed, Steps},
     };
-    use embassy_futures::block_on;
 
     /// Layout of the tests.
     const LAYOUT: Layout = Layout { offset: PAGE, page: PAGE, pages: 2 };

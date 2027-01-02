@@ -4,13 +4,13 @@ use crate::channels::{
     liveness::Sign,
     port::{Reader, Writer},
 };
-use deskshift_control::{
+use embassy_time::{Duration, with_timeout};
+use mittzon_control::{
     guard::{Evidence, Guard, permit::Permit},
     profile::Profile,
     stage::Output,
 };
-use deskshift_model::fault::Fault;
-use embassy_time::{Duration, with_timeout};
+use mittzon_model::fault::Fault;
 
 /// Longest time between two frames while the motors are on.
 const SILENCE: Duration = Duration::from_millis(5);
@@ -71,9 +71,9 @@ mod tests {
         pin::pin,
         task::{Context, Waker},
     };
-    use deskshift_control::{guard::Evidence, stage::Output};
-    use deskshift_model::{command::Direction, fault::Fault, legs::Legs, units::Duty};
     use embassy_time::{Duration, MockDriver};
+    use mittzon_control::{guard::Evidence, stage::Output};
+    use mittzon_model::{command::Direction, fault::Fault, legs::Legs, units::Duty};
 
     #[test]
     fn only_high_enable_lines_need_a_frame_within_5_ms() {

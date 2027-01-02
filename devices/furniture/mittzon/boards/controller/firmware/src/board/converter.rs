@@ -2,8 +2,6 @@
 
 use crate::board::{Irqs, surge::Surge};
 use controller::SURGE;
-use deskshift_control::sensors::{Frame, SCANS, Scan};
-use deskshift_model::{legs::Legs, units::Level};
 use embassy_stm32::{
     Peri,
     adc::{
@@ -23,6 +21,8 @@ use embassy_stm32::{
     pac::{self, adc::Adc as Registers},
     peripherals::{ADC1, DMA1_CH1, PA3, PA6, PA7, PB1, PB2, PB10, PB11, PB12},
 };
+use mittzon_control::sensors::{Frame, SCANS, Scan};
+use mittzon_model::{legs::Legs, units::Level};
 
 /// Number of inputs.
 const INPUTS: usize = 8;

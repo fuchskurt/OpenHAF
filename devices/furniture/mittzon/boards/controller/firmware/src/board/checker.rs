@@ -2,12 +2,12 @@
 //! control.
 
 use core::cell::RefCell;
-use deskshift_model::checksum::Checksum;
 use embassy_stm32::{
     Peri,
     crc::{Config, ConfigError, Crc, InputReverseConfig, PolySize},
     peripherals::CRC,
 };
+use mittzon_model::checksum::Checksum;
 
 /// Polynomial of IEEE 802.3.
 const POLYNOMIAL: u32 = 0x04C1_1DB7;

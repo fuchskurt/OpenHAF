@@ -9,7 +9,7 @@
 #![forbid(unsafe_code)]
 #![feature(const_trait_impl, integer_casts)]
 
-use deskshift_control::{
+use mittzon_control::{
     budget,
     guard,
     hall::{Window, Windows},
@@ -17,7 +17,7 @@ use deskshift_control::{
     pace::Pacing,
     profile::{Duties, Gauges, Homing, Profile, Reserve, Scale, Supply, Travel},
 };
-use deskshift_model::{
+use mittzon_model::{
     time::Span,
     units::{Duty, Gauge, Height, Level, Speed, Temperature, Thermistor},
 };
@@ -227,11 +227,11 @@ const fn window(from: u32, to: u32) -> Window {
 #[cfg(test)]
 mod tests {
     use super::{CURRENT, PROFILE, SUPPLY, SURGE};
-    use deskshift_control::{
+    use mittzon_control::{
         hall::{Window, Windows},
         obstacle::{Relief, Rise, Way},
     };
-    use deskshift_model::units::{Duty, Gauge, Level, Speed, Steps, Temperature};
+    use mittzon_model::units::{Duty, Gauge, Level, Speed, Steps, Temperature};
 
     #[test]
     fn the_limits_have_their_readings() {

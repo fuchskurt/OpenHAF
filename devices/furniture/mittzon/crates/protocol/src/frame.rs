@@ -1,6 +1,6 @@
 //! Frames: a body with a checksum, without zeros between two zeros.
 
-use deskshift_model::checksum::{Checksum, crc32};
+use mittzon_model::checksum::{Checksum, crc32};
 
 /// Longest content of a message.
 pub const LONGEST: usize = 48;

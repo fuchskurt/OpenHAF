@@ -1,4 +1,4 @@
-# deskshift-simulator
+# mittzon-simulator
 
 Simulated desk for the tests of movement and protections.
 

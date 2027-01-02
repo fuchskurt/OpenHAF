@@ -13,7 +13,7 @@ use crate::{
     speed::{INTERVAL, Model, Regulator},
     window::Window,
 };
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     legs::{Leg, Legs},
     observation::Refusal,

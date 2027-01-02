@@ -4,11 +4,11 @@ pub mod liveness;
 pub mod port;
 pub mod wiring;
 
-use deskshift_model::{
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
+use mittzon_model::{
     command::Command,
     observation::{Diagnosis, Extremes, Incident, Lifetime},
 };
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
 
 /// Queue of commands.
 pub type Commands = Channel<CriticalSectionRawMutex, Command, 4>;

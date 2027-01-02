@@ -215,17 +215,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
-name = "deskshift-loader"
-version = "1.0.0"
-dependencies = [
- "deskshift-model",
-]
-
-[[package]]
-name = "deskshift-model"
-version = "1.0.0"
-
-[[package]]
 name = "docsplay"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -375,8 +364,8 @@ dependencies = [
 name = "image"
 version = "1.0.0"
 dependencies = [
- "deskshift-loader",
- "deskshift-model",
+ "mittzon-loader",
+ "mittzon-model",
  "object",
  "probe-rs",
 ]
@@ -573,6 +562,17 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "mittzon-loader"
+version = "1.0.0"
+dependencies = [
+ "mittzon-model",
+]
+
+[[package]]
+name = "mittzon-model"
+version = "1.0.0"
 
 [[package]]
 name = "nix"

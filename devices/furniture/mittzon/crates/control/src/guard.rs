@@ -8,7 +8,7 @@ use crate::{
     stage::Output,
     window::{self, Window},
 };
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     fault::Fault,
     legs::{Leg, Legs},

@@ -15,7 +15,7 @@ use crate::{
     speed::Model,
     stage::{Output, Stage},
 };
-use deskshift_model::{
+use mittzon_model::{
     command::{Command, Direction, LEASE, Movement, Ticket},
     fault::Fault,
     legs::{Leg, Legs},

@@ -1,7 +1,7 @@
 //! Numbers of the values in a message.
 
 use crate::frame::{Bytes, LONGEST};
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     fault::Fault,
     legs::{Leg, Legs},
@@ -292,7 +292,7 @@ impl Code for Slot {
 mod tests {
     use super::Code;
     use core::fmt::Debug;
-    use deskshift_model::{
+    use mittzon_model::{
         command::Direction,
         fault::Fault,
         observation::{Activity, Outcome, Refusal},

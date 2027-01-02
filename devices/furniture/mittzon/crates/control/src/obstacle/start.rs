@@ -5,7 +5,7 @@
 
 use super::{Limits, REPEATS, Relief};
 use crate::sensors::Reading;
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     legs::Legs,
     units::{Duty, Level, Speed},

@@ -5,8 +5,8 @@ use crate::{
     vectors::{CORE, FLASH, LOADER, MEMORY, ROOM, SIZE, check},
 };
 use core::panic::AssertUnwindSafe;
-use deskshift_loader::{FIRMWARE, Loader, MEMORY_U32, PAGE, PAGES, Port, RECORDS, Room, SEAL};
-use deskshift_model::checksum::Software;
+use mittzon_loader::{FIRMWARE, Loader, MEMORY_U32, PAGE, PAGES, Port, RECORDS, Room, SEAL};
+use mittzon_model::checksum::Software;
 use std::{fs, panic};
 
 /// Time in ms after which a loader that still waits has found no firmware.
@@ -115,11 +115,11 @@ fn the_linker_and_the_loader_have_the_same_layout() {
     assert_eq!(ROOM.end.strict_add(8), 0x0801_E800, "the seal ends before the records");
     assert_eq!(Some(ROOM.end.strict_add(8)), records, "the seal ends before the records");
     assert_eq!(PAGE.strict_mul(PAGES), RECORDS.strict_sub(FIRMWARE), "whole pages");
-    let loader = memory("boards/loader/memory.x", "FLASH");
+    let loader = memory("boards/controller/loader/memory.x", "FLASH");
     assert_eq!(loader, Some([LOADER.start, LOADER.end.strict_sub(LOADER.start)]), "the loader");
-    let firmware = memory("boards/controller/memory.x", "FLASH");
+    let firmware = memory("boards/controller/firmware/memory.x", "FLASH");
     assert_eq!(firmware, Some([ROOM.start, ROOM.end.strict_sub(ROOM.start)]), "the firmware");
-    for file in ["boards/loader/memory.x", "boards/controller/memory.x"] {
+    for file in ["boards/controller/loader/memory.x", "boards/controller/firmware/memory.x"] {
         assert_eq!(memory(file, "RAM"), Some([MEMORY, SIZE]), "{file}");
     }
 }

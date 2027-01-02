@@ -7,8 +7,8 @@ description = "Makes the content of the flash, and writes the flash by a probe"
 publish = false
 
 [dependencies]
-deskshift-loader = { path = "../../crates/loader" }
-deskshift-model = { path = "../../crates/model" }
+mittzon-loader = { path = "../../crates/loader" }
+mittzon-model = { path = "../../crates/model" }
 probe-rs = { version = "0.32", optional = true, default-features = false, features = ["builtin-targets", "cmsisdap_v1"] }
 object = { version = "0.37", default-features = false, features = ["elf", "read_core", "std"] }
 

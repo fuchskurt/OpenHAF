@@ -5,8 +5,8 @@ use crate::{
     board::{System, Watchdog},
     channels::liveness::Watch,
 };
-use deskshift_control::liveness::Liveness;
 use embassy_time::{Duration, Ticker};
+use mittzon_control::liveness::Liveness;
 
 /// Interval between two checks.
 const STEP: Duration = Duration::from_millis(50);

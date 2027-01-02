@@ -6,8 +6,8 @@ use crate::board::{clocks::MEGAHERTZ, motors};
 use core::panic::PanicInfo;
 use cortex_m::{asm, interrupt, peripheral::SCB};
 use cortex_m_rt::{ExceptionFrame, exception};
-use deskshift_app::board::System;
 use embassy_stm32::pac;
+use mittzon_app::board::System;
 
 /// Cycles between the fall of an enable line and the release of the inputs, 2
 /// ms.

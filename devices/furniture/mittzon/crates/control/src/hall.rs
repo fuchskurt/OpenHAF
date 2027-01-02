@@ -1,6 +1,6 @@
 //! Position of a leg from the voltage of its two Hall sensors.
 
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     units::{Level, Steps},
 };

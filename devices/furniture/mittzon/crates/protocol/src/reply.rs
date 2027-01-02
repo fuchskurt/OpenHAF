@@ -4,7 +4,7 @@ use crate::{
     codec::{Code, Reader, Writer},
     frame::Packet,
 };
-use deskshift_model::{
+use mittzon_model::{
     command::Ticket,
     observation::{Diagnosis, Extremes, Incident, Lifetime, Status, Traffic},
     settings::Settings,
@@ -269,7 +269,7 @@ fn incident(content: &mut Reader<'_>) -> Option<Reply> {
 #[cfg(test)]
 mod tests {
     use super::{Identity, Metrics, Reply, UNASKED};
-    use deskshift_model::{
+    use mittzon_model::{
         checksum::Software,
         command::{Direction, Ticket},
         fault::Fault,

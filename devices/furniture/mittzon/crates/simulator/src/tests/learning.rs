@@ -1,8 +1,8 @@
 use super::level;
 use crate::bench::Bench;
 use controller::PROFILE;
-use deskshift_control::desk::Experience;
-use deskshift_model::{
+use mittzon_control::desk::Experience;
+use mittzon_model::{
     command::{Command, Direction, Movement},
     legs::Legs,
     observation::{Lifetime, Outcome},

@@ -2,8 +2,8 @@
 //!
 //! The newest record stays readable whenever the supply is lost.
 
-use deskshift_model::checksum::{Checksum, crc32};
 use embedded_storage_async::nor_flash::NorFlash;
+use mittzon_model::checksum::{Checksum, crc32};
 
 /// Length of the mark behind a record, which stays erased until the record is
 /// marked. The flash takes each double word only once.

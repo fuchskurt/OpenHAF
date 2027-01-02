@@ -1,6 +1,6 @@
 //! Leg with its motor, its Hall sensors and what is in its way.
 
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     units::{Duty, Level},
 };

@@ -6,8 +6,8 @@ pub mod lift;
 pub mod remote;
 pub mod supervisor;
 
-use deskshift_model::time::Moment;
 use embassy_time::Instant;
+use mittzon_model::time::Moment;
 
 /// Get the time since the start.
 #[must_use = "the time is only read"]

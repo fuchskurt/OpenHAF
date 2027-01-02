@@ -1,7 +1,7 @@
 //! Values of a desk.
 
 use crate::{budget, guard, hall::Windows, obstacle, pace::Pacing};
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     legs::Legs,
     time::Span,
@@ -201,7 +201,7 @@ pub struct Profile {
 #[cfg(test)]
 mod tests {
     use super::Scale;
-    use deskshift_model::{
+    use mittzon_model::{
         legs::Legs,
         units::{Height, Steps},
     };

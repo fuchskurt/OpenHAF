@@ -1,6 +1,6 @@
 //! Supervision of the critical tasks.
 
-use deskshift_model::time::{Moment, Span};
+use mittzon_model::time::{Moment, Span};
 
 /// Number of supervised tasks.
 pub const TASKS: usize = 2;
@@ -49,7 +49,7 @@ impl Liveness {
 #[cfg(test)]
 mod tests {
     use super::{Liveness, RESTING, TASKS};
-    use deskshift_model::time::{Moment, Span};
+    use mittzon_model::time::{Moment, Span};
 
     /// Get the moment after `millis`.
     fn at(millis: u32) -> Moment { Moment::START.after(Span::from_millis(millis)) }

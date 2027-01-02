@@ -1,13 +1,13 @@
 //! Answers the requests of the remote control.
 
 use crate::channels::Report;
-use deskshift_model::{
+use mittzon_model::{
     command::{Command, Movement, Ticket},
     observation::{Activity, Incident, Outcome, Status, Traffic},
     settings::{Settings, Slot},
     units::Height,
 };
-use deskshift_protocol::{
+use mittzon_protocol::{
     reply::{Identity, Metrics, Reply},
     request::{Interval, Request, Travel},
 };
@@ -227,14 +227,14 @@ impl Office {
 mod tests {
     use super::{Action, Office};
     use crate::channels::Report;
-    use deskshift_model::{
+    use mittzon_model::{
         command::{Command, Movement, Ticket},
         fault::Fault,
         observation::{Activity, Incident, Outcome, Readings, Status},
         settings::{Lock, Settings, Slot},
         units::Height,
     };
-    use deskshift_protocol::{
+    use mittzon_protocol::{
         reply::{Identity, Reply},
         request::{Request, Travel},
     };

@@ -1,6 +1,6 @@
 //! Way of a leg in the last 100 ms.
 
-use deskshift_model::{
+use mittzon_model::{
     time::{Moment, Span},
     units::Steps,
 };

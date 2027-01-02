@@ -11,21 +11,21 @@ use crate::{
         port::{Reader, Writer},
     },
 };
-use deskshift_control::{
+use embassy_time::{Duration, with_timeout};
+use mittzon_control::{
     desk::{Desk, Experience, Facts, Note},
     guard::{Evidence, permit::Permit},
     profile::Profile,
     sensors::Frame,
     stage::Output,
 };
-use deskshift_model::{
+use mittzon_model::{
     command::Command,
     fault::Fault,
     observation::{Activity, Incident, Status},
     settings::Settings,
     time::{Moment, Span},
 };
-use embassy_time::{Duration, with_timeout};
 
 /// Longest time for a frame.
 const FRAME: Duration = Duration::from_millis(5);

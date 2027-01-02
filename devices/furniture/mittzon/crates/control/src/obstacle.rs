@@ -9,7 +9,7 @@ pub mod start;
 
 use crate::sensors::Reading;
 use course::{Course, Track};
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     legs::Legs,
     settings::Sensitivity,

@@ -1,7 +1,7 @@
 use super::{Failure, Journal};
 use crate::test_support::{Memory, PAGE};
-use deskshift_model::checksum::Software;
 use embassy_futures::block_on;
+use mittzon_model::checksum::Software;
 
 /// Offset of the journal.
 const OFFSET: u32 = PAGE;

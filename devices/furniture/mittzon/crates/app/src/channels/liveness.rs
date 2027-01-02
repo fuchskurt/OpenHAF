@@ -1,7 +1,7 @@
 //! Round counters of the critical tasks.
 
 use core::sync::atomic::{AtomicU32, Ordering};
-use deskshift_control::liveness::{RESTING, Rounds, TASKS};
+use mittzon_control::liveness::{RESTING, Rounds, TASKS};
 
 /// Round counters.
 #[derive(Debug)]

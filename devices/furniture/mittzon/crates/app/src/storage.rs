@@ -5,10 +5,10 @@ pub mod record;
 
 #[cfg(test)]
 use crate::test_support::Memory as Chip;
-use deskshift_control::desk::{Experience, Note};
-use deskshift_model::{checksum::Checksum, settings::Settings};
 use embedded_storage_async::nor_flash::NorFlash;
 use journal::{Failure, Journal};
+use mittzon_control::desk::{Experience, Note};
+use mittzon_model::{checksum::Checksum, settings::Settings};
 
 /// Place of the records in the flash.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -1,4 +1,4 @@
-# deskshift-control
+# mittzon-control
 
 Movement and protections of a standing desk with two motors.
 

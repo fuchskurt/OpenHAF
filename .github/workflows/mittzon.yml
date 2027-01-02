@@ -28,12 +28,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: cargo clippy --locked -p deskshift-stm32g070 --target thumbv6m-none-eabi
-      - run: cargo clippy --locked -p deskshift-stm32g070-loader --target thumbv6m-none-eabi
+      - run: cargo clippy --locked -p mittzon-controller --target thumbv6m-none-eabi
+      - run: cargo clippy --locked -p mittzon-controller-loader --target thumbv6m-none-eabi
       - run: cargo install --locked flip-link cargo-make
       - run: cargo loader --locked
       - run: cargo image --locked
-      - run: cargo binary deskshift.bin firmware.update
+      - run: cargo binary mittzon.bin firmware.update
       - run: cargo make check-flash
 
   host:
@@ -48,5 +48,5 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: |
           cargo doc --locked --workspace --no-deps
-          cargo doc --locked --no-deps -p deskshift-stm32g070 --target thumbv6m-none-eabi
-          cargo doc --locked --no-deps -p deskshift-stm32g070-loader --target thumbv6m-none-eabi
+          cargo doc --locked --no-deps -p mittzon-controller --target thumbv6m-none-eabi
+          cargo doc --locked --no-deps -p mittzon-controller-loader --target thumbv6m-none-eabi

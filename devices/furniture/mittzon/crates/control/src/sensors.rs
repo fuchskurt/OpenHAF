@@ -1,7 +1,7 @@
 //! Measurements from the readings of the converter.
 
 use crate::hall::{Counter, Windows};
-use deskshift_model::{
+use mittzon_model::{
     legs::Legs,
     units::{Level, Steps},
 };
@@ -141,7 +141,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::{Mean, SCANS, Scan, mean};
-    use deskshift_model::units::Level;
+    use mittzon_model::units::Level;
 
     #[test]
     fn a_frame_has_one_mean() {

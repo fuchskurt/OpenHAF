@@ -135,92 +135,6 @@ version = "1.3.0"
 source = "git+https://github.com/rust-embedded/critical-section?branch=main#bf5538122dbf93d5a74125efd7d1ccee397efe38"
 
 [[package]]
-name = "deskshift-app"
-version = "1.0.0"
-dependencies = [
- "critical-section",
- "deskshift-control",
- "deskshift-model",
- "deskshift-protocol",
- "deskshift-stm32g070",
- "embassy-futures",
- "embassy-sync",
- "embassy-time",
- "embedded-io-async",
- "embedded-storage-async",
-]
-
-[[package]]
-name = "deskshift-control"
-version = "1.0.0"
-dependencies = [
- "deskshift-model",
-]
-
-[[package]]
-name = "deskshift-loader"
-version = "1.0.0"
-dependencies = [
- "deskshift-model",
- "deskshift-protocol",
-]
-
-[[package]]
-name = "deskshift-model"
-version = "1.0.0"
-
-[[package]]
-name = "deskshift-protocol"
-version = "1.0.0"
-dependencies = [
- "deskshift-model",
-]
-
-[[package]]
-name = "deskshift-simulator"
-version = "1.0.0"
-dependencies = [
- "deskshift-control",
- "deskshift-model",
- "deskshift-stm32g070",
-]
-
-[[package]]
-name = "deskshift-stm32g070"
-version = "1.0.0"
-dependencies = [
- "cortex-m",
- "cortex-m-rt",
- "critical-section",
- "deskshift-app",
- "deskshift-control",
- "deskshift-loader",
- "deskshift-model",
- "deskshift-protocol",
- "embassy-executor",
- "embassy-futures",
- "embassy-stm32",
- "embassy-sync",
- "embassy-time",
- "embassy-time-driver",
- "embassy-time-queue-utils",
- "embedded-io-async",
- "portable-atomic",
- "static_cell",
-]
-
-[[package]]
-name = "deskshift-stm32g070-loader"
-version = "1.0.0"
-dependencies = [
- "cortex-m",
- "cortex-m-rt",
- "deskshift-loader",
- "deskshift-model",
- "embassy-stm32",
-]
-
-[[package]]
 name = "document-features"
 version = "0.2.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -555,6 +469,92 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "mittzon-app"
+version = "1.0.0"
+dependencies = [
+ "critical-section",
+ "embassy-futures",
+ "embassy-sync",
+ "embassy-time",
+ "embedded-io-async",
+ "embedded-storage-async",
+ "mittzon-control",
+ "mittzon-controller",
+ "mittzon-model",
+ "mittzon-protocol",
+]
+
+[[package]]
+name = "mittzon-control"
+version = "1.0.0"
+dependencies = [
+ "mittzon-model",
+]
+
+[[package]]
+name = "mittzon-controller"
+version = "1.0.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "critical-section",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-stm32",
+ "embassy-sync",
+ "embassy-time",
+ "embassy-time-driver",
+ "embassy-time-queue-utils",
+ "embedded-io-async",
+ "mittzon-app",
+ "mittzon-control",
+ "mittzon-loader",
+ "mittzon-model",
+ "mittzon-protocol",
+ "portable-atomic",
+ "static_cell",
+]
+
+[[package]]
+name = "mittzon-controller-loader"
+version = "1.0.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "embassy-stm32",
+ "mittzon-loader",
+ "mittzon-model",
+]
+
+[[package]]
+name = "mittzon-loader"
+version = "1.0.0"
+dependencies = [
+ "mittzon-model",
+ "mittzon-protocol",
+]
+
+[[package]]
+name = "mittzon-model"
+version = "1.0.0"
+
+[[package]]
+name = "mittzon-protocol"
+version = "1.0.0"
+dependencies = [
+ "mittzon-model",
+]
+
+[[package]]
+name = "mittzon-simulator"
+version = "1.0.0"
+dependencies = [
+ "mittzon-control",
+ "mittzon-controller",
+ "mittzon-model",
+]
 
 [[package]]
 name = "mutex-traits"

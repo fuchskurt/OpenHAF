@@ -1,6 +1,6 @@
 //! Hardware of a desk.
 
-use deskshift_control::{sensors::Frame, stage::Output};
+use mittzon_control::{sensors::Frame, stage::Output};
 
 /// Why the hardware has turned the motors off by itself.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

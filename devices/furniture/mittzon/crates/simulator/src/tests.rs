@@ -8,7 +8,7 @@ mod supply;
 
 use crate::bench::Bench;
 use controller::PROFILE;
-use deskshift_model::{legs::Legs, units::Height};
+use mittzon_model::{legs::Legs, units::Height};
 
 /// Create a level desk at `steps` that knows its position and has run for 0.2
 /// s.

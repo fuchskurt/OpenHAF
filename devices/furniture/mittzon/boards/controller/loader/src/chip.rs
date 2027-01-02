@@ -15,8 +15,6 @@ use cortex_m::{
     peripheral::{SYST, syst::SystClkSource},
 };
 use cortex_m_rt::{ExceptionFrame, entry, exception};
-use deskshift_loader::{BAUD, FIRMWARE, Loader, MEMORY, PAGE, PAGES, Port, ROOM, Room};
-use deskshift_model::checksum::Checksum;
 use embassy_stm32::pac::{
     CRC,
     FLASH,
@@ -28,6 +26,8 @@ use embassy_stm32::pac::{
     gpio::vals::{Moder, Ot, Pupdr},
     iwdg::vals::{Key, Pr},
 };
+use mittzon_loader::{BAUD, FIRMWARE, Loader, MEMORY, PAGE, PAGES, Port, ROOM, Room};
+use mittzon_model::checksum::Checksum;
 
 /// Whether a read of the flash had a double error.
 static IS_SPOILT: AtomicBool = AtomicBool::new(false);

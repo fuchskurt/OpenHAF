@@ -11,7 +11,7 @@
 
 #[cfg(test)] extern crate alloc;
 
-use deskshift_model::checksum::{Checksum, crc32};
+use mittzon_model::checksum::{Checksum, crc32};
 
 /// Baud rate of the loader, which a loader in a desk keeps for good.
 pub const BAUD: u32 = 500_000;

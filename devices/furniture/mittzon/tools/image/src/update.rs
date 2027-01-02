@@ -2,8 +2,8 @@
 //! `docs/update.md`.
 
 use core::error::Error;
-use deskshift_loader::{FIRMWARE, SEAL, VERSION};
-use deskshift_model::checksum::{Software, crc32};
+use mittzon_loader::{FIRMWARE, SEAL, VERSION};
+use mittzon_model::checksum::{Software, crc32};
 
 /// Begin of the file for the remote control.
 const MAGIC: [u8; 4] = *b"DSKU";

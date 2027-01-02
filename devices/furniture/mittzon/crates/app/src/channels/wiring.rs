@@ -4,12 +4,12 @@ use crate::{
     channels::{Commands, Report, liveness::Counts, port::State},
     tasks::{guard, keeper, lift, remote, supervisor},
 };
-use deskshift_control::{
+use embassy_sync::channel::Channel;
+use mittzon_control::{
     desk::{Experience, Note},
     guard::{Evidence, permit::Permit},
 };
-use deskshift_model::{fault::Fault, observation::Status, settings::Settings};
-use embassy_sync::channel::Channel;
+use mittzon_model::{fault::Fault, observation::Status, settings::Settings};
 
 /// States and queues between the tasks.
 #[derive(Debug)]

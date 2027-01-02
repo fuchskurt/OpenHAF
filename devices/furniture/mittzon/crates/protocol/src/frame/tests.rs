@@ -1,5 +1,5 @@
 use super::{Bytes, FRAME, LONGEST, Packet, Parser, Received};
-use deskshift_model::checksum::Software;
+use mittzon_model::checksum::Software;
 
 /// Create a packet with `content`.
 fn packet(content: &[u8]) -> Packet {

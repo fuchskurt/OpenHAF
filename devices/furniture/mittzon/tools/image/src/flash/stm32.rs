@@ -3,7 +3,7 @@
 use super::Result;
 use crate::vectors::{FLASH, LOADER};
 use core::{result, time::Duration};
-use deskshift_loader::{FIRMWARE, PAGE_U32};
+use mittzon_loader::{FIRMWARE, PAGE_U32};
 use probe_rs::{
     Core,
     MemoryInterface as _,
@@ -589,7 +589,7 @@ mod tests {
         without_protection,
     };
     use crate::vectors::FLASH;
-    use deskshift_loader::FIRMWARE;
+    use mittzon_loader::FIRMWARE;
 
     #[test]
     fn only_the_right_chip_is_accepted() {

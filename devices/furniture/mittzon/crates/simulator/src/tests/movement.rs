@@ -1,7 +1,7 @@
 use super::{level, mm};
 use crate::{bench::Bench, leg::Leg};
 use controller::PROFILE;
-use deskshift_model::{
+use mittzon_model::{
     command::{Command, Direction, Movement, Ticket},
     legs::Legs,
     observation::{Activity, Outcome, Refusal},

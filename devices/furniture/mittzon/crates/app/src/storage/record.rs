@@ -1,7 +1,7 @@
 //! Content of the records.
 
 use crate::storage::Memory;
-use deskshift_control::{
+use mittzon_control::{
     desk::{Experience, Note},
     obstacle::{
         observer::Normal,
@@ -9,7 +9,7 @@ use deskshift_control::{
     },
     speed::Model,
 };
-use deskshift_model::{
+use mittzon_model::{
     legs::Legs,
     observation::Lifetime,
     settings::{Lock, Sensitivity, Settings, Share},
@@ -240,7 +240,7 @@ mod tests {
         to_settings,
     };
     use crate::storage::Memory;
-    use deskshift_control::{
+    use mittzon_control::{
         desk::{Experience, Note},
         obstacle::{
             observer::Normal,
@@ -248,7 +248,7 @@ mod tests {
         },
         speed::Model,
     };
-    use deskshift_model::{
+    use mittzon_model::{
         legs::Legs,
         observation::Lifetime,
         settings::{Lock, Sensitivity, Settings, Share},

@@ -1,4 +1,4 @@
-# deskshift-protocol
+# mittzon-protocol
 
 Protocol between the desk and its remote control, see [docs/protocol.md](../../docs/protocol.md).
 

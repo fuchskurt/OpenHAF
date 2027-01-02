@@ -7,7 +7,7 @@
 //! time constant of the motor is needed, only what is normal for this desk.
 
 use crate::sensors::Reading;
-use deskshift_model::{
+use mittzon_model::{
     legs::Legs,
     units::{Duty, Speed},
 };
@@ -139,7 +139,7 @@ impl Observer {
 mod tests {
     use super::{Normal, Observer};
     use crate::sensors::Reading;
-    use deskshift_model::{
+    use mittzon_model::{
         legs::Legs,
         units::{Duty, Level, Speed},
     };

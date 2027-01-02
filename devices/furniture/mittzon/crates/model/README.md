@@ -1,4 +1,4 @@
-# deskshift-model
+# mittzon-model
 
 Types that the crates of the firmware exchange.
 

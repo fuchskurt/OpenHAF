@@ -1,7 +1,7 @@
 //! Stack pointer and vectors of an image.
 
 use core::{error::Error, ops::Range};
-use deskshift_loader::{FIRMWARE_U32, MEMORY_U32, SEAL_U32};
+use mittzon_loader::{FIRMWARE_U32, MEMORY_U32, SEAL_U32};
 
 /// Start of the flash.
 pub const FLASH: u32 = MEMORY_U32;

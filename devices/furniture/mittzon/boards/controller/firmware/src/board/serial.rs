@@ -1,6 +1,5 @@
 //! Serial port of the remote control.
 
-use deskshift_protocol::BAUD;
 use embassy_stm32::{
     dma::RingBufferTableSlot,
     mode::Async,
@@ -8,6 +7,7 @@ use embassy_stm32::{
     usart::{Config, Error, OutputConfig, RingBufferedUartRx, Uart, UartTx},
 };
 use embedded_io_async::{ErrorType, Read};
+use mittzon_protocol::BAUD;
 
 /// Bytes that arrive while a frame is handled.
 const ROOM: usize = 256;

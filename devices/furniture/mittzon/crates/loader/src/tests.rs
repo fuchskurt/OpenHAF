@@ -1,7 +1,7 @@
 use super::{GAP, LAST, LONGEST, Loader, PAGE, PAGES, PATIENCE, Port, ROOM, Room, SEAL, SHORTEST, WINDOW};
 use alloc::{collections::VecDeque, vec, vec::Vec};
 use core::mem;
-use deskshift_model::checksum::{Software, crc32};
+use mittzon_model::checksum::{Software, crc32};
 
 /// Time in ms after which a loader that still waits fails the test.
 const FOREVER: u32 = 10_000_000;
@@ -619,7 +619,7 @@ fn a_seal_covers_the_entry() {
 
 #[test]
 fn the_remote_control_has_one_baud_rate() {
-    assert_eq!(super::BAUD, deskshift_protocol::BAUD, "the loader and the firmware");
+    assert_eq!(super::BAUD, mittzon_protocol::BAUD, "the loader and the firmware");
 }
 
 #[test]

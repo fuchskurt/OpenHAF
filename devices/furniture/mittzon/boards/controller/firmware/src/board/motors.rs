@@ -4,8 +4,6 @@
 //! while the firmware starts the pulse again, whatever the processor does.
 
 use crate::board::clocks::MEGAHERTZ;
-use deskshift_control::stage::Output;
-use deskshift_model::{command::Direction, legs::Legs, units::Duty};
 use embassy_stm32::{
     Peri,
     gpio::{AfType, Flex, OutputType, Speed},
@@ -18,6 +16,8 @@ use embassy_stm32::{
         low_level::{OutputCompareMode, Timer},
     },
 };
+use mittzon_control::stage::Output;
+use mittzon_model::{command::Direction, legs::Legs, units::Duty};
 use portable_atomic::{AtomicBool, Ordering};
 
 /// Alternate function of TIM15 at PB14 and PB15.

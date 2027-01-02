@@ -1,6 +1,6 @@
 //! Permission that expires.
 
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     time::{Moment, Span},
 };

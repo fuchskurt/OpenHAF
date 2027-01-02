@@ -1,5 +1,5 @@
 use super::{Counter, Window, Windows};
-use deskshift_model::units::{Level, Steps};
+use mittzon_model::units::{Level, Steps};
 
 /// Windows of the four states, with 8 bits.
 const WINDOWS: Windows = Windows([window(193, 220), window(245, 255), window(160, 189), window(87, 145)]);

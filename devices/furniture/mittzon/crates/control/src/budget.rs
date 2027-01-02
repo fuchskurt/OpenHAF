@@ -1,6 +1,6 @@
 //! Time that the motors may work, which keeps them from getting too hot.
 
-use deskshift_model::time::{Moment, Span};
+use mittzon_model::time::{Moment, Span};
 
 /// Number of parts of the window.
 const PARTS: usize = 20;
@@ -141,7 +141,7 @@ impl Budget {
 #[cfg(test)]
 mod tests {
     use super::{Allowance, Budget, Limits};
-    use deskshift_model::time::{Moment, Span};
+    use mittzon_model::time::{Moment, Span};
 
     /// Limits for the tests.
     const LIMITS: Limits = Limits { slow: Span::from_secs(150), stop: Span::from_secs(240) };

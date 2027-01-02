@@ -1,5 +1,5 @@
 use controller::PROFILE;
-use deskshift_control::{
+use mittzon_control::{
     guard::{Evidence, Guard, Purpose},
     obstacle::{
         Detector,
@@ -9,7 +9,7 @@ use deskshift_control::{
     sensors::Reading,
     stage::Output,
 };
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     fault::Fault,
     legs::{Leg, Legs},

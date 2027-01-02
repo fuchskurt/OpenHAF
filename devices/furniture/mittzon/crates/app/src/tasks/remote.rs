@@ -11,20 +11,20 @@ use crate::{
     office::{Action, Office},
 };
 use core::future::pending;
-use deskshift_model::{
+use embassy_futures::select::{Either3, select3};
+use embassy_time::{Duration, Instant, Timer, with_timeout};
+use embedded_io_async::{Read, Write};
+use mittzon_model::{
     checksum::Checksum,
     command::Command,
     observation::{Diagnosis, Status},
     settings::Settings,
 };
-use deskshift_protocol::{
+use mittzon_protocol::{
     frame::{Packet, Parser, Received},
     reply::{Identity, Reply, UNASKED},
     request::Request,
 };
-use embassy_futures::select::{Either3, select3};
-use embassy_time::{Duration, Instant, Timer, with_timeout};
-use embedded_io_async::{Read, Write};
 
 /// Shortest time between two states, which change with each step of a leg.
 const PAUSE: Duration = Duration::from_millis(50);
@@ -210,11 +210,11 @@ mod tests {
     };
     use alloc::{boxed::Box, vec, vec::Vec};
     use core::{convert::Infallible, future::ready};
-    use deskshift_model::{checksum::Software, command::Command, settings::Settings, units::Height};
-    use deskshift_protocol::{frame::Parser, reply::Identity, request::Request};
     use embassy_futures::block_on;
     use embassy_time::Instant;
     use embedded_io_async::{ErrorType, Write};
+    use mittzon_model::{checksum::Software, command::Command, settings::Settings, units::Height};
+    use mittzon_protocol::{frame::Parser, reply::Identity, request::Request};
 
     /// Transmitter that notes the waiting commands at each write and flush.
     struct Line(&'static Commands, Vec<usize>);

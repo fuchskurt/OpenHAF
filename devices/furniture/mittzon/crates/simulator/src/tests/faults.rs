@@ -4,7 +4,7 @@ use crate::{
     leg::{Defect, Leg as SimulatedLeg},
 };
 use controller::PROFILE;
-use deskshift_model::{
+use mittzon_model::{
     command::{Command, Direction, Movement},
     fault::Fault,
     legs::{Leg, Legs},

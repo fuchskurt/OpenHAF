@@ -1,6 +1,6 @@
 //! Speed regulator of a motor.
 
-use deskshift_model::{
+use mittzon_model::{
     command::Direction,
     time::{Moment, Span},
     units::{Duty, Speed, Steps},
@@ -328,7 +328,7 @@ impl Regulator {
 #[cfg(test)]
 mod tests {
     use super::{INTERVAL, Model, Regulator};
-    use deskshift_model::{
+    use mittzon_model::{
         command::Direction,
         time::{Moment, Span},
         units::{Duty, Speed, Steps},
