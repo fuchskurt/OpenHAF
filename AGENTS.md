@@ -4,8 +4,8 @@ Firmware for home appliances. [README.md](README.md) has the devices, and each o
 
 ## Structure
 
-- **Devices:** everything for one appliance is in `devices/<category>/<name>`: `boards` with a crate for each processor, `crates` without
-  hardware, `docs` and `tools`. No device uses a file of another one.
+- **Devices:** everything for one appliance is in `devices/<category>/<name>`. No device uses a file of another one. The table
+  [below](#folders-of-a-device) has its folders.
 - **Workspaces:** each device has its own workspace with `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `.cargo/config.toml`, as the
   processors need other targets. There is no workspace for all devices.
 - **Shared crates:** a crate goes to `crates` of the repository only when two devices use it. It is `no_std`, knows no device and no
@@ -13,9 +13,24 @@ Firmware for home appliances. [README.md](README.md) has the devices, and each o
 - **Versions:** each device has its own version. A release has a tag such as `ecam452-v0.2.0`.
 - **Categories:** each device is in one of the [categories](#categories). A category has no files of its own, and gets its folder with its
   first device.
-- **Site:** a device gets an `article` in `site/index.html` and in `site/de/index.html` under its category
-  with the heading "Firmware for the ...", and a picture below 1 MB in `site/pictures`. One with a simulation has the link `<category>/<name>/`, and `site/build.sh` builds its page, which is never committed.
+- **Site:** a device gets an `article` in `site/index.html` and in `site/de/index.html` under its category with the heading "Firmware for
+  the ...", and a picture below 1 MB in `site/pictures`. One with a simulation has the link `<category>/<name>/`, and `site/build.sh` builds
+  its page, which is never committed.
 - **Names of folders:** a device has the short name of its model, which no other device has in any category.
+
+### Folders of a device
+
+| Path                      | Contents                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `boards/<board>/firmware` | Program for a board of the appliance, with its drivers                                                            |
+| `boards/<board>/loader`   | Its loader. Further programs and drivers for the same board are beside it                                         |
+| `crates/<topic>`          | Crates without hardware                                                                                           |
+| `docs`                    | One page for each topic. The pages of a second board are in `docs/<board>`                                        |
+| `pictures`                | Sources and parts of the pictures of a display                                                                    |
+| `simulation`              | Page with the simulated device for a browser                                                                      |
+| `tools/<tool>`            | Tools for the computer, each with a workspace of its own, also `image`, which makes, checks and writes the images |
+
+`boards`, `crates`, `docs` and `tools/image` are in each device, the others only where they are needed.
 
 ### Improvements
 
@@ -23,8 +38,8 @@ Each device has an `IMPROVEMENTS.md` beside its `README.md`. It tells a user in 
 the original:
 
 - **Original controller:** a table with the model of the appliance, maker and type of the controller as on its label, the processor and
-  similar types that this firmware is not for. A number from a list of spare parts is named as such. What nobody has read from a controller is given as not recorded, never
-  as a guess.
+  similar types that this firmware is not for. A number from a list of spare parts is named as such. What nobody has read from a controller
+  is given as not recorded, never as a guess.
 - **Better:** a table with topic, original and OpenHAF. A row has one fact in a few words, with a number if there is one, and a dash where
   nothing is known about the original or only its inside differs.
 - **Different:** what the user notices or has to do otherwise, one line each.
@@ -37,13 +52,13 @@ changes both pages. The `README.md` of the device and the list of the devices li
 
 The subject begins with the place of the change, then a colon and what the commit does, in lower case and without a period:
 
-| Place                   | Change                                                                | Example                                        |
-| ----------------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
-| `<category>/<name>`     | A device, also its workflow                                           | `coffee/ecam452: count the energy of the boiler` |
-| `crates/<name>`         | A shared crate, with the changes that the devices need for it         | `crates/loader: take a longer page`            |
-| `tools/<name>`          | A shared tool                                                         | `tools/arith-check: read the manifest`         |
-| `site`                  | The page with the devices, also its workflow                          | `site: add the desk`                           |
-| `all`                   | The rest, such as the rules and the list of the devices               | `all: add the category garden`                 |
+| Place               | Change                                                        | Example                                          |
+| ------------------- | ------------------------------------------------------------- | ------------------------------------------------ |
+| `<category>/<name>` | A device, also its workflow                                   | `coffee/ecam452: count the energy of the boiler` |
+| `crates/<name>`     | A shared crate, with the changes that the devices need for it | `crates/loader: take a longer page`              |
+| `tools/<name>`      | A shared tool                                                 | `tools/arith-check: read the manifest`           |
+| `site`              | The page with the devices, also its workflow                  | `site: add the desk`                             |
+| `all`               | The rest, such as the rules and the list of the devices       | `all: add the category garden`                   |
 
 A commit changes one place. A change of two devices is two commits.
 
@@ -80,7 +95,7 @@ fits several is in that of its main purpose.
   divisor that is not evidently nonzero needs `// nonzero: <why>`. A reason covers one call on its own or the
   next line.
 - **Languages:** no assembly and no C, also not through dependencies in the manifests.
-- **Unsafe:** only the crates in the `boards` of a device have `unsafe` code. All other crates forbid it.
+- **Unsafe:** only the crates in `boards` and `simulation` of a device have `unsafe` code. All other crates forbid it.
 - **Toolchain:** the newest nightly, never a pinned date. Adapt the code to a changed compiler or lint.
 - **Dependencies:** the embedded crates come from their main branches. After every change to the code run `cargo update`,
   build the image and run all checks. Adapt the code to a changed dependency instead of pinning an old revision. Commit
@@ -88,8 +103,8 @@ fits several is in that of its main purpose.
 - **Original firmware:** it belongs to its maker, and a dump has the serial number of the machine. Never commit a dump, and copy nothing of
   it into code, tests or documentation. The folder `dumps` of a device is ignored. Pages, comments and tests tell of it only what a user
   notices or what another part needs to work with this firmware, never how it works inside, and always as a neutral fact.
-- **Names of makers:** they are plain text and only tell which appliance the firmware is for, as in "Firmware for the ...". No logo, and no name
-  of a feature, an app or a drink of the maker for an own function.
+- **Names of makers:** they are plain text and only tell which appliance the firmware is for, as in "Firmware for the ...". No logo, and no
+  name of a feature, an app or a drink of the maker for an own function.
 - **Comments:** one short line for each module and item. `# Errors`, `# Safety` and `# Panics` have one sentence each,
   `// SAFETY:` has at most two lines.
 - **Text:** each sentence states a fact that a reader needs. No test status, history, guesses or justification in comments, READMEs

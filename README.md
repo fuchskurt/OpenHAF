@@ -33,7 +33,7 @@ Open Home Appliance Firmware: free firmware in Rust for appliances at home, whic
 
 The category says what the appliance does, not where it stands. [AGENTS.md](AGENTS.md#categories) has the list and the rules.
 
-A new device gets a folder with the same structure as [ecam452](devices/coffee/ecam452). Code that a second device needs moves to
+A new device gets a folder with the [same structure](AGENTS.md#folders-of-a-device). Code that a second device needs moves to
 `crates`.
 
 ```sh
