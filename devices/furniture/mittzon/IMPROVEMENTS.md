@@ -17,7 +17,7 @@ This firmware compared with the original of the IKEA MITTZON. [Differences](docs
 | --------------- | --------------------------------------------------- | ----------------------------------------------------------------- |
 | **Safety**      |                                                     |                                                                   |
 | Protection      | —                                                   | Independent guard with its own measurements                       |
-| Processor hangs | —                                                   | A timer turns them off after 10 ms                                |
+| Processor hangs | —                                                   | A timer turns the motors off after 10 ms                          |
 | Obstacles       | Not detected in the last 20 mm                      | Detected on the whole way                                         |
 | Way back        | 1.5 s without a detection                           | 60 mm, measured, with the detection                               |
 | Blocked leg     | Noticed after up to 0.3 s                           | After 0.1 s                                                       |
